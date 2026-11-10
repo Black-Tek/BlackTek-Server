@@ -5897,6 +5897,9 @@ int LuaScriptInterface::luaGameSendDiscordWebhook(lua_State* L)
 		auto curl = g_game.curl;
 
 		g_utility_boss.addTask(createTask([curl, token, field, headers]() {
+			curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 10L);
+			curl_easy_setopt(curl, CURLOPT_TIMEOUT, 30L);
+			curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
 			curl_easy_setopt(curl, CURLOPT_URL, token.data());
 			curl_easy_setopt(curl, CURLOPT_POSTFIELDS, field.data());
 			curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers.get());
