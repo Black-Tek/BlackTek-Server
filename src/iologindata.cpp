@@ -637,7 +637,8 @@ bool IOLoginData::loadPlayer(const PlayerPtr& player, DBResult_ptr result, std::
 		{
 			if (outConditions)
 				outConditions->push_back(std::move(condition));
-			// else: condition falls out of scope and auto-releases
+			else
+				player->conditions.push_back(std::move(condition));
 		}
 		// on unserialize failure: condition falls out of scope and auto-releases
 	}
