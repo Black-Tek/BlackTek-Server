@@ -46,6 +46,7 @@
 #include "game.h"
 #include "creaturecontainer.h"
 #include "configmanager.h"
+#include "console.h"
 
 #include <fmt/format.h>
 
@@ -67,9 +68,14 @@ void House::addTile(const TilePtr& tile)
 
 void House::setOwner(uint32_t guid, bool updateDatabase/* = true*/, const PlayerPtr& player)
 {
-	if (updateDatabase && owner != guid) {
+	if (updateDatabase and owner != guid)
+	{
 		Database& db = Database::getInstance();
-		db.executeQuery(fmt::format("UPDATE `houses` SET `owner` = {:d}, `bid` = 0, `bid_end` = 0, `last_bid` = 0, `highest_bidder` = 0  WHERE `id` = {:d}", guid, id));
+		if (not db.executeQuery(fmt::format("UPDATE `houses` SET `owner` = {:d}, `bid` = 0, `bid_end` = 0, `last_bid` = 0, `highest_bidder` = 0  WHERE `id` = {:d}", guid, id)))
+		{
+			BlackTek::Console::Database::Error("House::setOwner: failed to update owner for house {}", id);
+			return;
+		}
 	}
 
 	if (isLoaded && owner == guid) {
