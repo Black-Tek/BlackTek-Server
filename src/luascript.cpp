@@ -4299,12 +4299,14 @@ int LuaScriptInterface::luaGetSubTypeName(lua_State* L)
 
 bool LuaScriptInterface::getArea(lua_State* L, std::vector<uint32_t>& vec, uint32_t& rows)
 {
+	size_t columns = 0;
 	lua_pushnil(L);
 	for (rows = 0; lua_next(L, -2) != 0; ++rows) {
 		if (!isTable(L, -1)) {
 			return false;
 		}
 
+		const size_t rowBegin = vec.size();
 		lua_pushnil(L);
 		while (lua_next(L, -2) != 0) {
 			if (!isNumber(L, -1)) {
@@ -4313,6 +4315,11 @@ bool LuaScriptInterface::getArea(lua_State* L, std::vector<uint32_t>& vec, uint3
 			vec.push_back(getNumber<uint32_t>(L, -1));
 			lua_pop(L, 1);
 		}
+
+		const size_t rowWidth = vec.size() - rowBegin;
+		if (rowWidth == 0 or (rows != 0 and rowWidth != columns))
+			return false;
+		columns = rowWidth;
 
 		lua_pop(L, 1);
 	}
