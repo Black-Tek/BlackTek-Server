@@ -1506,6 +1506,7 @@ class LuaScriptInterface
 		static int luaZoneCreate(lua_State* L);
 
 		static int luaZoneEq(lua_State* L);
+		static int luaZoneDelete(lua_State* L);
 
 		static int luaZoneGetId(lua_State* L);
 		static int luaZoneGetName(lua_State* L);

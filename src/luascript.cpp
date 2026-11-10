@@ -3081,6 +3081,7 @@ void LuaScriptInterface::registerFunctions()
 
 	registerClass("Zone", "", luaZoneCreate);
 	registerMetaMethod("Zone", "__eq", luaZoneEq);
+	registerMetaMethod("Zone", "__gc", luaZoneDelete);
 
 	registerMethod("Zone", "getId", luaZoneGetId);
 	registerMethod("Zone", "getName", luaZoneGetName);
@@ -16250,6 +16251,13 @@ int LuaScriptInterface::luaZoneEq(lua_State* L)
 
 	pushBoolean(L, zoneA != nullptr and zoneA == zoneB);
 	return 1;
+}
+
+int LuaScriptInterface::luaZoneDelete(lua_State* L)
+{
+	auto& ref = getSharedPtr<LuaZoneRef>(L, 1);
+	std::destroy_at(std::addressof(ref));
+	return 0;
 }
 
 int LuaScriptInterface::luaZoneGetId(lua_State* L)
