@@ -7666,6 +7666,9 @@ void Game::playerAcceptMarketOffer(const uint32_t playerId, const uint32_t times
 			}
 		}
 
+		if (not IOMarket::SettleAcceptedOffer(offer, player->getGUID(), amount, player->bankBalance))
+			return;
+
 		if (it.stackable) {
 			uint16_t tmpAmount = amount;
 			for (const auto& item : itemList) {
@@ -7727,6 +7730,11 @@ void Game::playerAcceptMarketOffer(const uint32_t playerId, const uint32_t times
 
 		const auto debitCash = std::min(player->getMoney(), totalPrice);
 		const auto debitBank = totalPrice - debitCash;
+		const auto sellerPlayer = getPlayerByGUID(offer.playerId);
+		const std::optional<uint64_t> sellerBalance = sellerPlayer ? std::optional<uint64_t>(sellerPlayer->bankBalance) : std::nullopt;
+		if (not IOMarket::SettleAcceptedOffer(offer, player->getGUID(), amount, sellerBalance))
+			return;
+
 		removeMoney({ .player = player }, debitCash);
 		player->bankBalance -= debitBank;
 
@@ -7762,10 +7770,8 @@ void Game::playerAcceptMarketOffer(const uint32_t playerId, const uint32_t times
 			}
 		}
 
-		if (const auto& sellerPlayer = getPlayerByGUID(offer.playerId)) {
+		if (sellerPlayer) {
 			sellerPlayer->bankBalance += totalPrice;
-		} else {
-			IOLoginData::increaseBankBalance(offer.playerId, totalPrice);
 		}
 
 		player->onReceiveMail();
@@ -7773,17 +7779,7 @@ void Game::playerAcceptMarketOffer(const uint32_t playerId, const uint32_t times
 
 	const int32_t marketOfferDuration = g_config.GetNumber(ConfigManager::MARKET_OFFER_DURATION);
 
-	IOMarket::appendHistory(player->getGUID(), (offer.type == MARKETACTION_BUY ? MARKETACTION_SELL : MARKETACTION_BUY), offer.itemId, amount, offer.price, offer.timestamp + marketOfferDuration, OFFERSTATE_ACCEPTEDEX);
-
-	IOMarket::appendHistory(offer.playerId, offer.type, offer.itemId, amount, offer.price, offer.timestamp + marketOfferDuration, OFFERSTATE_ACCEPTED);
-
 	offer.amount -= amount;
-
-	if (offer.amount == 0) {
-		IOMarket::deleteOffer(offer.id);
-	} else {
-		IOMarket::acceptOffer(offer.id, amount);
-	}
 
 	player->sendMarketEnter();
 	offer.timestamp += marketOfferDuration;

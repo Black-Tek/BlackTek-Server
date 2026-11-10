@@ -43,6 +43,8 @@
 #include "enums.h"
 #include "database.h"
 
+#include <optional>
+
 class IOMarket
 {
 	public:
@@ -62,10 +64,11 @@ class IOMarket
 		static MarketOfferEx getOfferByCounter(uint32_t timestamp, uint16_t counter);
 
 		static bool createOffer(uint32_t playerId, MarketAction_t action, uint32_t itemId, uint16_t amount, uint32_t price, bool anonymous);
-		static void acceptOffer(uint32_t offerId, uint16_t amount);
-		static void deleteOffer(uint32_t offerId);
+		static bool acceptOffer(uint32_t offerId, uint16_t amount);
+		static bool deleteOffer(uint32_t offerId);
+		static bool SettleAcceptedOffer(const MarketOfferEx& offer, uint32_t acceptingPlayerId, uint16_t amount, std::optional<uint64_t> sellerBalance);
 
-		static void appendHistory(uint32_t playerId, MarketAction_t type, uint16_t itemId, uint16_t amount, uint32_t price, time_t timestamp, MarketOfferState_t state);
+		static bool appendHistory(uint32_t playerId, MarketAction_t type, uint16_t itemId, uint16_t amount, uint32_t price, time_t timestamp, MarketOfferState_t state);
 		static bool moveOfferToHistory(uint32_t offerId, MarketOfferState_t state);
 
 		void updateStatistics();

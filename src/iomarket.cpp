@@ -48,6 +48,7 @@
 #include "scheduler.h"
 
 #include <fmt/format.h>
+#include <limits>
 
 extern ConfigManager g_config;
 extern Game g_game;
@@ -260,19 +261,58 @@ bool IOMarket::createOffer(uint32_t playerId, MarketAction_t action, uint32_t it
 	return Database::getInstance().executeQuery(fmt::format("INSERT INTO `market_offers` (`player_id`, `sale`, `itemtype`, `amount`, `price`, `created`, `anonymous`) VALUES ({:d}, {:d}, {:d}, {:d}, {:d}, {:d}, {:d})", playerId, Titan::to_underlying(action), itemId, amount, price, time(nullptr), anonymous));
 }
 
-void IOMarket::acceptOffer(uint32_t offerId, uint16_t amount)
+bool IOMarket::acceptOffer(uint32_t offerId, uint16_t amount)
 {
-	Database::getInstance().executeQuery(fmt::format("UPDATE `market_offers` SET `amount` = `amount` - {:d} WHERE `id` = {:d}", amount, offerId));
+	return Database::getInstance().executeQuery(fmt::format("UPDATE `market_offers` SET `amount` = `amount` - {:d} WHERE `id` = {:d}", amount, offerId));
 }
 
-void IOMarket::deleteOffer(uint32_t offerId)
+bool IOMarket::deleteOffer(uint32_t offerId)
 {
-	Database::getInstance().executeQuery(fmt::format("DELETE FROM `market_offers` WHERE `id` = {:d}", offerId));
+	return Database::getInstance().executeQuery(fmt::format("DELETE FROM `market_offers` WHERE `id` = {:d}", offerId));
 }
 
-void IOMarket::appendHistory(uint32_t playerId, MarketAction_t action, uint16_t itemId, uint16_t amount, uint32_t price, time_t timestamp, MarketOfferState_t state)
+bool IOMarket::appendHistory(uint32_t playerId, MarketAction_t action, uint16_t itemId, uint16_t amount, uint32_t price, time_t timestamp, MarketOfferState_t state)
 {
-	g_databaseTasks.addTask(fmt::format("INSERT INTO `market_history` (`player_id`, `sale`, `itemtype`, `amount`, `price`, `expires_at`, `inserted`, `state`) VALUES ({:d}, {:d}, {:d}, {:d}, {:d}, {:d}, {:d}, {:d})", playerId, Titan::to_underlying(action), itemId, amount, price, timestamp, time(nullptr), Titan::to_underlying(state)));
+	return Database::getInstance().executeQuery(fmt::format("INSERT INTO `market_history` (`player_id`, `sale`, `itemtype`, `amount`, `price`, `expires_at`, `inserted`, `state`) VALUES ({:d}, {:d}, {:d}, {:d}, {:d}, {:d}, {:d}, {:d})", playerId, Titan::to_underlying(action), itemId, amount, price, timestamp, time(nullptr), Titan::to_underlying(state)));
+}
+
+bool IOMarket::SettleAcceptedOffer(const MarketOfferEx& offer, uint32_t acceptingPlayerId, uint16_t amount, std::optional<uint64_t> sellerBalance)
+{
+	if (amount == 0 or amount > offer.amount)
+		return false;
+
+	DBTransaction transaction;
+	if (not transaction.begin())
+		return false;
+	auto& db = Database::getInstance();
+	const auto lockedOffer = db.storeQuery(fmt::format("SELECT `player_id`, `sale`, `itemtype`, `amount`, `price`, `created` FROM `market_offers` WHERE `id` = {:d} FOR UPDATE", offer.id));
+	if (not lockedOffer
+		or lockedOffer->getNumber<uint32_t>("player_id") != offer.playerId
+		or lockedOffer->getNumber<uint16_t>("sale") != offer.type
+		or lockedOffer->getNumber<uint16_t>("itemtype") != offer.itemId
+		or lockedOffer->getNumber<uint16_t>("amount") != offer.amount
+		or lockedOffer->getNumber<uint32_t>("price") != offer.price
+		or lockedOffer->getNumber<uint32_t>("created") != offer.timestamp)
+		return false;
+
+	const uint32_t sellerId = offer.type == MARKETACTION_BUY ? acceptingPlayerId : offer.playerId;
+	const auto seller = db.storeQuery(fmt::format("SELECT `balance` FROM `players` WHERE `id` = {:d} FOR UPDATE", sellerId));
+	if (not seller)
+		return false;
+	const uint64_t balance = sellerBalance.value_or(seller->getNumber<uint64_t>("balance"));
+	const uint64_t totalPrice = static_cast<uint64_t>(offer.price) * amount;
+	if (totalPrice > std::numeric_limits<uint64_t>::max() - balance)
+		return false;
+
+	const time_t expiresAt = static_cast<time_t>(offer.timestamp) + g_config.GetNumber(ConfigManager::MARKET_OFFER_DURATION);
+	const auto acceptingAction = offer.type == MARKETACTION_BUY ? MARKETACTION_SELL : MARKETACTION_BUY;
+	if (not appendHistory(acceptingPlayerId, acceptingAction, offer.itemId, amount, offer.price, expiresAt, OFFERSTATE_ACCEPTEDEX)
+		or not appendHistory(offer.playerId, offer.type, offer.itemId, amount, offer.price, expiresAt, OFFERSTATE_ACCEPTED)
+		or not (amount == offer.amount ? deleteOffer(offer.id) : acceptOffer(offer.id, amount))
+		or not db.executeQuery(fmt::format("UPDATE `players` SET `balance` = {:d} WHERE `id` = {:d}", balance + totalPrice, sellerId)))
+		return false;
+
+	return transaction.commit();
 }
 
 bool IOMarket::moveOfferToHistory(uint32_t offerId, MarketOfferState_t state)
@@ -281,7 +321,10 @@ bool IOMarket::moveOfferToHistory(uint32_t offerId, MarketOfferState_t state)
 
 	Database& db = Database::getInstance();
 
-	DBResult_ptr result = db.storeQuery(fmt::format("SELECT `player_id`, `sale`, `itemtype`, `amount`, `price`, `created` FROM `market_offers` WHERE `id` = {:d}", offerId));
+	DBTransaction transaction;
+	if (not transaction.begin())
+		return false;
+	DBResult_ptr result = db.storeQuery(fmt::format("SELECT `player_id`, `sale`, `itemtype`, `amount`, `price`, `created` FROM `market_offers` WHERE `id` = {:d} FOR UPDATE", offerId));
 	if (!result) {
 		return false;
 	}
@@ -290,8 +333,9 @@ bool IOMarket::moveOfferToHistory(uint32_t offerId, MarketOfferState_t state)
 		return false;
 	}
 
-	appendHistory(result->getNumber<uint32_t>("player_id"), static_cast<MarketAction_t>(result->getNumber<uint16_t>("sale")), result->getNumber<uint16_t>("itemtype"), result->getNumber<uint16_t>("amount"), result->getNumber<uint32_t>("price"), result->getNumber<uint32_t>("created") + marketOfferDuration, state);
-	return true;
+	if (not appendHistory(result->getNumber<uint32_t>("player_id"), static_cast<MarketAction_t>(result->getNumber<uint16_t>("sale")), result->getNumber<uint16_t>("itemtype"), result->getNumber<uint16_t>("amount"), result->getNumber<uint32_t>("price"), result->getNumber<uint32_t>("created") + marketOfferDuration, state))
+		return false;
+	return transaction.commit();
 }
 
 void IOMarket::updateStatistics()
