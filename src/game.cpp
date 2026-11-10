@@ -6738,8 +6738,9 @@ void Game::internalDecayItem(const ItemPtr& item)
 
 void Game::addEquippedItemDecay(Expirable entry) noexcept
 {
-    decaying_eq.insert(entry);
-    equipped_expirables.push(std::move(entry));
+	decaying_eq.erase(entry);
+	decaying_eq.insert(entry);
+	equipped_expirables.push(std::move(entry));
 }
 
 void Game::addMapItemDecay(Expirable entry) noexcept
@@ -6757,11 +6758,13 @@ CoroTask Game::equipment_decay_cycle() noexcept
             Expirable expired_data = equipped_expirables.top();
             equipped_expirables.pop();
 
-            if (auto it = decaying_eq.find(expired_data); it != decaying_eq.end()) 
-            {
-                decaying_eq.erase(it);
-                internalDecayItem(expired_data.getItem());
-            }
+			if (auto it = decaying_eq.find(expired_data); it != decaying_eq.end() and it->getExpiration() == expired_data.getExpiration())
+			{
+				const auto item = expired_data.getItem();
+				decaying_eq.erase(it);
+				if (item and not item->isRemoved() and item->getDecaying() == DECAYING_TRUE)
+					internalDecayItem(item);
+			}
         }
 
         uint32_t next_time = EquipmentDecayMaxInterval;
