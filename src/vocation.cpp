@@ -37,7 +37,6 @@
  * in the project root for the full texts.
  */
 
-#include <toml++/toml.hpp>
 #include "otpch.h"
 
 #include "vocation.h"
@@ -45,6 +44,10 @@
 #include "player.h"
 #include "pugicast.h"
 #include "tools.h"
+
+#include <cmath>
+#include <limits>
+#include <toml++/toml.hpp>
 
 gtl::flat_hash_map<uint16_t, SkillRegistry> vocation_skills;
 
@@ -127,7 +130,12 @@ uint64_t Vocation::getReqSkillTries(uint8_t skill, uint16_t level) const
 	if (skill > SKILL_LAST) {
 		return 0;
 	}
-	return skillBase[skill] * std::pow(skillMultipliers[skill], static_cast<int32_t>(level - (MINIMUM_SKILL_LEVEL + 1)));
+	const double requirement = skillBase[skill] * std::pow(skillMultipliers[skill], static_cast<int32_t>(level - (MINIMUM_SKILL_LEVEL + 1)));
+	if (std::isnan(requirement) or requirement <= 0.0)
+		return 0;
+	if (not std::isfinite(requirement) or requirement >= static_cast<double>(std::numeric_limits<uint64_t>::max()))
+		return std::numeric_limits<uint64_t>::max();
+	return static_cast<uint64_t>(requirement);
 }
 
 uint64_t Vocation::getReqMana(uint32_t magLevel) const
@@ -135,7 +143,12 @@ uint64_t Vocation::getReqMana(uint32_t magLevel) const
 	if (magLevel == 0) {
 		return 0;
 	}
-	return 1600 * std::pow(manaMultiplier, static_cast<int32_t>(magLevel - 1));
+	const double requirement = 1600 * std::pow(manaMultiplier, static_cast<double>(magLevel) - 1.0);
+	if (std::isnan(requirement) or requirement <= 0.0)
+		return 0;
+	if (not std::isfinite(requirement) or requirement >= static_cast<double>(std::numeric_limits<uint64_t>::max()))
+		return std::numeric_limits<uint64_t>::max();
+	return static_cast<uint64_t>(requirement);
 }
 
 bool Vocations::loadFromToml() {
