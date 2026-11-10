@@ -5574,6 +5574,12 @@ void Game::onPrivateAccountManagerRecieveText(const uint32_t player_id, uint32_t
 
 		case AccountManager::CHARACTER_NAME_TEXT_BOX:
 		{
+			if (text.empty() or text.size() > PLAYER_NAME_LENGTH or text.find_first_not_of(' ') == std::string::npos)
+			{
+				player->sendModalWindow(CreatePrivateAccountManagerWindow(AccountManager::PRIVATE_CHARACTER_FAILED));
+				return;
+			}
+
 			for (char ch : text) {
 				if (!std::isalnum(static_cast<unsigned char>(ch)) && ch != ' ') {
 					// invalid name, contains symbols
