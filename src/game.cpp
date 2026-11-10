@@ -5883,12 +5883,12 @@ void Game::onAccountManagerRecieveText(const uint32_t player_id, uint32_t window
 			{
 				Database& db = Database::getInstance();
 
-				db.executeQuery(fmt::format("INSERT INTO `accounts` (`name`, `password`, `secret`, `type`, `premium_ends_at`, `email`, `creation`) "
+				const bool created = db.executeQuery(fmt::format("INSERT INTO `accounts` (`name`, `password`, `secret`, `type`, `premium_ends_at`, `email`, `creation`) "
 					"VALUES ({:s}, {:s}, NULL, 1, 0, '', UNIX_TIMESTAMP())",
 					db.escapeString(player->getTempAccountName()),
 					db.escapeString(transformToSHA1(text))));
 
-				player->sendModalWindow(CreateAccountManagerWindow(AccountManager::COMMON_SUCCESS));
+				player->sendModalWindow(CreateAccountManagerWindow(created ? AccountManager::COMMON_SUCCESS : AccountManager::COMMON_ACCOUNT_FAILED));
 				player->setTempAccountName("");
 				player->setTempPassword("");
 				break;
