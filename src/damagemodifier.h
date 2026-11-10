@@ -291,7 +291,7 @@ namespace BlackTek
 		void increaseValue(uint16_t amount);
 		void decreaseValue(uint16_t amount);
 		void setTransformDamageType(uint16_t damageType);
-		void setCreatureName(std::string_view creatureName) const noexcept;
+		void setCreatureName(std::string_view creatureName);
 
 		bool operator==(const DamageModifier& other) const { return guid == other.guid; }
 

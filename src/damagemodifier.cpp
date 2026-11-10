@@ -217,9 +217,10 @@ void DamageModifier::setChance(uint8_t amount)						{ chance = amount; }
 void DamageModifier::setFactor(uint8_t value)						{ factor = value; }
 const bool DamageModifier::isPercent() const noexcept				{ return factor == std::to_underlying(Factor::Percent); }
 const bool DamageModifier::isFlatValue() const noexcept				{ return factor == std::to_underlying(Factor::Flat); }
-void DamageModifier::setCreatureName(std::string_view creatureName) const noexcept
+void DamageModifier::setCreatureName(std::string_view creatureName)
 {
 	modifier_monster_names.insert_or_assign(guid, std::string(creatureName));
+	filter_index |= Flag::Named;
 	const size_t len = std::min(creatureName.size(), sizeof(name_buf) - 1);
 	std::memcpy(name_buf, creatureName.data(), len);
 	name_buf[len] = '\0';
