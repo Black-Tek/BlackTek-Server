@@ -5823,8 +5823,10 @@ int LuaScriptInterface::luaGameSendDiscordWebhook(lua_State* L)
 	if (token.length() > 0 && msg.length() > 0 && messageType >= 0) {
 		// "{\"content\": null,\"embeds\":[{\"title\": \"testing\",\"description\": \"tetsign\",\"color\": 4062976}],\"attachments\": []}"
 		std::string field;
-		struct curl_slist* headers = nullptr;
-		headers = curl_slist_append(headers, "Content-Type: application/json");
+		using HeaderList = std::shared_ptr<curl_slist>;
+		HeaderList headers(curl_slist_append(nullptr, "Content-Type: application/json"), curl_slist_free_all);
+		if (not headers)
+			return 1;
 
 		switch (messageType) {
 		case DiscordMessageType::MESSAGE_NORMAL:
@@ -5877,9 +5879,10 @@ int LuaScriptInterface::luaGameSendDiscordWebhook(lua_State* L)
 		g_utility_boss.addTask(createTask([curl, token, field, headers]() {
 			curl_easy_setopt(curl, CURLOPT_URL, token.data());
 			curl_easy_setopt(curl, CURLOPT_POSTFIELDS, field.data());
-			curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+			curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers.get());
 
 			auto response = curl_easy_perform(curl);
+			curl_easy_setopt(curl, CURLOPT_HTTPHEADER, nullptr);
 
 			if (response != CURLE_OK)
 				std::cout << "Curl failed - reason: " << curl_easy_strerror(response) << std::endl;
