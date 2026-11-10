@@ -55,24 +55,21 @@ std::string Mission::getDescription(const PlayerPtr& player) const
 		return desc;
 	}
 
-	if (ignoreEndValue) {
-		for (int32_t current = endValue; current >= startValue; current--) {
-			if (value >= current) {
-				auto sit = descriptions.find(current);
-				if (sit != descriptions.end()) {
-					return sit->second;
-				}
-			}
+	if (ignoreEndValue)
+	{
+		auto it = descriptions.upper_bound(std::min(value, endValue));
+		if (it != descriptions.begin())
+		{
+			--it;
+			if (it->first >= startValue)
+				return it->second;
 		}
-	} else {
-		for (int32_t current = endValue; current >= startValue; current--) {
-			if (value == current) {
-				auto sit = descriptions.find(current);
-				if (sit != descriptions.end()) {
-					return sit->second;
-				}
-			}
-		}
+	}
+	else if (value >= startValue and value <= endValue)
+	{
+		const auto it = descriptions.find(value);
+		if (it != descriptions.end())
+			return it->second;
 	}
 	return "An error has occurred, please contact a gamemaster.";
 }
