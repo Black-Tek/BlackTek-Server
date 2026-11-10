@@ -8243,7 +8243,7 @@ int LuaScriptInterface::luaItemTransform(lua_State* L)
 		env->insertItem(uid, newItem);
 	}
 
-	item = newItem;
+	itemPtr = newItem;
 	pushBoolean(L, true);
 	return 1;
 }
