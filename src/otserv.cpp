@@ -85,6 +85,7 @@ RSA g_RSA;
 
 std::mutex g_loaderLock;
 std::condition_variable g_loaderSignal;
+bool LoaderFinished = false;
 std::unique_lock<std::mutex> g_loaderUniqueLock(g_loaderLock);
 
 // ============================================================================
@@ -266,6 +267,10 @@ void startupErrorMessage(const std::string& errorStr)
 		Console::printWarning("Full details logged to " + *logPath);
 	}
 
+	{
+		std::lock_guard<std::mutex> lock(g_loaderLock);
+		LoaderFinished = true;
+	}
 	g_loaderSignal.notify_all();
 }
 
@@ -307,7 +312,7 @@ int main(int argc, char* argv[])
 
 	g_dispatcher.addTask(createTask([=, services = &serviceManager]() { mainLoader(argc, argv, services); }));
 
-	g_loaderSignal.wait(g_loaderUniqueLock);
+	g_loaderSignal.wait(g_loaderUniqueLock, [] { return LoaderFinished; });
 
 	if (serviceManager.is_running())
 	{
@@ -636,6 +641,10 @@ void mainLoader(int, char*[], ServiceManager* services)
 
 	g_game.start(services);
 	g_game.setGameState(GAME_STATE_NORMAL);
+	{
+		std::lock_guard<std::mutex> lock(g_loaderLock);
+		LoaderFinished = true;
+	}
 	g_loaderSignal.notify_all();
 }
 
