@@ -322,9 +322,6 @@ const bool DamageModifier::appliesByName(const std::string_view creatureName) co
 	{
 		if (filter_index & DamageModifier::Flag::Named)
 		{
-			if (name_buf[0] != '\0' and std::string_view(name_buf) != creatureName)
-				return false;
-
 			auto it = modifier_monster_names.find(guid);
 			if (it != modifier_monster_names.end())
 				return creatureName == it->second;
