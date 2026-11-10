@@ -21690,13 +21690,14 @@ int32_t LuaScriptInterface::luaPartyCreate(lua_State* L)
 int LuaScriptInterface::luaPartyDisband(lua_State* L)
 {
 	// party:disband()
-	Party** partyPtr = getRawUserdata<Party>(L, 1);
-	if (partyPtr && *partyPtr) {
-		Party*& party = *partyPtr;
+	const auto party = getSharedPtr<Party>(L, 1);
+	if (party)
+	{
 		party->disband();
-		party = nullptr;
-		pushBoolean(L, true);
-	} else {
+		pushBoolean(L, not party->getLeader());
+	}
+	else
+	{
 		lua_pushnil(L);
 	}
 	return 1;

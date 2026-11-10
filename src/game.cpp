@@ -7111,14 +7111,8 @@ void Game::playerInviteToParty(const uint32_t playerId, const uint32_t invitedId
 		return;
 	}
 
-	if (not g_events->eventPartyOnInvite(party, invitedPlayer))
-	{
-		if (party->empty())
-			player->setParty(0);
-		return;
-	}
-
-	party->invitePlayer(invitedPlayer);
+	if (not party->invitePlayer(invitedPlayer))
+		party->DiscardIfEmpty();
 }
 
 void Game::playerJoinParty(const uint32_t playerId, const uint32_t leaderId)

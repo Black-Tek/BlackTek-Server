@@ -82,12 +82,17 @@ PartyPtr Party::make(const PlayerPtr& player)
 
 void Party::disband()
 {
+	if (callback_active or disbanding or not leader)
+		return;
+
 	const auto& self = shared_from_this();
 
-	if (not g_events->eventPartyOnDisband(self))
 	{
-		return;
+		CallbackGuard guard(callback_active);
+		if (not g_events->eventPartyOnDisband(self))
+			return;
 	}
+	disbanding = true;
 
 	for (const auto& invitee : inviteList)
 	{
@@ -124,14 +129,35 @@ void Party::disband()
 	leader->sendCreatureSkull(leader);
 	leader->sendTextMessage(MESSAGE_INFO_DESCR, "Your party has been disbanded.");
 	leader = nullptr;
+	memberList.clear();
+	inviteList.clear();
+	ticksMap.clear();
+	_game_parties.erase(id);
+}
+
+void Party::DiscardIfEmpty()
+{
+	if (callback_active or not empty())
+		return;
+	const auto self = shared_from_this();
+	if (leader and leader->getPartyId() == id)
+		leader->setParty(0);
+	leader.reset();
+	disbanding = true;
+	_game_parties.erase(id);
 }
 
 bool Party::leaveParty(const PlayerPtr player, bool forceRemove /* = false */)
 {
-	if (not player or player->getPartyId() == 0)
+	if (callback_active or disbanding or not leader or not player or player->getPartyId() != id)
 		return false;
 
-	bool canRemove = g_events->eventPartyOnLeave(shared_from_this(), player);
+	const auto self = shared_from_this();
+	bool canRemove;
+	{
+		CallbackGuard guard(callback_active);
+		canRemove = g_events->eventPartyOnLeave(self, player);
+	}
 
 	if (not forceRemove and not canRemove)
 		return false;
@@ -147,7 +173,8 @@ bool Party::leaveParty(const PlayerPtr player, bool forceRemove /* = false */)
 			} 
 			else
 			{
-				passPartyLeadership(memberList.front(), true);
+				if (not passPartyLeadership(memberList.front(), true))
+					return false;
 			}
 		} 
 		else
@@ -192,11 +219,14 @@ bool Party::leaveParty(const PlayerPtr player, bool forceRemove /* = false */)
 
 bool Party::passPartyLeadership(const PlayerPtr player, bool forceRemove /* = false*/)
 {
-	if (not player or not leader or leader == player or player->getPartyId() == 0) 
+	if (callback_active or disbanding or not player or not leader or leader == player or player->getPartyId() != id or std::ranges::find(memberList, player) == memberList.end())
 		return false;
 
-	if (not g_events->eventPartyOnPassLeadership(shared_from_this(), player) and not forceRemove)
-		return false;
+	{
+		CallbackGuard guard(callback_active);
+		if (not g_events->eventPartyOnPassLeadership(shared_from_this(), player) and not forceRemove)
+			return false;
+	}
 
 	// Remove it before to broadcast the message correctly
 	if (const auto it = std::ranges::find(memberList, player); it != memberList.end())
@@ -234,7 +264,7 @@ bool Party::passPartyLeadership(const PlayerPtr player, bool forceRemove /* = fa
 
 bool Party::joinParty(const PlayerPtr player)
 {
-	if (not player or player->getPartyId() != 0)	
+	if (callback_active or disbanding or not leader or not player or player->getPartyId() != 0)
         return false;
 
 	auto max_party_size = g_config.GetNumber(ConfigManager::MAXIMUM_PARTY_SIZE);
@@ -242,7 +272,12 @@ bool Party::joinParty(const PlayerPtr player)
 	if (memberList.size() >= max_party_size)
 		return false;
 
-	if (not g_events->eventPartyOnJoin(shared_from_this(), player))
+	{
+		CallbackGuard guard(callback_active);
+		if (not g_events->eventPartyOnJoin(shared_from_this(), player))
+			return false;
+	}
+	if (player->getPartyId() != 0 or memberList.size() >= max_party_size)
 		return false;
 
 	const auto it = std::find(inviteList.begin(), inviteList.end(), player);
@@ -282,6 +317,9 @@ bool Party::joinParty(const PlayerPtr player)
 
 bool Party::removeInvite(const PlayerPtr player, bool removeFromPlayer/* = true*/)
 {
+	if (callback_active or disbanding or not leader)
+		return false;
+	const auto self = shared_from_this();
 	const auto it = std::find(inviteList.begin(), inviteList.end(), player);
 
 	if (it == inviteList.end())
@@ -316,9 +354,12 @@ bool Party::removeInvite(const PlayerPtr player, bool removeFromPlayer/* = true*
 
 void Party::revokeInvitation(const PlayerPtr& player)
 {
-	if (not g_events->eventPartyOnRevokeInvitation(shared_from_this(), player))
-	{
+	if (callback_active or disbanding or not leader or not isPlayerInvited(player))
 		return;
+	{
+		CallbackGuard guard(callback_active);
+		if (not g_events->eventPartyOnRevokeInvitation(shared_from_this(), player))
+			return;
 	}
 	player->sendTextMessage(MESSAGE_INFO_DESCR, fmt::format("{:s} has revoked {:s} invitation.", leader->getName(), leader->getSex() == PLAYERSEX_FEMALE ? "her" : "his"));
 	leader->sendTextMessage(MESSAGE_INFO_DESCR, fmt::format("Invitation for {:s} has been revoked.", player->getName()));
@@ -327,7 +368,7 @@ void Party::revokeInvitation(const PlayerPtr& player)
 
 bool Party::invitePlayer(const PlayerPtr& player)
 {
-	if (not player)
+	if (callback_active or disbanding or not leader or not player)
         return false;
 
 	if (auto party = player->getParty();
@@ -337,6 +378,13 @@ bool Party::invitePlayer(const PlayerPtr& player)
 	}
 
 	if (isPlayerInvited(player))
+		return false;
+	{
+		CallbackGuard guard(callback_active);
+		if (not g_events->eventPartyOnInvite(shared_from_this(), player))
+			return false;
+	}
+	if (player->getPartyId() != 0 or leader->getPartyId() != id or isPlayerInvited(player))
 		return false;
 
 	auto max_invites = g_config.GetNumber(ConfigManager::MAXIMUM_INVITE_COUNT);
@@ -456,7 +504,7 @@ namespace { // todo : why is this needed?
 
 bool Party::setSharedExperience(const PlayerPtr& player, bool sharedExpActive)
 {
-	if (not player or leader != player or player->getPartyId() == 0) 
+	if (callback_active or disbanding or not player or leader != player or player->getPartyId() != id)
 		return false;
 
 	if (this->sharedExpActive == sharedExpActive)
@@ -478,15 +526,25 @@ bool Party::setSharedExperience(const PlayerPtr& player, bool sharedExpActive)
 
 void Party::shareExperience(const uint64_t experience, const CreaturePtr& source/* = nullptr*/)
 {
+	if (callback_active or disbanding or not leader)
+		return;
+	const auto self = shared_from_this();
 	uint64_t shareExperience = experience;
-	if (not g_events->eventPartyOnShareExperience(shared_from_this(), shareExperience))
-		shareExperience = experience / (memberList.size() + 1);
-
-	for (const auto& member : memberList)
 	{
-		member->onGainSharedExperience(shareExperience, source);
+		CallbackGuard guard(callback_active);
+		if (not g_events->eventPartyOnShareExperience(self, shareExperience))
+			shareExperience = experience / (memberList.size() + 1);
 	}
-	leader->onGainSharedExperience(shareExperience, source);
+	const auto recipients = memberList;
+	const auto currentLeader = leader;
+
+	for (const auto& member : recipients)
+	{
+		if (not disbanding and member->getPartyId() == id)
+			member->onGainSharedExperience(shareExperience, source);
+	}
+	if (not disbanding and currentLeader->getPartyId() == id)
+		currentLeader->onGainSharedExperience(shareExperience, source);
 }
 
 bool Party::canUseSharedExperience(const PlayerConstPtr& player) const

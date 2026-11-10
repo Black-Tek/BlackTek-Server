@@ -97,6 +97,7 @@ class Party : public std::enable_shared_from_this<Party>
 		static std::shared_ptr<Party> make(const PlayerPtr& player);
 
 		void disband();
+		void DiscardIfEmpty();
 		bool invitePlayer(const PlayerPtr& player);
 		bool joinParty(const PlayerPtr player);
 		void revokeInvitation(const PlayerPtr& player);
@@ -137,6 +138,18 @@ class Party : public std::enable_shared_from_this<Party>
 		void clearPlayerPoints(const PlayerPtr& player);
 
 	private:
+		class CallbackGuard
+		{
+		public:
+			explicit CallbackGuard(bool& active) noexcept : active_flag(active) { active_flag = true; }
+			~CallbackGuard() noexcept { active_flag = false; }
+			CallbackGuard(const CallbackGuard&) = delete;
+			CallbackGuard& operator=(const CallbackGuard&) = delete;
+		private:
+			bool& active_flag;
+		};
+		bool callback_active = false;
+		bool disbanding = false;
 		SharedExpStatus_t getSharedExperienceStatus() const;
 
 		PartyMembers memberList;
