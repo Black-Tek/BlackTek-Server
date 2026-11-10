@@ -1947,6 +1947,7 @@ class LuaScriptInterface
 
 		// StoreWindow
 		static int luaStoreWindowCreate(lua_State* L);
+		static int luaStoreWindowDelete(lua_State* L);
 		static int luaStoreWindowAccountType(lua_State* L);
 		static int luaStoreWindowCoins(lua_State* L);
 		static int luaStoreWindowSetCoins(lua_State* L);

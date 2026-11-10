@@ -1480,7 +1480,7 @@ void ProtocolGame::parseStoreSelectCategory(NetworkMessage& msg)
 	msg.getByte(); // reserved byte
 	auto categoryName = std::string{ msg.getString() };
 
-	auto* window = g_storeManager.getWindowForAccountType(player->getAccountType());
+	const auto window = g_storeManager.getWindowForAccountType(player->getAccountType());
 	if (not window)
 	{
 		return;
@@ -4009,7 +4009,7 @@ void ProtocolGame::parseExtendedOpcode(NetworkMessage& msg)
 
 void ProtocolGame::sendOpenStore(const PlayerPtr& storePlayer)
 {
-	auto* window = g_storeManager.getWindowForAccountType(player->getAccountType());
+	const auto window = g_storeManager.getWindowForAccountType(player->getAccountType());
 	if (not window)
 	{
 		BlackTek::Console::Error("[Store] No store window for account type {} - ensure store.lua loaded without errors and called store:register().",

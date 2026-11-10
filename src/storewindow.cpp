@@ -216,7 +216,7 @@ StoreManager& StoreManager::getInstance()
     return instance;
 }
 
-bool StoreManager::registerWindow(StoreWindow* window)
+bool StoreManager::registerWindow(WindowPtr window)
 {
     if (not window)
     {
@@ -226,7 +226,7 @@ bool StoreManager::registerWindow(StoreWindow* window)
     return true;
 }
 
-StoreWindow* StoreManager::getWindowForAccountType(AccountType_t type) const
+StoreManager::WindowPtr StoreManager::getWindowForAccountType(AccountType_t type) const
 {
     auto it = windows.find(static_cast<uint8_t>(type));
     if (it != windows.end())
@@ -246,10 +246,6 @@ StoreWindow* StoreManager::getWindowForAccountType(AccountType_t type) const
 
 void StoreManager::clear()
 {
-    for (auto& [key, window] : windows)
-    {
-        delete window;
-    }
     windows.clear();
 }
 

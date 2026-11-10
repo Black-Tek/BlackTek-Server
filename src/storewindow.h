@@ -118,13 +118,14 @@ class StoreManager
 public:
     static StoreManager& getInstance();
 
-    bool          registerWindow(StoreWindow* window);
-    StoreWindow*  getWindowForAccountType(AccountType_t type) const;
+	using WindowPtr = std::shared_ptr<StoreWindow>;
+	bool registerWindow(WindowPtr window);
+	[[nodiscard]] WindowPtr getWindowForAccountType(AccountType_t type) const;
     void         clear();
 
 private:
     StoreManager() = default;
-    std::unordered_map<uint8_t, StoreWindow*> windows;
+	std::unordered_map<uint8_t, WindowPtr> windows;
 };
 
 } // namespace BlackTek

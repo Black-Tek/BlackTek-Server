@@ -7250,7 +7250,7 @@ void Game::playerTransferCoins(const uint32_t playerId, const std::string& recip
 		return;
 	}
 
-	auto* window = g_storeManager.getWindowForAccountType(player->getAccountType());
+	const auto window = g_storeManager.getWindowForAccountType(player->getAccountType());
 	const uint32_t currentCoins             = window ? window->getCoins()             : 0;
 	const uint32_t currentTransferableCoins = window ? window->getTransferableCoins() : 0;
 	player->sendStorePurchaseResult(false, "Coin transfers are not currently available.", currentCoins, currentTransferableCoins);
@@ -7268,7 +7268,7 @@ void Game::playerPurchaseStoreOffer(
 		return;
 	}
 
-	auto* window = g_storeManager.getWindowForAccountType(player->getAccountType());
+	const auto window = g_storeManager.getWindowForAccountType(player->getAccountType());
 	if (not window)
 	{
 		return;

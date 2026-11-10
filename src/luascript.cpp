@@ -2438,6 +2438,7 @@ void LuaScriptInterface::registerFunctions()
 	// StoreWindow
 	registerClass("StoreWindow", "", luaStoreWindowCreate);
 	registerMetaMethod("StoreWindow", "__eq", luaUserdataCompare);
+	registerMetaMethod("StoreWindow", "__gc", luaStoreWindowDelete);
 	registerMethod("StoreWindow", "accountType",  luaStoreWindowAccountType);
 	registerMethod("StoreWindow", "coins",        luaStoreWindowCoins);
 	registerMethod("StoreWindow", "setCoins",     luaStoreWindowSetCoins);
@@ -7369,17 +7370,24 @@ int LuaScriptInterface::luaStoreWindowCreate(lua_State* L)
 {
 	// StoreWindow(title)
 	auto title = getString(L, 2);
-	auto* window = new BlackTek::StoreWindow(std::string{ title });
+	auto window = std::make_shared<BlackTek::StoreWindow>(std::string{ title });
 	window->fromLua = true;
-	pushUserdata<BlackTek::StoreWindow>(L, window);
+	pushSharedPtr(L, window);
 	setMetatable(L, -1, "StoreWindow");
 	return 1;
+}
+
+int LuaScriptInterface::luaStoreWindowDelete(lua_State* L)
+{
+	auto& window = getSharedPtr<BlackTek::StoreWindow>(L, 1);
+	std::destroy_at(std::addressof(window));
+	return 0;
 }
 
 int LuaScriptInterface::luaStoreWindowAccountType(lua_State* L)
 {
 	// window:accountType(type)
-	auto* window = getUserdata<BlackTek::StoreWindow>(L, 1);
+	const auto window = getSharedPtr<BlackTek::StoreWindow>(L, 1);
 	if (not window)
 	{
 		lua_pushnil(L);
@@ -7393,7 +7401,7 @@ int LuaScriptInterface::luaStoreWindowAccountType(lua_State* L)
 int LuaScriptInterface::luaStoreWindowCoins(lua_State* L)
 {
 	// window:coins(balance, transferable)
-	auto* window = getUserdata<BlackTek::StoreWindow>(L, 1);
+	const auto window = getSharedPtr<BlackTek::StoreWindow>(L, 1);
 	if (not window)
 	{
 		lua_pushnil(L);
@@ -7407,7 +7415,7 @@ int LuaScriptInterface::luaStoreWindowCoins(lua_State* L)
 int LuaScriptInterface::luaStoreWindowSetCoins(lua_State* L)
 {
 	// window:setCoins(balance, transferable)
-	auto* window = getUserdata<BlackTek::StoreWindow>(L, 1);
+	const auto window = getSharedPtr<BlackTek::StoreWindow>(L, 1);
 	if (not window)
 	{
 		lua_pushnil(L);
@@ -7421,7 +7429,7 @@ int LuaScriptInterface::luaStoreWindowSetCoins(lua_State* L)
 int LuaScriptInterface::luaStoreWindowOnOpen(lua_State* L)
 {
 	// window:onOpen(callback)
-	auto* window = getUserdata<BlackTek::StoreWindow>(L, 1);
+	const auto window = getSharedPtr<BlackTek::StoreWindow>(L, 1);
 	if (not window)
 	{
 		lua_pushnil(L);
@@ -7443,7 +7451,7 @@ int LuaScriptInterface::luaStoreWindowOnOpen(lua_State* L)
 int LuaScriptInterface::luaStoreWindowCategory(lua_State* L)
 {
 	// window:category(name, icon)
-	auto* window = getUserdata<BlackTek::StoreWindow>(L, 1);
+	const auto window = getSharedPtr<BlackTek::StoreWindow>(L, 1);
 	if (not window)
 	{
 		lua_pushnil(L);
@@ -7454,13 +7462,15 @@ int LuaScriptInterface::luaStoreWindowCategory(lua_State* L)
 	auto* category = window->addCategory(name, icon);
 	pushUserdata<BlackTek::StoreCategory>(L, category);
 	setMetatable(L, -1, "StoreCategory");
+	lua_pushvalue(L, 1);
+	lua_setiuservalue(L, -2, 1);
 	return 1;
 }
 
 int LuaScriptInterface::luaStoreWindowRegister(lua_State* L)
 {
 	// window:register()
-	auto* window = getUserdata<BlackTek::StoreWindow>(L, 1);
+	const auto window = getSharedPtr<BlackTek::StoreWindow>(L, 1);
 	if (not window)
 	{
 		lua_pushnil(L);
