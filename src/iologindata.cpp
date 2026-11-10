@@ -1611,7 +1611,8 @@ bool IOLoginData::savePlayer(const PlayerPtr& player)
 	DBInsert skill_query("INSERT INTO `player_custom_skills` (`player_id`, `skills`) VALUES ");
 	PropWriteStream skills_stream;
 
-	savePlayerCustomSkills(player, skill_query, skills_stream);
+	if (not savePlayerCustomSkills(player, skill_query, skills_stream))
+		return false;
 
 	if (not db.executeQuery(fmt::format("DELETE FROM `player_custom_stats` WHERE `player_id` = {:d}", player->getGUID())))
 		return false;
