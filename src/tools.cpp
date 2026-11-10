@@ -42,6 +42,9 @@
 #include "tools.h"
 #include "configmanager.h"
 
+#include <array>
+#include <cryptopp/hmac.h>
+#include <cryptopp/sha.h>
 #include <fmt/chrono.h>
 #include <gtl/phmap.hpp>
 #include <zlib.h>
@@ -227,34 +230,15 @@ std::string generateToken(const std::string& key, uint32_t ticks)
 		message[i] = static_cast<char>(ticks & 0xFF);
 	}
 
-	// hmac key pad generation
-	std::string iKeyPad(64, 0x36), oKeyPad(64, 0x5C);
-	for (uint8_t i = 0; i < key.length(); ++i) {
-		iKeyPad[i] ^= key[i];
-		oKeyPad[i] ^= key[i];
-	}
+	CryptoPP::HMAC<CryptoPP::SHA1> hmac(reinterpret_cast<const CryptoPP::byte*>(key.data()), key.size());
+	std::array<CryptoPP::byte, CryptoPP::SHA1::DIGESTSIZE> digest{};
+	hmac.CalculateDigest(digest.data(), reinterpret_cast<const CryptoPP::byte*>(message.data()), message.size());
 
-	oKeyPad.reserve(84);
-
-	// hmac concat inner pad with message
-	iKeyPad.append(message);
-
-	// hmac first pass
-	message.assign(transformToSHA1(iKeyPad));
-
-	// hmac concat outer pad with message, conversion from hex to int needed
-	for (uint8_t i = 0; i < message.length(); i += 2) {
-		oKeyPad.push_back(static_cast<char>(std::strtoul(message.substr(i, 2).c_str(), nullptr, 16)));
-	}
-
-	// hmac second pass
-	message.assign(transformToSHA1(oKeyPad));
-
-	// calculate hmac offset
-	uint32_t offset = static_cast<uint32_t>(std::strtoul(message.substr(39, 1).c_str(), nullptr, 16) & 0xF);
-
-	// get truncated hash
-	uint32_t truncHash = static_cast<uint32_t>(std::strtoul(message.substr(2 * offset, 8).c_str(), nullptr, 16)) & 0x7FFFFFFF;
+	const size_t offset = digest.back() & 0x0F;
+	const uint32_t truncHash = (static_cast<uint32_t>(digest[offset] & 0x7F) << 24)
+		| (static_cast<uint32_t>(digest[offset + 1]) << 16)
+		| (static_cast<uint32_t>(digest[offset + 2]) << 8)
+		| static_cast<uint32_t>(digest[offset + 3]);
 	message.assign(std::to_string(truncHash));
 
 	// return only last AUTHENTICATOR_DIGITS (default 6) digits, also asserts exactly 6 digits
