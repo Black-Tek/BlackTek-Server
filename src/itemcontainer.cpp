@@ -526,10 +526,21 @@ ReturnValue ItemContainer::canAddItemStandard(int32_t index, const ItemPtr& item
 {
 	bool childIsOwner = hasBitSet(FLAG_CHILDISOWNER, flags);
 
-	//a child container is querying, since we are the top container (not carried by a player)
-	//just return with no error.
 	if (childIsOwner)
+	{
+		auto topItem = getOwner();
+		if (not topItem)
+			return RETURNVALUE_NOTPOSSIBLE;
+
+		while (auto parent = topItem->getContainerParent())
+			topItem = parent;
+
+		const auto location = topItem->getLocation();
+		if (location.player)
+			return location.player->canAddItem(INDEX_ANYWHERE, item, count, flags, actor);
+
 		return RETURNVALUE_NOERROR;
+	}
 
 	if (not unlocked)
 		return RETURNVALUE_NOTPOSSIBLE;
