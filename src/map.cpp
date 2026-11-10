@@ -57,8 +57,6 @@ namespace
     // Shared sentinel so tile lookups can return by const reference without refcount traffic on misses.
     const TilePtr null_tile = nullptr;
 
-    thread_local BlackTek::World::ChunkCoord last_chunk_coord{};
-    thread_local const BlackTek::World::Chunk* last_chunk = nullptr;
 }
 
 bool Map::loadMap(const std::string& identifier, bool loadHouses)
@@ -123,19 +121,8 @@ const TilePtr& Map::getTile(const uint16_t x, const uint16_t y, const uint8_t z)
         return null_tile;
 
     const ChunkCoord chunkCoord = ToChunkCoord(x, y);
-    const Chunk* chunk = last_chunk;
-
-    if (not chunk or chunkCoord != last_chunk_coord)
-    {
-        const auto chunkHandle = chunk_grid.FindChunk(chunkCoord);
-        chunk = chunk_grid.GetChunk(chunkHandle);
-
-        if (chunk)
-        {
-            last_chunk_coord = chunkCoord;
-            last_chunk = chunk;
-        }
-    }
+	const auto chunkHandle = chunk_grid.FindChunk(chunkCoord);
+	const Chunk* chunk = chunk_grid.GetChunk(chunkHandle);
 
     if (not chunk)
         return null_tile;
@@ -701,19 +688,8 @@ bool Map::isTileClear(const uint16_t x, const uint16_t y, const uint8_t z, const
     if (not blockFloor and z < MaxLayers)
     {
         const ChunkCoord chunkCoord = ToChunkCoord(x, y);
-        const Chunk* chunk = last_chunk;
-
-        if (not chunk or chunkCoord != last_chunk_coord)
-        {
-            const auto chunkHandle = chunk_grid.FindChunk(chunkCoord);
-            chunk = chunk_grid.GetChunk(chunkHandle);
-
-            if (chunk)
-            {
-                last_chunk_coord = chunkCoord;
-                last_chunk = chunk;
-            }
-        }
+		const auto chunkHandle = chunk_grid.FindChunk(chunkCoord);
+		const Chunk* chunk = chunk_grid.GetChunk(chunkHandle);
 
         if (not chunk)
             return true;
