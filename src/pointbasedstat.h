@@ -180,6 +180,7 @@ namespace Components
             void addModifier(value_type modifier)
             {
                 NumberType old_max = max_;
+				const NumberType oldCurrent = current_;
 
                 // The way we accumulate modifiers here is not intuitive or standard
                 // I do it this way because I feel this makes more sense logically, to me.
@@ -212,7 +213,7 @@ namespace Components
 
                 if (getProportionalScaling() and old_max > 0)
                 {
-                    double ratio = static_cast<double>(current_) / old_max;
+					double ratio = static_cast<double>(oldCurrent) / old_max;
                     current_ = static_cast<NumberType>(ratio * max_);
 
                     if (current_ == 0 && ratio > 0)
@@ -246,6 +247,7 @@ namespace Components
                 if (it != modifiers_.end())
                 {
                     NumberType old_max = max_;
+					const NumberType oldCurrent = current_;
 
                     switch ((*it).getType())
                     {
@@ -296,7 +298,7 @@ namespace Components
 
                     if (getProportionalScaling() and old_max > 0)
                     {
-                        double ratio = static_cast<double>(current_) / old_max;
+						double ratio = static_cast<double>(oldCurrent) / old_max;
                         current_ = static_cast<NumberType>(ratio * max_);
 
                         // Todo : allow user to decide if becomes 0 or 1
