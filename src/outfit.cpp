@@ -65,7 +65,7 @@ bool Outfits::load()
 			}
 
 			toml::table outfit_data = *entry.as_table();
-			int32_t sex = 0;
+			int64_t sex = 0;
 			// Todo : Break the sexes down into two separate toml files.
 			if (auto sexType = outfit_data["sex"].as_string())
 			{
@@ -92,7 +92,11 @@ bool Outfits::load()
 
 			// todo, encapsulate entry parsing inside the below branch
 			// because if it's not enabled we are wasting resources
-			if (outfit_data["enabled"].value_or(true))
+			if (sex < 0 or sex > PLAYERSEX_LAST)
+			{
+				BlackTek::Console::Warn("Outfits::load: outfit entry '{}' has invalid sex {}", index.str(), sex);
+			}
+			else if (outfit_data["enabled"].value_or(true))
 			{
 				outfits[sex].emplace_back(name, id, premium, locked);
 			}
@@ -109,6 +113,9 @@ bool Outfits::load()
 
 const Outfit* Outfits::getOutfitByLookType(PlayerSex_t sex, uint16_t lookType) const
 {
+	if (static_cast<uint32_t>(sex) > PLAYERSEX_LAST)
+		return nullptr;
+
 	for (const Outfit& outfit : outfits[sex]) {
 		if (outfit.lookType == lookType) {
 			return &outfit;
