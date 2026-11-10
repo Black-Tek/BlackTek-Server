@@ -440,7 +440,8 @@ namespace Components
                 base_max_ += points;
 
                 if (scale_points or proportional_scaling_)
-                    current_ += points;
+					current_ = points > std::numeric_limits<NumberType>::max() - current_
+						? std::numeric_limits<NumberType>::max() : static_cast<NumberType>(current_ + points);
 
                 recalculateValues();
                 return true;
@@ -464,7 +465,7 @@ namespace Components
                 }
 
                 if (scale_points)
-                    current_ -= points;
+					current_ = points > current_ ? NumberType{0} : static_cast<NumberType>(current_ - points);
 
                 recalculateValues();
                 return true;
