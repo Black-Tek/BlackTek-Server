@@ -108,15 +108,18 @@ bool StoreCategory::executeCanPurchase(
     uint32_t            productId,
     std::string&        outReason) const
 {
-    if (canPurchaseScriptId == -1 or not scriptInterface)
+    if (canPurchaseScriptId == -1)
     {
         return true;
     }
+	outReason = "This purchase is temporarily unavailable.";
+	if (not scriptInterface)
+		return false;
 
     if (not scriptInterface->reserveScriptEnv())
     {
         BlackTek::Console::Error("[StoreCategory::executeCanPurchase] Call stack overflow");
-        return true;
+        return false;
     }
 
     ScriptEnvironment* env = scriptInterface->getScriptEnv();
@@ -134,11 +137,12 @@ bool StoreCategory::executeCanPurchase(
         LuaScriptInterface::reportError(nullptr, LuaScriptInterface::getString(L, -1));
         lua_pop(L, 1);
         scriptInterface->resetScriptEnv();
-        return true;
+        return false;
     }
 
-    bool allowed = LuaScriptInterface::getBoolean(L, -2, true);
-    if (not allowed)
+	const bool validResult = lua_isboolean(L, -2);
+	const bool allowed = validResult and LuaScriptInterface::getBoolean(L, -2);
+    if (not allowed and validResult and lua_isstring(L, -1))
     {
         outReason = LuaScriptInterface::getString(L, -1);
     }
