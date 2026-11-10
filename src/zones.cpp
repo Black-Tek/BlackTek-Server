@@ -2824,13 +2824,25 @@ namespace Zones
             generatedToml += "]\n\n";
         }
 
+		if (createdCount != buckets.size())
+		{
+			BlackTek::Console::Error("ZoneManager::SmartConvertLegacyZoneFlags: registered {} of {} regions", createdCount, buckets.size());
+			return;
+		}
+
         if (createdCount > 0)
         {
             auto outputPath = ConvertedZonesFolder() / "legacy-flags.toml";
             std::ofstream outputFile(outputPath, std::ios::trunc);
 
-            if (outputFile.is_open())
-                outputFile << generatedToml;
+			outputFile << generatedToml;
+			outputFile.flush();
+			outputFile.close();
+			if (not outputFile)
+			{
+				BlackTek::Console::Error("ZoneManager::SmartConvertLegacyZoneFlags: failed to write {}", outputPath.string());
+				return;
+			}
 
             BlackTek::Console::Info("[Zones] Smart-converted {} legacy zone-flag region(s) from map binary to {}", createdCount, outputPath.string());
         }
@@ -3155,8 +3167,14 @@ namespace Zones
             auto outputPath = zonesDir / fmt::format("floor-{}.toml", floor);
             std::ofstream outputFile(outputPath, std::ios::trunc);
 
-            if (outputFile.is_open())
-                outputFile << floorToml;
+			outputFile << floorToml;
+			outputFile.flush();
+			outputFile.close();
+			if (not outputFile)
+			{
+				BlackTek::Console::Error("ZoneManager::ConvertLegacySpawns: failed to write {}", outputPath.string());
+				return;
+			}
         }
 
         auto mapCopyPath = EnsureConvertedMapCopy(otbmFilePath, ConvertedOutputRoot());
@@ -3168,7 +3186,15 @@ namespace Zones
             marker << " (map copy: " << mapCopyPath.string() << ")";
 
         marker << "\n";
+        marker.flush();
         marker.close();
+		if (not marker)
+		{
+			BlackTek::Console::Error("ZoneManager::ConvertLegacySpawns: failed to write conversion marker {}", markerPath.string());
+			std::error_code removeError;
+			std::filesystem::remove(markerPath, removeError);
+			return;
+		}
 
         BlackTek::Console::Info("[Zones] Smart converted {} legacy <spawn> block(s) into {} Zones across {} floor files ({} cluster(s) batched) from {} to {}",
             units.size(), convertedSpawnCount, tomlByFloor.size(), batchedClusterCount, legacyXmlPath.string(), zonesDir.string());
