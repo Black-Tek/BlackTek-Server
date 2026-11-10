@@ -4442,7 +4442,11 @@ int LuaScriptInterface::luaDoTargetCombat(lua_State* L)
 		static_cast<uint32_t>(std::abs(normal_random(minDmg, maxDmg)))
 	);
 	strike->SetImpactEffect(effect);
-	strike->SetConfig(BlackTek::Combat::Config::Aggressive);
+	using DamageType = BlackTek::Combat::DamageType;
+	const bool isUtility = combatType == DamageType::Unknown or combatType == DamageType::Healing;
+	strike->SetConfig(BlackTek::Combat::Config::Aggressive, not isUtility);
+	strike->SetConfig(BlackTek::Combat::Config::IsUtility, isUtility);
+	strike->SetConfig(BlackTek::Combat::Config::HealthTarget, combatType == DamageType::Healing);
 	if (blockArmor)
 		strike->SetConfig(BlackTek::Combat::Config::BlockedByArmor);
 	if (blockShield)
