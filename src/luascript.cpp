@@ -5820,6 +5820,26 @@ int LuaScriptInterface::luaGameSendDiscordWebhook(lua_State* L)
 	if (isString(L, 3))
 		msg = getString(L, 3);
 
+	std::string escapedMessage;
+	for (const unsigned char ch : msg)
+	{
+		if (ch == '"' or ch == '\\')
+		{
+			escapedMessage += '\\';
+			escapedMessage += static_cast<char>(ch);
+		}
+		else if (ch < 0x20)
+		{
+			constexpr char hexDigits[] = "0123456789abcdef";
+			escapedMessage += "\\u00";
+			escapedMessage += hexDigits[ch >> 4];
+			escapedMessage += hexDigits[ch & 0x0F];
+		}
+		else
+			escapedMessage += static_cast<char>(ch);
+	}
+	msg = std::move(escapedMessage);
+
 	if (token.length() > 0 && msg.length() > 0 && messageType >= 0) {
 		// "{\"content\": null,\"embeds\":[{\"title\": \"testing\",\"description\": \"tetsign\",\"color\": 4062976}],\"attachments\": []}"
 		std::string field;
