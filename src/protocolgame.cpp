@@ -60,6 +60,7 @@
 
 #include <fmt/format.h>
 #include <gtl/btree.hpp>
+#include <charconv>
 
 extern ConfigManager g_config;
 extern CreatureEvents* g_creatureEvents;
@@ -486,18 +487,12 @@ void ProtocolGame::onRecvFirstMessage(NetworkMessage& msg)
 	std::string password{ sessionArgs[1] };
 	std::string token{ sessionArgs[2] };
 	uint32_t tokenTime = 0;
-
-	try
+	const auto& tokenField = sessionArgs[3];
+	const char* const tokenEnd = tokenField.data() + tokenField.size();
+	const auto [parsedEnd, error] = std::from_chars(tokenField.data(), tokenEnd, tokenTime);
+	if (error != std::errc{} or parsedEnd != tokenEnd)
 	{
-		tokenTime = std::stoul(sessionArgs[3].data());
-	}
-	catch (const std::invalid_argument&) {
 		disconnectClient("Malformed token packet.");
-		return;
-	}
-	catch (const std::out_of_range&)
-	{
-		disconnectClient("Token time is too long.");
 		return;
 	}
 
