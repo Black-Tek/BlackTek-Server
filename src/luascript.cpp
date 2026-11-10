@@ -4369,36 +4369,45 @@ int LuaScriptInterface::luaCreateCombatArea(lua_State* L)
 int LuaScriptInterface::luaDoAreaCombat(lua_State* L)
 {
 	//doAreaCombat(cid, type, pos, area, min, max, effect[, origin = ORIGIN_SPELL[, blockArmor = false[, blockShield = false[, ignoreResistances = false]]]])
-	//auto creature = getCreature(L, 1);
-	//if (!creature && (!isNumber(L, 1) || getNumber<uint32_t>(L, 1) != 0)) {
-	//	reportErrorFunc(L, getErrorDesc(LUA_ERROR_CREATURE_NOT_FOUND));
-	//	pushBoolean(L, false);
-	//	return 1;
-	//}
+	const auto creature = getCreature(L, 1);
+	if (not creature)
+	{
+		reportErrorFunc(L, "doAreaCombat requires a live caster.");
+		pushBoolean(L, false);
+		return 1;
+	}
 
-	//uint32_t areaId = getNumber<uint32_t>(L, 4);
-	//const AreaCombat* area = g_luaEnvironment.getAreaObject(areaId);
-	//if (area || areaId == 0) {
-	//	CombatType_t combatType = getNumber<CombatType_t>(L, 2);
+	const uint32_t areaId = getNumber<uint32_t>(L, 4);
+	const auto* area = g_luaEnvironment.getAreaObject(areaId);
+	if (areaId != 0 and not area)
+	{
+		reportErrorFunc(L, getErrorDesc(LUA_ERROR_AREA_NOT_FOUND));
+		pushBoolean(L, false);
+		return 1;
+	}
+	if (getBoolean(L, 11, false))
+	{
+		reportErrorFunc(L, "doAreaCombat: ignoreResistances is not supported by the current combat API.");
+		pushBoolean(L, false);
+		return 1;
+	}
 
-	//	Combat params;
-	//	params.setParam(COMBAT_PARAM_TYPE, static_cast<uint32_t>(combatType));
-	//	params.setParam(COMBAT_PARAM_EFFECT, getNumber<uint8_t>(L, 7));
-	//	params.setParam(COMBAT_PARAM_BLOCKARMOR, getBoolean(L, 9, false) ? 1 : 0);
-	//	params.setParam(COMBAT_PARAM_BLOCKSHIELD, getBoolean(L, 10, false) ? 1 : 0);
-	//	params.setParam(COMBAT_PARAM_IGNORERESISTANCES, getBoolean(L, 11, false) ? 1 : 0);
-
-	//	CombatDamage damage;
-	//	damage.origin = getNumber<CombatOrigin>(L, 8, ORIGIN_SPELL);
-	//	damage.primary.type = combatType;
-	//	damage.primary.value = normal_random(getNumber<int32_t>(L, 5), getNumber<int32_t>(L, 6));
-
-	//	Combat::doAreaCombat(creature, getPosition(L, 3), area, damage, params);
-	//	pushBoolean(L, true);
-	//} else {
-	//	reportErrorFunc(L, getErrorDesc(LUA_ERROR_AREA_NOT_FOUND));
-	//	pushBoolean(L, false);
-	//}
+	using Combat = BlackTek::Combat;
+	const auto combatType = getNumber<uint16_t>(L, 2);
+	const int64_t amount = normal_random(getNumber<int32_t>(L, 5), getNumber<int32_t>(L, 6));
+	auto strike = BlackTek::g_combat_registry.Create(combatType, static_cast<uint32_t>(std::abs(amount)));
+	strike->SetImpactEffect(getNumber<uint8_t>(L, 7, CONST_ME_NONE));
+	strike->setOrigin(getNumber<Combat::Origin>(L, 8, Combat::Origin::Spell));
+	const bool isUtility = combatType == Combat::DamageType::Unknown or combatType == Combat::DamageType::Healing;
+	strike->SetConfig(Combat::Config::Aggressive, not isUtility);
+	strike->SetConfig(Combat::Config::IsUtility, isUtility);
+	strike->SetConfig(Combat::Config::HealthTarget, combatType == Combat::DamageType::Healing);
+	strike->SetConfig(Combat::Config::BlockedByArmor, getBoolean(L, 9, false));
+	strike->SetConfig(Combat::Config::BlockedByDefense, getBoolean(L, 10, false));
+	if (area)
+		strike->setArea(std::make_unique<BlackTek::AreaCombat>(*area));
+	strike->execute(creature, getPosition(L, 3));
+	pushBoolean(L, true);
 	return 1;
 }
 
