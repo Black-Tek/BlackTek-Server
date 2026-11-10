@@ -62,15 +62,22 @@ void XTEA_encrypt(OutputMessage& msg, const xtea::round_keys& key)
 
 bool XTEA_decrypt(NetworkMessage& msg, const xtea::round_keys& key)
 {
-	if (((msg.getLength() - 6) & 7) != 0) {
+	const auto payloadOffset = msg.getBufferPosition();
+	if (payloadOffset > msg.getLength())
+		return false;
+
+	const auto encryptedLength = msg.getLength() - payloadOffset;
+	if (encryptedLength < 8 or (encryptedLength & 7) != 0)
+	{
 		return false;
 	}
 
-	uint8_t* buffer = msg.getBuffer() + msg.getBufferPosition();
-	xtea::decrypt(buffer, msg.getLength() - 6, key);
+	uint8_t* buffer = msg.getBuffer() + payloadOffset;
+	xtea::decrypt(buffer, encryptedLength, key);
 
 	uint16_t innerLength = msg.get<uint16_t>();
-	if (innerLength + 8 > msg.getLength()) {
+	if (innerLength > encryptedLength - sizeof(uint16_t))
+	{
 		return false;
 	}
 
