@@ -17082,6 +17082,11 @@ int LuaScriptInterface::luaZoneIsPaused(lua_State* L)
 int LuaScriptInterface::luaZoneActivate(lua_State* L)
 {
 	const auto zoneRef = getSharedPtr<LuaZoneRef>(L, 1);
+	if (zoneRef and not zoneRef->IsRegistered() and not zoneRef->Register(false))
+	{
+		pushBoolean(L, false);
+		return 1;
+	}
 	Zones::Zone* zone = zoneRef ? zoneRef->Get() : nullptr;
 
 	if (not zone)
