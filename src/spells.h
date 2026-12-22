@@ -350,7 +350,7 @@ class Spell : public BaseSpell
 	protected:
 		bool playerSpellCheck(const PlayerPtr& player) const;
 		bool playerInstantSpellCheck(const PlayerPtr& player, const Position& toPos);
-		bool playerRuneSpellCheck(const PlayerPtr& player, const Position& toPos);
+		bool playerRuneSpellCheck(const PlayerPtr& player, const Position& toPos, CreatureConstPtr& targetCreature);
 		void addCooldowns(const PlayerPtr& player) const;
 
 		VocSpellMap vocSpellMap;

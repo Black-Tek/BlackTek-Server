@@ -511,13 +511,19 @@ bool Spell::playerInstantSpellCheck(const PlayerPtr& player, const Position& toP
 	return true;
 }
 
-bool Spell::playerRuneSpellCheck(const PlayerPtr& player, const Position& toPos)
+bool Spell::playerRuneSpellCheck(const PlayerPtr& player, const Position& toPos, CreatureConstPtr& targetCreature)
 {
 	if (!playerSpellCheck(player)) {
 		return false;
 	}
 
-	if (toPos.x == 0xFFFF) {
+	if (toPos.x == 0xFFFF)
+	{
+		if (needTarget)
+		{
+			player->sendCancelMessage(RETURNVALUE_CANONLYUSETHISRUNEONCREATURES);
+			return false;
+		}
 		return true;
 	}
 
@@ -552,30 +558,41 @@ bool Spell::playerRuneSpellCheck(const PlayerPtr& player, const Position& toPos)
 	//	return false;
 	//}
 
-	const auto& topVisibleCreature = tile->getBottomVisibleCreature(player);
-	if (blockingCreature && topVisibleCreature) {
+	const auto& visibleCreature = tile->getBottomVisibleCreature(player);
+	if (blockingCreature and visibleCreature)
+	{
 		player->sendCancelMessage(RETURNVALUE_NOTENOUGHROOM);
 		g_game.addMagicEffect(player->getPosition(), CONST_ME_POFF);
 		return false;
-	} else if (blockingSolid && tile->hasFlag(TILESTATE_BLOCKSOLID)) {
+	}
+	else if (blockingSolid and tile->hasFlag(TILESTATE_BLOCKSOLID))
+	{
 		player->sendCancelMessage(RETURNVALUE_NOTENOUGHROOM);
 		g_game.addMagicEffect(player->getPosition(), CONST_ME_POFF);
 		return false;
 	}
 
-	if (needTarget && !topVisibleCreature) {
-		player->sendCancelMessage(RETURNVALUE_CANONLYUSETHISRUNEONCREATURES);
-		g_game.addMagicEffect(player->getPosition(), CONST_ME_POFF);
-		return false;
-	}
+	if (needTarget)
+	{
+		if (not targetCreature)
+			targetCreature = visibleCreature;
 
-	if (aggressive && needTarget && topVisibleCreature && player->hasSecureMode()) {
-		const auto& targetPlayer = topVisibleCreature->getPlayer();
-		//if (targetPlayer && targetPlayer != player && player->getSkullClient(targetPlayer) == SKULL_NONE && !Combat::isInPvpZone(player, targetPlayer)) {
-		//	player->sendCancelMessage(RETURNVALUE_TURNSECUREMODETOATTACKUNMARKEDPLAYERS);
-		//	g_game.addMagicEffect(player->getPosition(), CONST_ME_POFF);
-		//	return false;
-		//}
+		if (not targetCreature)
+		{
+			player->sendCancelMessage(RETURNVALUE_CANONLYUSETHISRUNEONCREATURES);
+			g_game.addMagicEffect(player->getPosition(), CONST_ME_POFF);
+			return false;
+		}
+
+		const auto& targetPlayer = targetCreature->getPlayer();
+		if (aggressive and player->hasSecureMode() and targetPlayer and targetPlayer != player
+				and player->getSkullClient(targetPlayer) == SKULL_NONE
+				and not (player->getZone() == ZONE_PVP and targetPlayer->getZone() == ZONE_PVP))
+		{
+			player->sendCancelMessage(RETURNVALUE_TURNSECUREMODETOATTACKUNMARKEDPLAYERS);
+			g_game.addMagicEffect(player->getPosition(), CONST_ME_POFF);
+			return false;
+		}
 	}
 
 	if (!g_events->eventPlayerOnSpellTry(player, this, SPELL_RUNE)) {
@@ -879,9 +896,9 @@ ReturnValue RuneSpell::canExecuteAction(const PlayerConstPtr& player, const Posi
 
 bool RuneSpell::executeUse(const PlayerPtr& player, const ItemPtr& item, const Position&, const GameModel& target, const Position& toPosition, bool isHotkey)
 {
-	if (!playerRuneSpellCheck(player, toPosition)) {
+	CreatureConstPtr targetCreature = target.creature;
+	if (not playerRuneSpellCheck(player, toPosition, targetCreature))
 		return false;
-	}
 
 	if (!scripted) {
 		return false;
@@ -889,21 +906,10 @@ bool RuneSpell::executeUse(const PlayerPtr& player, const ItemPtr& item, const P
 
 	LuaVariant var;
 
-	if (needTarget) {
-
-		if (not target)
-		{
-			if (const auto& toTile = g_game.map.getTile(toPosition)) {
-				if (const auto& visibleCreature = toTile->getBottomVisibleCreature(player)) {
-					var.setNumber(visibleCreature->getID());
-				}
-			}
-		} else {
-			var.setNumber(target.creature->getID());
-		}
-	} else {
+	if (needTarget)
+		var.setNumber(targetCreature->getID());
+	else
 		var.setPosition(toPosition);
-	}
 
 	if (!internalCastSpell(player, var, isHotkey)) {
 		return false;
