@@ -655,6 +655,8 @@ void Creature::onDeath()
 	const uint32_t inFightTicks = g_config.GetNumber(ConfigManager::PZ_LOCKED);
 	int32_t mostDamage = 0;
 	std::map<CreaturePtr, uint64_t> experienceMap;
+	const auto& victimPlayer = getPlayer();
+	std::vector<PlayerPtr> attackingPlayers;
 	for (const auto& it : damageMap) {
 		if (auto attacker = g_game.getCreatureByID(it.first)) {
 			CountBlock_t cb = it.second;
@@ -665,8 +667,10 @@ void Creature::onDeath()
 
 			if (attacker != shared_from_this()) {
 				uint64_t gainExp = getGainedExperience(attacker);
-				if (auto attackerPlayer = attacker->getPlayer()) {
-					attackerPlayer->removeAttacked(getPlayer());
+				if (const auto& attackerPlayer = attacker->getPlayer())
+				{
+					if (victimPlayer)
+						attackingPlayers.push_back(attackerPlayer);
 
 					if (const auto& party = attackerPlayer->getParty())
 					{
@@ -675,6 +679,11 @@ void Creature::onDeath()
 							attacker = party->getLeader();
 						}
 					}
+				}
+				else if (const auto master = attacker->getMaster(); victimPlayer and master)
+				{
+					if (const auto& masterPlayer = master->getPlayer())
+						attackingPlayers.push_back(masterPlayer);
 				}
 
 				auto tmpIt = experienceMap.find(attacker);
@@ -699,6 +708,10 @@ void Creature::onDeath()
 			}
 		}
 	}
+
+	// Both kill callbacks need the attack history to classify the death.
+	for (const auto& attacker : attackingPlayers)
+		attacker->removeAttacked(victimPlayer);
 
 	bool droppedCorpse = dropCorpse(lastHitCreature, mostDamageCreature, lastHitUnjustified, mostDamageUnjustified);
 
@@ -1165,10 +1178,10 @@ void Creature::onAttackedCreatureDrainHealth(const CreaturePtr& target, int32_t 
 	target->addDamagePoints(std::static_pointer_cast<Creature>(shared_from_this()), points);
 }
 
-bool Creature::onKilledCreature(const CreaturePtr& target, bool)
+bool Creature::onKilledCreature(const CreaturePtr& target, bool lastHit)
 {
-	if (getMaster())
-		getMaster()->onKilledCreature(target);
+	const auto master = getMaster();
+	const bool unjustified = master and master->onKilledCreature(target, lastHit);
 
 	if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getPosition()))
 		spawnOverlay->Trigger(getCreature(), Zones::SpawnTrigger::Kill);
@@ -1178,7 +1191,7 @@ bool Creature::onKilledCreature(const CreaturePtr& target, bool)
 	for (CreatureEvent* killEvent : killEvents)
 		killEvent->executeOnKill(std::static_pointer_cast<Creature>(shared_from_this()), target);
 
-	return false;
+	return unjustified;
 }
 
 void Creature::onGainExperience(uint64_t gainExp, const CreaturePtr& target)

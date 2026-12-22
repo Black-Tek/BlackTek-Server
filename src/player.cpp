@@ -4632,17 +4632,16 @@ void Player::onAttackedCreature(const CreaturePtr& target, bool addFightTicks /*
 					spawnOverlay->Trigger(getPlayer(), Zones::SpawnTrigger::GainPzLock);
 			}
 
-			//if (!Combat::isInPvpZone(this->getPlayer(), targetPlayer) && !isInWar(targetPlayer)) {
-			//	addAttacked(targetPlayer);
+			if (g_game.getWorldType() == WORLD_TYPE_PVP and not isInWar(targetPlayer))
+			{
+				addAttacked(targetPlayer);
 
-			//	if (targetPlayer->getSkull() == SKULL_NONE && getSkull() == SKULL_NONE) {
-			//		setSkull(SKULL_WHITE);
-			//	}
+				if (targetPlayer->getSkull() == SKULL_NONE and getSkull() == SKULL_NONE)
+					setSkull(SKULL_WHITE);
 
-			//	if (getSkull() == SKULL_NONE) {
-			//		targetPlayer->sendCreatureSkull(this->getPlayer());
-			//	}
-			//}
+				if (getSkull() == SKULL_NONE)
+					targetPlayer->sendCreatureSkull(getPlayer());
+			}
 		}
 	}
 
@@ -4739,22 +4738,26 @@ bool Player::onKilledCreature(const CreaturePtr& target, bool lastHit/* = true*/
 		return false;
 	}
 
-	if (targetPlayer->getZone() == ZONE_PVP) {
+	if (targetPlayer->getZone() == ZONE_PVP)
+	{
 		targetPlayer->setDropLoot(false);
 		targetPlayer->setSkillLoss(false);
-	} else if (!hasFlag(PlayerFlag_NotGainInFight) && !isPartner(targetPlayer)) {
-		//if (!Combat::isInPvpZone(this->getPlayer(), targetPlayer) && hasAttacked(targetPlayer) && !targetPlayer->hasAttacked(this->getPlayer()) && !isGuildMate(targetPlayer) && targetPlayer != this->getPlayer()) {
-		//	if (targetPlayer->getSkull() == SKULL_NONE && !isInWar(targetPlayer)) {
-		//		unjustified = true;
-		//		addUnjustifiedDead(targetPlayer);
-		//	}
+	}
+	else if (g_game.getWorldType() == WORLD_TYPE_PVP and hasAttacked(targetPlayer)
+			and not targetPlayer->hasAttacked(getPlayer()) and not isPartner(targetPlayer) and not isGuildMate(targetPlayer))
+	{
+		if (targetPlayer->getSkull() == SKULL_NONE and not isInWar(targetPlayer))
+		{
+			unjustified = true;
+			addUnjustifiedDead(targetPlayer);
+		}
 
-		//	if (lastHit && hasCondition(CONDITION_INFIGHT)) {
-		//		pzLocked = true;
-		//		Condition* condition = Condition::createCondition(CONDITIONID_DEFAULT, CONDITION_INFIGHT, g_config.GetNumber(ConfigManager::WHITE_SKULL_TIME) * 1000, 0);
-		//		addCondition(condition);
-		//	}
-		//}
+		if (lastHit and hasCondition(CONDITION_INFIGHT))
+		{
+			pzLocked = true;
+			addCondition(Condition::createCondition(CONDITIONID_DEFAULT, CONDITION_INFIGHT,
+				g_config.GetNumber(ConfigManager::WHITE_SKULL_TIME) * 1000, 0));
+		}
 	}
 
 	return unjustified;
