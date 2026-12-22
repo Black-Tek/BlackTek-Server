@@ -104,10 +104,6 @@ do
 			self:type("logout")
 			self:onLogout(value)
 			return
-		elseif key == "onThink" then
-			self:type("think")
-			self:onThink(value)
-			return
 		elseif key == "onPrepareDeath" then
 			self:type("preparedeath")
 			self:onPrepareDeath(value)
@@ -249,11 +245,7 @@ end
 
 do
 	local function MonsterTypeNewIndex(self, key, value)
-		if key == "onThink" then
-			self:eventType(MONSTERS_EVENT_THINK)
-			self:onThink(value)
-			return
-		elseif key == "onAppear" then
+		if key == "onAppear" then
 			self:eventType(MONSTERS_EVENT_APPEAR)
 			self:onAppear(value)
 			return
@@ -741,68 +733,6 @@ end
 
 doPlayerSendDefaultCancel = doPlayerSendCancel
 
-function getMonsterTargetList(cid)
-	local monster = Monster(cid)
-	if monster == nil then
-		return false
-	end
-
-	local result = {}
-	for _, creature in ipairs(monster:getTargetList()) do
-		if monster:isTarget(creature) then
-			result[#result + 1] = creature:getId()
-		end
-	end
-	return result
-end
-function getMonsterFriendList(cid)
-	local monster = Monster(cid)
-	if monster == nil then
-		return false
-	end
-
-	local z = monster:getPosition().z
-
-	local result = {}
-	for _, creature in ipairs(monster:getFriendList()) do
-		if not creature:isRemoved() and creature:getPosition().z == z then
-			result[#result + 1] = creature:getId()
-		end
-	end
-	return result
-end
-function doSetMonsterTarget(cid, target)
-	local monster = Monster(cid)
-	if monster == nil then
-		return false
-	end
-
-	if monster:getMaster() then
-		return true
-	end
-
-	local target = Creature(cid)
-	if target == nil then
-		return false
-	end
-
-	monster:selectTarget(target)
-	return true
-end
-doMonsterSetTarget = doSetMonsterTarget
-function doMonsterChangeTarget(cid)
-	local monster = Monster(cid)
-	if monster == nil then
-		return false
-	end
-
-	if monster:getMaster() then
-		return true
-	end
-
-	monster:searchTarget(1)
-	return true
-end
 function doCreateNpc(name, pos, ...)
 	local npc = Game.createNpc(name, pos, ...) return npc and npc:setMasterPos(pos) or false
 end

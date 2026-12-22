@@ -430,7 +430,7 @@ namespace Zones
 		dispatch(toEnter, SpawnTrigger::Enter);
 	}
 
-	void EventAwaiter::await_suspend(std::coroutine_handle<> h) const
+    void ZoneEventAwaiter::await_suspend(std::coroutine_handle<> h) const
     {
         registerCallback([h]() mutable
         {
@@ -615,87 +615,83 @@ namespace Zones
             if (not monsterData)
                 co_return;
 
-            auto monsterType = g_monsters.getMonsterType(monsterData->name);
-
-            if (not monsterType)
-                co_return;
-
-            auto monster = std::make_shared<Monster>(monsterType);
-
             if (startup and PassivePositional())
             {
-                Position spawnPos = 
-                {
-                    static_cast<uint16_t>(startpos.x + entry->position.x),
-                    static_cast<uint16_t>(startpos.y + entry->position.y),
-                    static_cast<uint8_t> (startpos.z + entry->position.z)
-                };
+				auto monster = g_game.MakeMonster(monsterData->name);
+				if (not monster)
+					co_return;
 
-                if (TryMonsterSpawn(monster, spawnPos, DIRECTION_NORTH, CONST_ME_TELEPORT, true, false))
-                {
-                    active_creatures.insert({ monster->getID(), entry });
-                    co_return;
-                }
-                else
-                {
-                    co_await SleepFor { entry->interval > 0 ? entry->interval : cooldown, [handle = self] { return ZoneManager::Alive(handle); } };
+				Position spawnPos =
+				{
+					static_cast<uint16_t>(startpos.x + entry->position.x),
+					static_cast<uint16_t>(startpos.y + entry->position.y),
+					static_cast<uint8_t>(startpos.z + entry->position.z)
+				};
+
+				if (TryMonsterSpawn(monster, spawnPos, DIRECTION_NORTH, CONST_ME_TELEPORT, true, false))
+				{
+					active_creatures.insert({ monster->getID(), entry });
+					co_return;
+				}
+				else
+				{
+					co_await SleepFor{ entry->interval > 0 ? entry->interval : cooldown, [handle = self]
+					{ return ZoneManager::Alive(handle); } };
 					if (generation != cycle_generation)
 						co_return;
 				}
-            }
+			}
 
-            if (normal_random(1, 100) <= static_cast<int32_t>(entry->chance))
-            {
-                monsterData = SelectMonster(entry->creatures);
-                if (not monsterData)
+			if (normal_random(1, 100) <= static_cast<int32_t>(entry->chance))
+			{
+				monsterData = SelectMonster(entry->creatures);
+				if (not monsterData)
                     co_return;
 
-                monsterType = g_monsters.getMonsterType(monsterData->name);
+				auto monster = g_game.MakeMonster(monsterData->name);
+				if (not monster)
+					co_return;
 
-                if (not monsterType)
-                    co_return;
+				Position spawnPos =
+				{
+					static_cast<uint16_t>(startpos.x + entry->position.x),
+					static_cast<uint16_t>(startpos.y + entry->position.y),
+					static_cast<uint8_t>(startpos.z + entry->position.z)
+				};
 
-                monster = std::make_shared<Monster>(monsterType);
-
-                Position spawnPos = 
-                {
-                    static_cast<uint16_t>(startpos.x + entry->position.x),
-                    static_cast<uint16_t>(startpos.y + entry->position.y),
-                    static_cast<uint8_t> (startpos.z + entry->position.z)
-                };
-
-                if (Passive() and Forced() and not players.empty())
-                {
-                    while (sleepCount < 5)
-                    {
-                        co_await SleepFor { cooldown, [handle = self] { return ZoneManager::Alive(handle); } };
+				if (Passive() and Forced() and not players.empty())
+				{
+					while (sleepCount < 5)
+					{
+						co_await SleepFor{ cooldown, [handle = self]
+						{ return ZoneManager::Alive(handle); } };
 						if (generation != cycle_generation)
 							co_return;
 						++sleepCount;
-                    }
-                }
-                else if (Passive() and not Forced() and not players.empty())
-                {
-                    creature_list.push_back(entry);
-                    co_return;
-                }
+					}
+				}
+				else if (Passive() and not Forced() and not players.empty())
+				{
+					creature_list.push_back(entry);
+					co_return;
+				}
 
-                if (TryMonsterSpawn(monster, spawnPos, DIRECTION_NORTH, CONST_ME_TELEPORT, false, false))
-                {
-                    monster->setSpawn(this->id);
-                    monster->setMasterPos(spawnPos);
+				if (TryMonsterSpawn(monster, spawnPos, DIRECTION_NORTH, CONST_ME_TELEPORT, false, false))
+				{
+					monster->setSpawn(this->id);
+					monster->setMasterPos(spawnPos);
                     active_creatures.insert({ monster->getID(), entry });
                     co_return;
-                }
-                else
-                {
+				}
+				else
+				{
                     co_await SleepFor { entry->interval > 0 ? entry->interval : cooldown, [handle = self] { return ZoneManager::Alive(handle); } };
 					if (generation != cycle_generation)
 						co_return;
 				}
-            }
-            else
-            {
+			}
+			else
+			{
                 co_await SleepFor { entry->interval > 0 ? entry->interval : cooldown, [handle = self] { return ZoneManager::Alive(handle); } };
 				if (generation != cycle_generation)
 					co_return;
@@ -724,40 +720,39 @@ namespace Zones
                 if (not monsterData)
                     co_return;
 
-                auto monsterType = g_monsters.getMonsterType(monsterData->name);
+				auto monster = g_game.MakeMonster(monsterData->name);
+				if (not monster)
+					co_return;
+				const auto& target = players[uniform_random(0, static_cast<int32_t>(players.size()) - 1)];
 
-                if (not monsterType)
-                    co_return;
+				Offset rel
+				{
+					static_cast<int>(entry->position.x),
+					static_cast<int>(entry->position.y),
+					static_cast<int>(entry->position.z)
+				};
 
-                auto monster = std::make_shared<Monster>(monsterType);
-                const auto& target = players[uniform_random(0, static_cast<int32_t>(players.size()) - 1)];
+				auto rotated = RotateOffset(rel, target->getDirection());
 
-                Offset rel {
-                    static_cast<int>(entry->position.x),
-                    static_cast<int>(entry->position.y),
-                    static_cast<int>(entry->position.z)
-                };
+				Position spawnPos =
+				{
+					static_cast<uint16_t>(target->getPosition().x + rotated.forward_steps),
+					static_cast<uint16_t>(target->getPosition().y + rotated.side_steps),
+					static_cast<uint8_t>(target->getPosition().z + rotated.dz)
+				};
 
-                auto rotated = RotateOffset(rel, target->getDirection());
-
-                Position spawnPos = {
-                    static_cast<uint16_t>(target->getPosition().x + rotated.forward_steps),
-                    static_cast<uint16_t>(target->getPosition().y + rotated.side_steps),
-                    static_cast<uint8_t> (target->getPosition().z + rotated.dz)
-                };
-
-                if (TryMonsterSpawn(monster, spawnPos, DIRECTION_NORTH, CONST_ME_TELEPORT, false, false))
-                {
-                    active_creatures.insert({ monster->getID(), entry });
-                    co_return;
-                }
-                else
-                {
-                    co_await SleepFor { entry->interval > 0 ? entry->interval : cooldown, [handle = self] { return ZoneManager::Alive(handle); } };
+				if (TryMonsterSpawn(monster, spawnPos, DIRECTION_NORTH, CONST_ME_TELEPORT, false, false))
+				{
+					active_creatures.insert({ monster->getID(), entry });
+					co_return;
+				}
+				else
+				{
+					co_await SleepFor { entry->interval > 0 ? entry->interval : cooldown, [handle = self] { return ZoneManager::Alive(handle); } };
 					if (generation != cycle_generation)
 						co_return;
 				}
-            }
+			}
             else
             {
                 co_await SleepFor { entry->interval > 0 ? entry->interval : cooldown, [handle = self] { return ZoneManager::Alive(handle); } };
@@ -778,11 +773,9 @@ namespace Zones
 			if (not monsterData)
 				co_return;
 
-			auto monsterType = g_monsters.getMonsterType(monsterData->name);
-			if (not monsterType)
+			auto monster = g_game.MakeMonster(monsterData->name);
+			if (not monster)
 				co_return;
-
-			auto monster = std::make_shared<Monster>(monsterType);
 
 			Position spawnPos =
 			{
@@ -824,12 +817,9 @@ namespace Zones
 			if (not monsterData)
 				co_return;
 
-			auto monsterType = g_monsters.getMonsterType(monsterData->name);
-
-			if (not monsterType)
+			auto monster = g_game.MakeMonster(monsterData->name);
+			if (not monster)
 				co_return;
-
-			auto monster = std::make_shared<Monster>(monsterType);
 			const auto& target = players[uniform_random(0, static_cast<int32_t>(players.size()) - 1)];
 
 			Offset rel
@@ -1017,7 +1007,7 @@ namespace Zones
 					Spawn(entry, true);
             }
 
-            co_await EventAwaiter
+            co_await ZoneEventAwaiter
             {
                 [&](auto cb)
                 {
@@ -1123,7 +1113,7 @@ namespace Zones
 
         while (Active())
         {
-            co_await EventAwaiter
+            co_await ZoneEventAwaiter
             {
                 [&](auto cb)
                 {
@@ -1195,7 +1185,7 @@ namespace Zones
 
         while (Active())
         {
-            co_await EventAwaiter
+            co_await ZoneEventAwaiter
             {
                 [&](auto cb)
                 {
@@ -1312,7 +1302,7 @@ namespace Zones
 
         while (Active())
         {
-            co_await EventAwaiter
+            co_await ZoneEventAwaiter
             {
                 [&](auto cb)
                 {
@@ -1354,7 +1344,7 @@ namespace Zones
 
             while (Active() and not bossStarted)
             {
-                co_await EventAwaiter
+                co_await ZoneEventAwaiter
                 {
                     [&](auto cb)
                     {
@@ -1417,7 +1407,7 @@ namespace Zones
 
             while (Active() and not bossCycleEnded)
             {
-                co_await EventAwaiter
+                co_await ZoneEventAwaiter
                 {
                     [&](auto cb)
                     {
@@ -1481,7 +1471,7 @@ namespace Zones
 
             while (Active() and not bossStarted)
             {
-                co_await EventAwaiter
+                co_await ZoneEventAwaiter
                 {
                     [&](auto cb)
                     {
@@ -1544,7 +1534,7 @@ namespace Zones
 
             while (Active() and not bossCycleEnded)
             {
-                co_await EventAwaiter
+                co_await ZoneEventAwaiter
                 {
                     [&](auto cb)
                     {
@@ -1608,7 +1598,7 @@ namespace Zones
 
             while (Active() and not bossStarted)
             {
-                co_await EventAwaiter
+                co_await ZoneEventAwaiter
                 {
                     [&](auto cb)
                     {
@@ -1670,7 +1660,7 @@ namespace Zones
 
             while (Active() and not bossCycleEnded)
             {
-                co_await EventAwaiter
+                co_await ZoneEventAwaiter
                 {
                     [&](auto cb)
                     {
@@ -1746,7 +1736,7 @@ namespace Zones
 
             while (Active() and not bossStarted)
             {
-                co_await EventAwaiter
+                co_await ZoneEventAwaiter
                 {
                     [&](auto cb)
                     {
@@ -1809,7 +1799,7 @@ namespace Zones
 
             while (Active() and not bossCycleEnded)
             {
-                co_await EventAwaiter
+                co_await ZoneEventAwaiter
                 {
                     [&](auto cb)
                     {
@@ -1873,15 +1863,15 @@ namespace Zones
 
         while (Active())
         {
-			co_await EventAwaiter
-			{
-				[&](auto cb)
-			{
-				onTrigger = [&, cb](CreaturePtr creature, SpawnTrigger trigger)
-				{
-					if (not creature->getPlayer() and (trigger == SpawnTrigger::Death or trigger == SpawnTrigger::Despawn))
-					{
-						auto it = std::find_if(active_creatures.begin(), active_creatures.end(), [&](const auto& kv) { return kv.first == creature->getID(); });
+            co_await ZoneEventAwaiter
+            {
+                [&](auto cb)
+                {
+                    onTrigger = [&, cb](CreaturePtr creature, SpawnTrigger trigger)
+                    {
+                        if (not creature->getPlayer() and (trigger == SpawnTrigger::Death or trigger == SpawnTrigger::Despawn))
+                        {
+                            auto it = std::find_if(active_creatures.begin(), active_creatures.end(), [&](const auto& kv) { return kv.first == creature->getID(); });
 
 						if (it != active_creatures.end())
 						{
@@ -1905,7 +1895,7 @@ namespace Zones
 
         while (Active())
         {
-            co_await EventAwaiter
+            co_await ZoneEventAwaiter
             {
                 [&](auto cb)
                 {
@@ -2684,7 +2674,7 @@ namespace Zones
         }
     }
 
-    CoroTask ZoneManager::Supervise()
+    BlackTek::Common::CoroTask ZoneManager::Supervise()
     {
         while (true)
         {

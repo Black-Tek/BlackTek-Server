@@ -15,3 +15,11 @@ summon_proximity       = 2
 # force_monstertype_load loads all monster types on startup to validate them.
 # Disable to save memory if no errors appear at startup.
 force_monstertype_load = true
+
+[loot]
+# When false (default), each monster pre-populates its loot container at spawn
+# using its per-monster xorshift64 PRNG, eliminating RNG & allocation spikes on death.
+# Set to true on servers that spawn all monsters at startup and want to defer
+# loot item allocation until the monster first activates (at the cost of a small
+# allocation on first wake instead of spawn).
+lazy_population = false

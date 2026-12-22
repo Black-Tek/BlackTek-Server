@@ -138,25 +138,54 @@ SchedulerTask* createSchedulerTask(uint32_t delay, TaskFunc&& f)
 
 namespace BlackTek::Scheduling
 {
+	namespace
+	{
+		struct PendingGuard
+		{
+			std::shared_ptr<std::atomic<bool>> flag;
+
+			~PendingGuard() noexcept
+			{
+				if (flag)
+					flag->store(false, std::memory_order_release);
+			}
+		};
+	}
+
 	boost::asio::awaitable<void> RunDispatcherHeartbeat(Scheduler& scheduler, std::chrono::milliseconds interval, TaskFunc onTick)
 	{
-		boost::asio::steady_timer timer(scheduler.getIoContext());
+		auto executor = co_await boost::asio::this_coro::executor;
+		boost::asio::steady_timer timer(executor);
+
+		auto pending = std::make_shared<std::atomic<bool>>(false);
 		auto nextTick = std::chrono::steady_clock::now();
 
 		while (scheduler.isRunning())
 		{
 			nextTick += interval;
+
+			const auto now = std::chrono::steady_clock::now();
+
+			if (nextTick < now)
+				nextTick = now + interval;
+
 			timer.expires_at(nextTick);
 
 			boost::system::error_code ec;
 			co_await timer.async_wait(boost::asio::redirect_error(boost::asio::use_awaitable, ec));
 
-			if (ec)
-			{
+			if (ec or not scheduler.isRunning())
 				co_return;
-			}
 
-			g_dispatcher.addTask(TaskFunc(onTick));
+			if (not pending->exchange(true, std::memory_order_acq_rel))
+			{
+				g_dispatcher.addTask([pending, onTick]()
+				{
+					PendingGuard guard{ pending };
+					onTick();
+				});
+			}
 		}
 	}
-}
+
+} // namespace BlackTek::Scheduling

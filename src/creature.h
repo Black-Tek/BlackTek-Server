@@ -87,6 +87,7 @@ struct FindPathParams {
 static constexpr int32_t EVENT_DUMP_DECAY = 250;
 static constexpr int32_t EVENT_CREATURE_THINK_INTERVAL = 1000;
 static constexpr int32_t EVENT_CORO_TIMER_CYCLE = 50;
+static constexpr int32_t EVENT_MONSTER_AI_TIMER_CYCLE = 15;
 static constexpr int32_t EVENT_CHECK_CREATURE_INTERVAL = 100;
 
 enum class CreatureSubType : uint8_t
@@ -431,6 +432,7 @@ class Creature : public SharedObject
 		void removeCombatCondition(ConditionType_t type);
 		Condition* getCondition(ConditionType_t type) const;
 		Condition* getCondition(ConditionType_t type, ConditionId_t conditionId, uint32_t subId = 0) const;
+		[[nodiscard]] const ConditionList& getConditions() const noexcept { return conditions; }
 		void executeConditions(uint32_t interval);
 		bool hasCondition(ConditionType_t type, uint32_t subId = 0) const;
 		virtual bool isImmune(ConditionType_t type) const;
@@ -458,7 +460,8 @@ class Creature : public SharedObject
 		void gainHealth(const CreaturePtr& healer, int32_t healthGain, std::optional<std::span<const CreaturePtr>> spectators = std::nullopt);
 		virtual void drainHealth(const CreaturePtr& attacker, int32_t damage);
 
-		virtual bool challengeCreature(const CreaturePtr&, bool) {
+		virtual bool challengeCreature(const CreaturePtr&, bool, uint32_t = 8000)
+		{
 			return false;
 		}
 
@@ -466,8 +469,20 @@ class Creature : public SharedObject
 		size_t getKillerCount() const;
 		void onDeath();
 		virtual uint64_t getGainedExperience(const CreaturePtr& attacker) const;
-		void addDamagePoints(const CreaturePtr& attacker, int32_t damagePoints);
-		bool hasBeenAttacked(uint32_t attackerId);
+		struct CountBlock_t
+		{
+			int32_t	total;
+			int64_t	ticks;
+		};
+
+		using CountMap = std::map<uint32_t, CountBlock_t>;
+
+		[[nodiscard]] virtual const CountMap&	getDamageMap() const noexcept			{ return damageMap; }
+		[[nodiscard]] virtual uint32_t			getLastHitCreatureId() const noexcept	{ return lastHitCreatureId; }
+
+		virtual void	addDamagePoints(const CreaturePtr& attacker, int32_t damagePoints);
+		bool			hasBeenAttacked(uint32_t attackerId);
+		void			advanceDefenseCharges(uint32_t interval) noexcept;
 
 		//combat event functions
 		virtual void onAddCondition(ConditionType_t type);
@@ -692,18 +707,12 @@ class Creature : public SharedObject
 		[[nodiscard]] bool can_use_defense() const noexcept { return canUseDefense; }
 
 	protected:
-		struct CountBlock_t {
-			int32_t total;
-			int64_t ticks;
-		};
-
 		Position position;
 
 		static constexpr int64_t CHASE_REPATH_FLOOR_MS = 200;
 
 		Position lastChaseTargetPos;
 
-		using CountMap = std::map<uint32_t, CountBlock_t>;
 		CountMap damageMap;
 
 		gtl::flat_hash_set<CreaturePtr> summons;

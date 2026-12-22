@@ -122,6 +122,7 @@ class CombatSpell final : public Event, public BaseSpell
 		bool executeCastSpell(const CreaturePtr& creature, const LuaVariant& var);
 
 		bool loadScriptCombat();
+		bool loadScript(const std::string& scriptFile);
 		BlackTek::CombatHandle getCombat() {
 			return combat;
 		}

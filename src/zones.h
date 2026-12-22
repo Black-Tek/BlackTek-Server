@@ -36,6 +36,7 @@
 
 #include "declarations.h"
 #include "position.h"
+#include "coroutines.h"
 #include "tile.h"
 #include "handle.h"
 #include <algorithm>
@@ -48,7 +49,6 @@
 #include <memory_resource>
 #include <toml++/toml.hpp>
 #include <bitset>
-#include <functional>
 #include <array>
 #include <filesystem>
 #include <optional>
@@ -58,7 +58,6 @@
 
 class MonsterType;
 class Map;
-struct CoroTask;
 
 namespace Zones
 {
@@ -325,17 +324,9 @@ namespace Zones
         inline static std::pmr::memory_resource* s_pool = nullptr;
     };
 
-    struct EventAwaiter
+    struct ZoneEventAwaiter : BlackTek::Common::EventAwaiter
     {
-        using ResumeFn = std::function<void()>;
-        using RegisterFn = std::function<void(ResumeFn)>;
-
-        RegisterFn registerCallback;
-        bool ready = false;
-
-        bool await_ready() const noexcept { return ready; }
         void await_suspend(std::coroutine_handle<> h) const;
-        void await_resume() const noexcept {}
     };
 
     class Zone
@@ -711,7 +702,7 @@ namespace Zones
             SpawnCoroTask::s_pool = pool;
         }
 
-        CoroTask Supervise();
+        BlackTek::Common::CoroTask Supervise();
 
     private:
 

@@ -155,6 +155,11 @@ struct Position
 		return Position(x - p1.x, y - p1.y, z - p1.z);
 	}
 
+	explicit operator bool() const noexcept
+	{
+		return *this != Position();
+	}
+
 	int_fast32_t getX() const { return x; }
 	int_fast32_t getY() const { return y; }
 	int_fast16_t getZ() const { return z; }

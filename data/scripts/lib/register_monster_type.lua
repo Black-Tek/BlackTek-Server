@@ -212,8 +212,45 @@ registerMonsterType.summons = function(mtype, mask)
 			v.chance,
 			v.max or 0,
 			v.effect or CONST_ME_TELEPORT,
-			v.masterEffect or CONST_ME_NONE
+			v.masterEffect or CONST_ME_NONE,
+			v.summonable
 		)
+	end
+end
+
+registerMonsterType.thinkLevel = function(mtype, mask)
+	if mask.thinkLevel ~= nil then
+		mtype:thinkLevel(mask.thinkLevel)
+	end
+end
+
+registerMonsterType.temperament = function(mtype, mask)
+	if mask.temperament ~= nil then
+		mtype:temperament(mask.temperament)
+	end
+end
+
+registerMonsterType.vision = function(mtype, mask)
+	if mask.vision ~= nil then
+		mtype:vision(mask.vision)
+	end
+end
+
+registerMonsterType.searchType = function(mtype, mask)
+	if mask.searchType ~= nil then
+		mtype:searchType(mask.searchType)
+	end
+end
+
+registerMonsterType.friends = function(mtype, mask)
+	if type(mask.friends) == "table" then
+		mtype:friends(mask.friends)
+	end
+end
+
+registerMonsterType.targetPriority = function(mtype, mask)
+	if type(mask.targetPriority) == "table" then
+		mtype:targetPriority(mask.targetPriority)
 	end
 end
 
@@ -332,124 +369,190 @@ registerMonsterType.immunities = function(mtype, mask)
 	end
 end
 
-local function AbilityTableToSpell(ability)
-	local spell = MonsterSpell()
+local COMBAT_ABILITY_NAMES =
+{
+	physical = true, energy = true, fire = true, earth = true, poison = true,
+	drown = true, ice = true, holy = true, death = true, lifedrain = true,
+	manadrain = true, healing = true, combat = true, condition = true
+}
 
-	if ability.name then
-		if ability.name == "melee" then
-			spell:setType("melee")
+local CONDITION_ABILITY_NAMES =
+{
+	poisoncondition   = CONDITION_POISON,
+	earthcondition    = CONDITION_POISON,
+	firecondition     = CONDITION_FIRE,
+	energycondition   = CONDITION_ENERGY,
+	bleedcondition    = CONDITION_BLEEDING,
+	drowncondition    = CONDITION_DROWN,
+	cursecondition    = CONDITION_CURSED,
+	cursedcondition   = CONDITION_CURSED,
+	dazzledcondition  = CONDITION_DAZZLED,
+	freezecondition   = CONDITION_FREEZING,
+	freezingcondition = CONDITION_FREEZING
+}
 
-			if ability.attack and ability.skill then
-				spell:setAttackValue(ability.attack, ability.skill)
-			end
-			if ability.minDamage and ability.maxDamage then
-				spell:setCombatValue(ability.minDamage, ability.maxDamage)
-			end
-			if ability.interval then
-				spell:setInterval(ability.interval)
-			end
-			if ability.effect then
-				spell:setCombatEffect(ability.effect)
-			end
-		else
-			spell:setType(ability.name)
+local FIELD_ABILITY_NAMES =
+{
+	firefield = "fire", poisonfield = "poison", energyfield = "energy"
+}
 
-			if ability.type then
-				spell:setCombatType(ability.type)
-			end
-			if ability.interval then
-				spell:setInterval(ability.interval)
-			end
-			if ability.chance then
-				spell:setChance(ability.chance)
-			end
-			if ability.range then
-				spell:setRange(ability.range)
-			end
-			if ability.duration then
-				spell:setConditionDuration(ability.duration)
-			end
-			if ability.speed then
-				if type(ability.speed) == "number" then
-					spell:setConditionSpeedChange(ability.speed)
-				elseif type(ability.speed) == "table" then
-					if ability.speed.min and ability.speed.max then
-						spell:setConditionSpeedChange(ability.speed.min, ability.speed.max)
-					end
-				end
-			end
-			if ability.target ~= nil then
-				spell:setNeedTarget(ability.target)
-			end
-			if ability.length then
-				spell:setCombatLength(ability.length)
-			end
-			if ability.spread then
-				spell:setCombatSpread(ability.spread)
-			end
-			if ability.radius then
-				spell:setCombatRadius(ability.radius)
-			end
-			if ability.ring then
-				spell:setCombatRing(ability.ring)
-			end
-			if ability.minDamage and ability.maxDamage then
-				spell:setCombatValue(ability.minDamage, ability.maxDamage)
-			end
-			if ability.effect then
-				spell:setCombatEffect(ability.effect)
-			end
-			if ability.shootEffect then
-				spell:setCombatShootEffect(ability.shootEffect)
-			end
+local function AbilityTableToCondition(ability)
+	local condition = ability.condition
 
-			local outfit = ability.outfit or ability.monster or ability.item
-			if outfit then
-				spell:setOutfit(outfit)
-			end
-
-			if ability.drunkenness then
-				spell:setConditionDrunkenness(ability.drunkenness)
-			end
-		end
-
-		if ability.condition then
-			if ability.condition.type then
-				spell:setConditionType(ability.condition.type)
-			end
-
-			local startDamage = ability.condition.startDamage or 0
-			if ability.condition.minDamage and ability.condition.maxDamage then
-				spell:setConditionDamage(ability.condition.minDamage, ability.condition.maxDamage, startDamage)
-			end
-			if ability.condition.duration then
-				spell:setConditionDuration(ability.condition.duration)
-			end
-			if ability.condition.interval then
-				spell:setConditionTickInterval(ability.condition.interval)
-			end
-		end
-	elseif ability.script then
-		spell:setScriptName(ability.script)
-
-		if ability.interval then
-			spell:setInterval(ability.interval)
-		end
-		if ability.chance then
-			spell:setChance(ability.chance)
-		end
-		if ability.minDamage and ability.maxDamage then
-			spell:setCombatValue(ability.minDamage, ability.maxDamage)
-		end
-		if ability.target ~= nil then
-			spell:setNeedTarget(ability.target)
-		end
-		if ability.direction ~= nil then
-			spell:setNeedDirection(ability.direction)
-		end
+	if type(condition) == "table" and condition.type then
+		return MonsterCondition.damage(
+			condition.type,
+			condition.minDamage or 0,
+			condition.maxDamage or 0,
+			condition.startDamage or 0,
+			condition.interval or 2000
+		)
 	end
 
-	return spell
+	local name = ability.name
+
+	if CONDITION_ABILITY_NAMES[name] then
+		return MonsterCondition.damage(
+			CONDITION_ABILITY_NAMES[name],
+			ability.minDamage or 0,
+			ability.maxDamage or 0,
+			ability.startDamage or 0,
+			ability.tick or ability.conditionInterval or 2000
+		)
+	end
+
+	if name == "speed" or name == "paralyze" or name == "haste" then
+		local speed = ability.speed
+		local minimum = 0
+		local maximum = 0
+
+		if type(speed) == "number" then
+			minimum = speed
+			maximum = speed
+		elseif type(speed) == "table" then
+			minimum = speed.min or 0
+			maximum = speed.max or 0
+		end
+
+		return MonsterCondition.speed(minimum, maximum, ability.duration or 0)
+	end
+
+	if name == "outfit" then
+		return MonsterCondition.outfit(ability.outfit or ability.monster or ability.item, ability.duration or 0)
+	end
+
+	if name == "drunk" then
+		return MonsterCondition.drunk(ability.duration or 0, ability.drunkenness or 25)
+	end
+
+	if name == "invisible" then
+		return MonsterCondition.invisible(ability.duration or 0)
+	end
+
+	return nil
+end
+
+local function AbilityTableToObject(ability, monsterName)
+	local name = ability.name
+
+	if not name then
+		if ability.script then
+			return MonsterSpellCast
+			{
+				script = ability.script,
+				interval = ability.interval,
+				chance = ability.chance,
+				range = ability.range,
+				minimum = ability.minDamage,
+				maximum = ability.maxDamage,
+				needsTarget = ability.target,
+				needsDirection = ability.direction
+			}
+		end
+
+		return nil
+	end
+
+	if name == "melee" then
+		if (ability.attack ~= nil or ability.skill ~= nil) and ability.minDamage == nil and ability.maxDamage == nil then
+			print(('[Warning - registerMonsterType] Deprecated melee attack/skill formula on monster "%s"; use minDamage/maxDamage instead.'):format(monsterName or "unknown"))
+		end
+
+		return MonsterBasicAttack
+		{
+			minimum = ability.minDamage,
+			maximum = ability.maxDamage,
+			interval = ability.interval,
+			chance = ability.chance,
+			effect = ability.effect,
+			condition = AbilityTableToCondition(ability)
+		}
+	end
+
+	if name == "effect" then
+		return MonsterAbility
+		{
+			interval = ability.interval,
+			chance = ability.chance,
+			range = ability.range,
+			radius = ability.radius,
+			length = ability.length,
+			spread = ability.spread,
+			effect = ability.effect,
+			shootEffect = ability.shootEffect,
+			needsTarget = ability.target
+		}
+	end
+
+	if FIELD_ABILITY_NAMES[name] then
+		return MonsterField
+		{
+			item = FIELD_ABILITY_NAMES[name],
+			interval = ability.interval,
+			chance = ability.chance,
+			range = ability.range,
+			radius = ability.radius,
+			length = ability.length,
+			spread = ability.spread,
+			effect = ability.effect,
+			shootEffect = ability.shootEffect,
+			needsTarget = ability.target
+		}
+	end
+
+	local condition = AbilityTableToCondition(ability)
+
+	if COMBAT_ABILITY_NAMES[name] or CONDITION_ABILITY_NAMES[name] or condition then
+		local isConditionOnly = CONDITION_ABILITY_NAMES[name] ~= nil
+		return MonsterAbility
+		{
+			damageType = isConditionOnly and nil or (ability.type or (COMBAT_ABILITY_NAMES[name] and name or nil)),
+			minimum = isConditionOnly and 0 or ability.minDamage,
+			maximum = isConditionOnly and 0 or ability.maxDamage,
+			interval = ability.interval,
+			chance = ability.chance,
+			range = ability.range,
+			radius = ability.radius,
+			length = ability.length,
+			spread = ability.spread,
+			effect = ability.effect,
+			shootEffect = ability.shootEffect,
+			needsTarget = ability.target,
+			condition = condition
+		}
+	end
+
+	return MonsterSpellCast
+	{
+		spell = name,
+		interval = ability.interval,
+		chance = ability.chance,
+		range = ability.range,
+		minimum = ability.minDamage,
+		maximum = ability.maxDamage,
+		needsTarget = ability.target,
+		needsDirection = ability.direction
+	}
 end
 
 registerMonsterType.attacks = function(mtype, mask)
@@ -457,9 +560,17 @@ registerMonsterType.attacks = function(mtype, mask)
 		return
 	end
 
+	local monsterName = mtype:name()
 	for _, attack in pairs(mask.attacks) do
-		local spell = AbilityTableToSpell(attack)
-		mtype:addAttack(spell)
+		local object = AbilityTableToObject(attack, monsterName)
+
+		if object then
+			if attack.name == "melee" then
+				mtype:addMeleeAttack(object)
+			else
+				mtype:addAttack(object)
+			end
+		end
 	end
 end
 
@@ -475,10 +586,14 @@ registerMonsterType.defenses = function(mtype, mask)
 		mtype:armor(mask.defenses.armor)
 	end
 
+	local monsterName = mtype:name()
 	for _, defense in pairs(mask.defenses) do
 		if type(defense) == "table" then
-			local spell = AbilityTableToSpell(defense)
-			mtype:addDefense(spell)
+			local object = AbilityTableToObject(defense, monsterName)
+
+			if object then
+				mtype:addDefense(object)
+			end
 		end
 	end
 end

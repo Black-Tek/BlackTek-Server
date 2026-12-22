@@ -462,12 +462,6 @@ void Map::moveCreature(CreaturePtr& creature, const TilePtr& newTile, bool force
 		}
 	}
 
-    if (creature->getCreatureSubType() == CreatureSubType::Player or (creature->getCreatureSubType() == CreatureSubType::Monster and creature->getMaster() and creature->getMaster()->getCreatureSubType() == CreatureSubType::Player))
-    {
-        for (const auto& c : spectators.monsters())
-            static_cast<Monster*>(c.get())->setIdle(false);
-    }
-
 	const std::span<const CreaturePtr> spectators_span(spectators.begin(), spectators.size());
 
 	for (const auto& spectator : spectators)

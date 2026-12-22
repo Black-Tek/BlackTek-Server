@@ -51,7 +51,6 @@ enum CreatureEventType_t {
 	CREATURE_EVENT_NONE,
 	CREATURE_EVENT_LOGIN,
 	CREATURE_EVENT_LOGOUT,
-	CREATURE_EVENT_THINK,
 	CREATURE_EVENT_PREPAREDEATH,
 	CREATURE_EVENT_DEATH,
 	CREATURE_EVENT_KILL,
@@ -93,7 +92,6 @@ class CreatureEvent final : public Event
 		//scripting
 		bool executeOnLogin(const PlayerPtr& player) const;
 		bool executeOnLogout(const PlayerPtr& player) const;
-		bool executeOnThink(const CreaturePtr& creature, uint32_t interval) const;
 		bool executeOnPrepareDeath(const CreaturePtr& creature, const CreaturePtr& killer) const;
 		bool executeOnDeath(const CreaturePtr& creature, const ItemPtr& corpse, const CreaturePtr& killer, const CreaturePtr& mostDamageKiller, bool lastHitUnjustified, bool mostDamageUnjustified) const;
 		void executeOnKill(const CreaturePtr& creature, const CreaturePtr& target) const;

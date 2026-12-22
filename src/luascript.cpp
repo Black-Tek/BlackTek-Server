@@ -58,6 +58,7 @@
 #include "configmanager.h"
 #include "databasemanager.h"
 #include "monster.h"
+#include "lua_monster_api.h"
 #include "scheduler.h"
 #include "databasetasks.h"
 #include "events.h"
@@ -1616,7 +1617,6 @@ void LuaScriptInterface::registerFunctions()
 	registerEnum(CREATURE_EVENT_NONE)
 	registerEnum(CREATURE_EVENT_LOGIN)
 	registerEnum(CREATURE_EVENT_LOGOUT)
-	registerEnum(CREATURE_EVENT_THINK)
 	registerEnum(CREATURE_EVENT_PREPAREDEATH)
 	registerEnum(CREATURE_EVENT_DEATH)
 	registerEnum(CREATURE_EVENT_KILL)
@@ -2103,7 +2103,6 @@ void LuaScriptInterface::registerFunctions()
 	registerEnum(SPELL_INSTANT)
 	registerEnum(SPELL_RUNE)
 
-	registerEnum(MONSTERS_EVENT_THINK)
 	registerEnum(MONSTERS_EVENT_APPEAR)
 	registerEnum(MONSTERS_EVENT_DISAPPEAR)
 	registerEnum(MONSTERS_EVENT_MOVE)
@@ -2232,6 +2231,7 @@ void LuaScriptInterface::registerFunctions()
 	registerEnumIn("configKeys", ConfigManager::DEFAULT_DESPAWNRADIUS);
 	registerEnumIn("configKeys", ConfigManager::DEFAULT_WALKTOSPAWNRADIUS);
 	registerEnumIn("configKeys", ConfigManager::REMOVE_ON_DESPAWN);
+	registerEnumIn("configKeys", ConfigManager::LAZY_MONSTER_LOOT);
 	registerEnumIn("configKeys", ConfigManager::RATE_EXPERIENCE);
 	registerEnumIn("configKeys", ConfigManager::RATE_SKILL);
 	registerEnumIn("configKeys", ConfigManager::RATE_LOOT);
@@ -2980,25 +2980,13 @@ void LuaScriptInterface::registerFunctions()
 	registerMethod("Monster", "getSpawnPosition", luaMonsterGetSpawnPosition);
 	registerMethod("Monster", "isInSpawnRange", luaMonsterIsInSpawnRange);
 
-	registerMethod("Monster", "isIdle", luaMonsterIsIdle);
-	registerMethod("Monster", "setIdle", luaMonsterSetIdle);
-
 	registerMethod("Monster", "isTarget", luaMonsterIsTarget);
 	registerMethod("Monster", "isOpponent", luaMonsterIsOpponent);
 	registerMethod("Monster", "isFriend", luaMonsterIsFriend);
 
-	registerMethod("Monster", "addFriend", luaMonsterAddFriend);
-	registerMethod("Monster", "removeFriend", luaMonsterRemoveFriend);
-	registerMethod("Monster", "getFriendList", luaMonsterGetFriendList);
-	registerMethod("Monster", "getFriendCount", luaMonsterGetFriendCount);
-
-	registerMethod("Monster", "addTarget", luaMonsterAddTarget);
-	registerMethod("Monster", "removeTarget", luaMonsterRemoveTarget);
-	registerMethod("Monster", "getTargetList", luaMonsterGetTargetList);
-	registerMethod("Monster", "getTargetCount", luaMonsterGetTargetCount);
-
-	registerMethod("Monster", "selectTarget", luaMonsterSelectTarget);
-	registerMethod("Monster", "searchTarget", luaMonsterSearchTarget);
+	// Todo : addFriend/removeFriend/getFriendList/getFriendCount/addTarget/removeTarget/getTargetList/
+	// getTargetCount/selectTarget/searchTarget were removed along with the old per-tick target/friend
+	// list AI; re-add once the new coroutine-scoped target list has a stable, queryable replacement.
 
 	registerMethod("Monster", "isWalkingToSpawn", luaMonsterIsWalkingToSpawn);
 	registerMethod("Monster", "walkToSpawn", luaMonsterWalkToSpawn);
@@ -3603,10 +3591,19 @@ void LuaScriptInterface::registerFunctions()
 	registerMethod("MonsterType", "conditionImmunities", luaMonsterTypeConditionImmunities);
 
 	registerMethod("MonsterType", "getAttackList", luaMonsterTypeGetAttackList);
-	registerMethod("MonsterType", "addAttack", luaMonsterTypeAddAttack);
+	registerMethod("MonsterType", "addAttack", BlackTek::LuaMonster::AddAny<false>);
+	registerMethod("MonsterType", "addAttackAbility", BlackTek::LuaMonster::AddAbility<false>);
+	registerMethod("MonsterType", "addAttackField", BlackTek::LuaMonster::AddField<false>);
+	registerMethod("MonsterType", "addAttackSpell", BlackTek::LuaMonster::AddSpell<false>);
+	registerMethod("MonsterType", "addBasicAttack", BlackTek::LuaMonster::AddBasicAttack<Monsters::AutoAttackKind::Detect>);
+	registerMethod("MonsterType", "addMeleeAttack", BlackTek::LuaMonster::AddBasicAttack<Monsters::AutoAttackKind::Melee>);
+	registerMethod("MonsterType", "addRangedAttack", BlackTek::LuaMonster::AddBasicAttack<Monsters::AutoAttackKind::Ranged>);
 
 	registerMethod("MonsterType", "getDefenseList", luaMonsterTypeGetDefenseList);
-	registerMethod("MonsterType", "addDefense", luaMonsterTypeAddDefense);
+	registerMethod("MonsterType", "addDefense", BlackTek::LuaMonster::AddAny<true>);
+	registerMethod("MonsterType", "addDefenseAbility", BlackTek::LuaMonster::AddAbility<true>);
+	registerMethod("MonsterType", "addDefenseField", BlackTek::LuaMonster::AddField<true>);
+	registerMethod("MonsterType", "addDefenseSpell", BlackTek::LuaMonster::AddSpell<true>);
 
 	registerMethod("MonsterType", "getElementList", luaMonsterTypeGetElementList);
 	registerMethod("MonsterType", "addElement", luaMonsterTypeAddElement);
@@ -3621,7 +3618,6 @@ void LuaScriptInterface::registerFunctions()
 	registerMethod("MonsterType", "registerEvent", luaMonsterTypeRegisterEvent);
 
 	registerMethod("MonsterType", "eventType", luaMonsterTypeEventType);
-	registerMethod("MonsterType", "onThink", luaMonsterTypeEventOnCallback);
 	registerMethod("MonsterType", "onAppear", luaMonsterTypeEventOnCallback);
 	registerMethod("MonsterType", "onDisappear", luaMonsterTypeEventOnCallback);
 	registerMethod("MonsterType", "onMove", luaMonsterTypeEventOnCallback);
@@ -3652,6 +3648,13 @@ void LuaScriptInterface::registerFunctions()
 	registerMethod("MonsterType", "yellSpeedTicks", luaMonsterTypeYellSpeedTicks);
 	registerMethod("MonsterType", "changeTargetChance", luaMonsterTypeChangeTargetChance);
 	registerMethod("MonsterType", "changeTargetSpeed", luaMonsterTypeChangeTargetSpeed);
+	registerMethod("MonsterType", "thinkLevel", luaMonsterTypeThinkLevel);
+	registerMethod("MonsterType", "temperament", luaMonsterTypeTemperament);
+	registerMethod("MonsterType", "vision", luaMonsterTypeVision);
+	registerMethod("MonsterType", "searchType", luaMonsterTypeSearchType);
+	registerMethod("MonsterType", "friends", luaMonsterTypeFriends);
+	registerMethod("MonsterType", "addFriend", luaMonsterTypeAddFriend);
+	registerMethod("MonsterType", "targetPriority", luaMonsterTypeTargetPriority);
 
 	// Loot
 	registerClass("Loot", "", luaCreateLoot);
@@ -3697,33 +3700,72 @@ void LuaScriptInterface::registerFunctions()
 	registerMethod("Skill", "percent", luaCustomSkillGetPercentToLevel);
 	registerMethod("Skill", "getPercent", luaCustomSkillGetPercentToLevel);
 
-	// MonsterSpell
-	registerClass("MonsterSpell", "", luaCreateMonsterSpell);
-	registerMetaMethod("MonsterSpell", "__gc", luaDeleteMonsterSpell);
-	registerMethod("MonsterSpell", "delete", luaDeleteMonsterSpell);
+	{
+		using namespace BlackTek::LuaMonster;
 
-	registerMethod("MonsterSpell", "setType", luaMonsterSpellSetType);
-	registerMethod("MonsterSpell", "setScriptName", luaMonsterSpellSetScriptName);
-	registerMethod("MonsterSpell", "setChance", luaMonsterSpellSetChance);
-	registerMethod("MonsterSpell", "setInterval", luaMonsterSpellSetInterval);
-	registerMethod("MonsterSpell", "setRange", luaMonsterSpellSetRange);
-	registerMethod("MonsterSpell", "setCombatValue", luaMonsterSpellSetCombatValue);
-	registerMethod("MonsterSpell", "setCombatType", luaMonsterSpellSetCombatType);
-	registerMethod("MonsterSpell", "setAttackValue", luaMonsterSpellSetAttackValue);
-	registerMethod("MonsterSpell", "setNeedTarget", luaMonsterSpellSetNeedTarget);
-	registerMethod("MonsterSpell", "setNeedDirection", luaMonsterSpellSetNeedDirection);
-	registerMethod("MonsterSpell", "setCombatLength", luaMonsterSpellSetCombatLength);
-	registerMethod("MonsterSpell", "setCombatSpread", luaMonsterSpellSetCombatSpread);
-	registerMethod("MonsterSpell", "setCombatRadius", luaMonsterSpellSetCombatRadius);
-	registerMethod("MonsterSpell", "setConditionType", luaMonsterSpellSetConditionType);
-	registerMethod("MonsterSpell", "setConditionDamage", luaMonsterSpellSetConditionDamage);
-	registerMethod("MonsterSpell", "setConditionSpeedChange", luaMonsterSpellSetConditionSpeedChange);
-	registerMethod("MonsterSpell", "setConditionDuration", luaMonsterSpellSetConditionDuration);
-	registerMethod("MonsterSpell", "setConditionDrunkenness", luaMonsterSpellSetConditionDrunkenness);
-	registerMethod("MonsterSpell", "setConditionTickInterval", luaMonsterSpellSetConditionTickInterval);
-	registerMethod("MonsterSpell", "setCombatShootEffect", luaMonsterSpellSetCombatShootEffect);
-	registerMethod("MonsterSpell", "setCombatEffect", luaMonsterSpellSetCombatEffect);
-	registerMethod("MonsterSpell", "setOutfit", luaMonsterSpellSetOutfit);
+		registerClass("MonsterCondition", "");
+		registerMetaMethod("MonsterCondition", "__gc", destroySharedUserData<ConditionRef>);
+		registerMethod("MonsterCondition", "damage", NewDamageCondition);
+		registerMethod("MonsterCondition", "speed", NewSpeedCondition);
+		registerMethod("MonsterCondition", "outfit", NewOutfitCondition);
+		registerMethod("MonsterCondition", "drunk", NewDrunkCondition);
+		registerMethod("MonsterCondition", "invisible", NewInvisibleCondition);
+		registerMethod("MonsterCondition", "kind", ConditionKind);
+
+		registerClass("MonsterAbility", "", Construct<AbilityRef, AbilityBindings, 5>);
+		registerMetaMethod("MonsterAbility", "__gc", destroySharedUserData<AbilityRef>);
+		registerMethod("MonsterAbility", "damageType", DamageTypeAccessor<AbilityRef, &AbilityRef::damage_type>);
+		registerMethod("MonsterAbility", "minimum", MemberAccessor<AbilityRef, &AbilityRef::minimum>);
+		registerMethod("MonsterAbility", "maximum", MemberAccessor<AbilityRef, &AbilityRef::maximum>);
+		registerMethod("MonsterAbility", "interval", MemberAccessor<AbilityRef, &AbilityRef::interval>);
+		registerMethod("MonsterAbility", "chance", MemberAccessor<AbilityRef, &AbilityRef::chance>);
+		registerMethod("MonsterAbility", "range", MemberAccessor<AbilityRef, &AbilityRef::range>);
+		registerMethod("MonsterAbility", "radius", MemberAccessor<AbilityRef, &AbilityRef::radius>);
+		registerMethod("MonsterAbility", "length", MemberAccessor<AbilityRef, &AbilityRef::length>);
+		registerMethod("MonsterAbility", "spread", MemberAccessor<AbilityRef, &AbilityRef::spread>);
+		registerMethod("MonsterAbility", "effect", MemberAccessor<AbilityRef, &AbilityRef::impact_effect>);
+		registerMethod("MonsterAbility", "shootEffect", MemberAccessor<AbilityRef, &AbilityRef::shoot_effect>);
+		registerMethod("MonsterAbility", "needsTarget", MemberAccessor<AbilityRef, &AbilityRef::needs_target>);
+		registerMethod("MonsterAbility", "condition", ConditionAccessor<AbilityRef>);
+
+		registerClass("MonsterField", "", Construct<FieldRef, FieldBindings, 3>);
+		registerMetaMethod("MonsterField", "__gc", destroySharedUserData<FieldRef>);
+		registerMethod("MonsterField", "item", FieldItemAccessor<FieldRef>);
+		registerMethod("MonsterField", "interval", MemberAccessor<FieldRef, &FieldRef::interval>);
+		registerMethod("MonsterField", "chance", MemberAccessor<FieldRef, &FieldRef::chance>);
+		registerMethod("MonsterField", "range", MemberAccessor<FieldRef, &FieldRef::range>);
+		registerMethod("MonsterField", "radius", MemberAccessor<FieldRef, &FieldRef::radius>);
+		registerMethod("MonsterField", "length", MemberAccessor<FieldRef, &FieldRef::length>);
+		registerMethod("MonsterField", "spread", MemberAccessor<FieldRef, &FieldRef::spread>);
+		registerMethod("MonsterField", "effect", MemberAccessor<FieldRef, &FieldRef::impact_effect>);
+		registerMethod("MonsterField", "shootEffect", MemberAccessor<FieldRef, &FieldRef::shoot_effect>);
+		registerMethod("MonsterField", "needsTarget", MemberAccessor<FieldRef, &FieldRef::needs_target>);
+
+		registerClass("MonsterBasicAttack", "", Construct<BasicAttackRef, BasicAttackBindings, 5>);
+		registerMetaMethod("MonsterBasicAttack", "__gc", destroySharedUserData<BasicAttackRef>);
+		registerMethod("MonsterBasicAttack", "minimum", MemberAccessor<BasicAttackRef, &BasicAttackRef::minimum>);
+		registerMethod("MonsterBasicAttack", "maximum", MemberAccessor<BasicAttackRef, &BasicAttackRef::maximum>);
+		registerMethod("MonsterBasicAttack", "interval", MemberAccessor<BasicAttackRef, &BasicAttackRef::interval>);
+		registerMethod("MonsterBasicAttack", "chance", MemberAccessor<BasicAttackRef, &BasicAttackRef::chance>);
+		registerMethod("MonsterBasicAttack", "range", MemberAccessor<BasicAttackRef, &BasicAttackRef::range>);
+		registerMethod("MonsterBasicAttack", "damageType", DamageTypeAccessor<BasicAttackRef, &BasicAttackRef::damage_type>);
+		registerMethod("MonsterBasicAttack", "effect", MemberAccessor<BasicAttackRef, &BasicAttackRef::impact_effect>);
+		registerMethod("MonsterBasicAttack", "shootEffect", MemberAccessor<BasicAttackRef, &BasicAttackRef::shoot_effect>);
+		registerMethod("MonsterBasicAttack", "condition", ConditionAccessor<BasicAttackRef>);
+		registerMethod("MonsterBasicAttack", "isRanged", BasicAttackIsRanged);
+
+		registerClass("MonsterSpellCast", "", Construct<SpellRef, SpellBindings, 3>);
+		registerMetaMethod("MonsterSpellCast", "__gc", destroySharedUserData<SpellRef>);
+		registerMethod("MonsterSpellCast", "spell", MemberAccessor<SpellRef, &SpellRef::spell_name>);
+		registerMethod("MonsterSpellCast", "script", MemberAccessor<SpellRef, &SpellRef::script_name>);
+		registerMethod("MonsterSpellCast", "interval", MemberAccessor<SpellRef, &SpellRef::interval>);
+		registerMethod("MonsterSpellCast", "chance", MemberAccessor<SpellRef, &SpellRef::chance>);
+		registerMethod("MonsterSpellCast", "range", MemberAccessor<SpellRef, &SpellRef::range>);
+		registerMethod("MonsterSpellCast", "minimum", MemberAccessor<SpellRef, &SpellRef::minimum>);
+		registerMethod("MonsterSpellCast", "maximum", MemberAccessor<SpellRef, &SpellRef::maximum>);
+		registerMethod("MonsterSpellCast", "needsTarget", MemberAccessor<SpellRef, &SpellRef::needs_target>);
+		registerMethod("MonsterSpellCast", "needsDirection", MemberAccessor<SpellRef, &SpellRef::needs_direction>);
+	}
 
 	// Party
 	registerClass("Party", "", luaPartyCreate);
@@ -3814,7 +3856,6 @@ void LuaScriptInterface::registerFunctions()
 	registerMethod("CreatureEvent", "register", luaCreatureEventRegister);
 	registerMethod("CreatureEvent", "onLogin", luaCreatureEventOnCallback);
 	registerMethod("CreatureEvent", "onLogout", luaCreatureEventOnCallback);
-	registerMethod("CreatureEvent", "onThink", luaCreatureEventOnCallback);
 	registerMethod("CreatureEvent", "onPrepareDeath", luaCreatureEventOnCallback);
 	registerMethod("CreatureEvent", "onDeath", luaCreatureEventOnCallback);
 	registerMethod("CreatureEvent", "onKill", luaCreatureEventOnCallback);
@@ -4514,7 +4555,7 @@ int LuaScriptInterface::luaDoTargetCombat(lua_State* L)
 
 int LuaScriptInterface::luaDoChallengeCreature(lua_State* L)
 {
-	//doChallengeCreature(cid, target[, force = false])
+	//doChallengeCreature(cid, target[, force = false[, durationMs = 8000]])
 	auto creature = getCreature(L, 1);
 	if (!creature) {
 		reportErrorFunc(L, getErrorDesc(LUA_ERROR_CREATURE_NOT_FOUND));
@@ -4529,8 +4570,9 @@ int LuaScriptInterface::luaDoChallengeCreature(lua_State* L)
 		return 1;
 	}
 
-	target->challengeCreature(creature, getBoolean(L, 3, false));
-	pushBoolean(L, true);
+	const bool force = getBoolean(L, 3, false);
+	const uint32_t durationMs = getNumber<uint32_t>(L, 4, 8000);
+	pushBoolean(L, target->challengeCreature(creature, force, durationMs));
 	return 1;
 }
 
@@ -5792,18 +5834,19 @@ int LuaScriptInterface::luaGameCreateMonsterType(lua_State* L)
 
 	MonsterType* monsterType = g_monsters.getMonsterType(name, false);
 	if (!monsterType) {
-		monsterType = &g_monsters.monsters[asLowerCaseString(name)];
+		const std::string lowerName = asLowerCaseString(name);
+		monsterType = &g_monsters.monsters[lowerName];
 		monsterType->name = name;
 		monsterType->nameDescription = "a " + name;
+		monsterType->registeredName = lowerName;
 	} else {
 		if (monsterType->load_epoch != g_monsters.GetReloadEpoch())
 			monsterType->Reset(name);
 
+		monsterType->InvalidateBrainSnapshot();
 		monsterType->info.lootItems.clear();
-		monsterType->info.attackSpells.clear();
-		monsterType->info.defenseSpells.clear();
+		monsterType->info.arsenal = MonsterType::Arsenal{};
 		monsterType->info.scripts.clear();
-		monsterType->info.thinkEvent = -1;
 		monsterType->info.creatureAppearEvent = -1;
 		monsterType->info.creatureDisappearEvent = -1;
 		monsterType->info.creatureMoveEvent = -1;
@@ -10883,8 +10926,10 @@ int LuaScriptInterface::luaCreatureGetDamageMap(lua_State* L)
 		return 1;
 	}
 
-	lua_createtable(L, creature->damageMap.size(), 0);
-	for (const auto& [index, value] : creature->damageMap) {
+	const auto& dmgMap = creature->getDamageMap();
+	lua_createtable(L, static_cast<int>(dmgMap.size()), 0);
+	for (const auto& [index, value] : dmgMap)
+	{
 		lua_createtable(L, 0, 2);
 		setField(L, "total", value.total);
 		setField(L, "ticks", value.ticks);
@@ -14583,31 +14628,6 @@ int LuaScriptInterface::luaMonsterIsInSpawnRange(lua_State* L)
 	return 1;
 }
 
-int LuaScriptInterface::luaMonsterIsIdle(lua_State* L)
-{
-	// monster:isIdle()
-	if (const auto monster = getSharedPtr<Monster>(L, 1)) {
-		pushBoolean(L, monster->getIdleStatus());
-	} else {
-		lua_pushnil(L);
-	}
-	return 1;
-}
-
-int LuaScriptInterface::luaMonsterSetIdle(lua_State* L)
-{
-	// monster:setIdle(idle)
-	const auto monster = getSharedPtr<Monster>(L, 1);
-	if (!monster) {
-		lua_pushnil(L);
-		return 1;
-	}
-
-	monster->setIdle(getBoolean(L, 2));
-	pushBoolean(L, true);
-	return 1;
-}
-
 int LuaScriptInterface::luaMonsterIsTarget(lua_State* L)
 {
 	// todo update this too
@@ -14657,183 +14677,6 @@ int LuaScriptInterface::luaMonsterIsFriend(lua_State* L)
 		}
 
 		pushBoolean(L, monster->isFriend(creature));
-	} else {
-		lua_pushnil(L);
-	}
-	return 1;
-}
-
-int LuaScriptInterface::luaMonsterAddFriend(lua_State* L)
-{
-	// monster:addFriend(creature)
-	if (const auto monster = getSharedPtr<Monster>(L, 1)) {
-		const auto creature = getCreature(L, 2);
-		if (!creature) {
-			reportErrorFunc(L, getErrorDesc(LUA_ERROR_CREATURE_NOT_FOUND));
-			pushBoolean(L, false);
-			return 1;
-		}
-
-		monster->addFriend(creature);
-		pushBoolean(L, true);
-	} else {
-		lua_pushnil(L);
-	}
-	return 1;
-}
-
-int LuaScriptInterface::luaMonsterRemoveFriend(lua_State* L)
-{
-	// monster:removeFriend(creature)
-	if (const auto monster = getSharedPtr<Monster>(L, 1)) {
-		const auto creature = getCreature(L, 2);
-		if (!creature) {
-			reportErrorFunc(L, getErrorDesc(LUA_ERROR_CREATURE_NOT_FOUND));
-			pushBoolean(L, false);
-			return 1;
-		}
-
-		monster->removeFriend(creature);
-		pushBoolean(L, true);
-	} else {
-		lua_pushnil(L);
-	}
-	return 1;
-}
-
-int LuaScriptInterface::luaMonsterGetFriendList(lua_State* L)
-{
-	// monster:getFriendList()
-	const auto monster = getSharedPtr<Monster>(L, 1);
-	if (!monster) {
-		lua_pushnil(L);
-		return 1;
-	}
-
-	const auto& friendList = monster->getFriendList();
-	lua_createtable(L, friendList.size(), 0);
-
-	int index = 0;
-	for (const auto& creature : friendList) {
-		pushSharedPtr(L, creature);
-		setCreatureMetatable(L, -1, creature);
-		lua_rawseti(L, -2, ++index);
-	}
-	return 1;
-}
-
-int LuaScriptInterface::luaMonsterGetFriendCount(lua_State* L)
-{
-	// monster:getFriendCount()
-	if (const auto monster = getSharedPtr<Monster>(L, 1)) {
-		lua_pushinteger(L, monster->getFriendList().size());
-	} else {
-		lua_pushnil(L);
-	}
-	return 1;
-}
-
-int LuaScriptInterface::luaMonsterAddTarget(lua_State* L)
-{
-	// monster:addTarget(creature[, pushFront = false])
-	const auto monster = getSharedPtr<Monster>(L, 1);
-	if (!monster) {
-		lua_pushnil(L);
-		return 1;
-	}
-
-	const auto creature = getCreature(L, 2);
-	if (!creature) {
-		reportErrorFunc(L, getErrorDesc(LUA_ERROR_CREATURE_NOT_FOUND));
-		pushBoolean(L, false);
-		return 1;
-	}
-
-	const bool pushFront = getBoolean(L, 3, false);
-	monster->addTarget(creature, pushFront);
-	pushBoolean(L, true);
-	return 1;
-}
-
-int LuaScriptInterface::luaMonsterRemoveTarget(lua_State* L)
-{
-	// monster:removeTarget(creature)
-	const auto monster = getSharedPtr<Monster>(L, 1);
-	if (!monster) {
-		lua_pushnil(L);
-		return 1;
-	}
-
-	const auto creature = getCreature(L, 2);
-	if (!creature) {
-		reportErrorFunc(L, getErrorDesc(LUA_ERROR_CREATURE_NOT_FOUND));
-		pushBoolean(L, false);
-		return 1;
-	}
-
-	monster->removeTarget(creature);
-	pushBoolean(L, true);
-	return 1;
-}
-
-int LuaScriptInterface::luaMonsterGetTargetList(lua_State* L)
-{
-	// monster:getTargetList()
-	const auto monster = getUserdata<Monster>(L, 1);
-	if (!monster) {
-		lua_pushnil(L);
-		return 1;
-	}
-
-	const auto& targetList = monster->getTargetList();
-	lua_createtable(L, targetList.size(), 0);
-
-	int index = 0;
-	for (const auto weakTarget : targetList) {
-		if (auto creature = weakTarget.lock()) {
-			pushSharedPtr(L, creature);
-			setCreatureMetatable(L, -1, creature);
-			lua_rawseti(L, -2, ++index);
-		}
-	}
-	return 1;
-}
-
-int LuaScriptInterface::luaMonsterGetTargetCount(lua_State* L)
-{
-	// monster:getTargetCount()
-	if (const auto monster = getSharedPtr<Monster>(L, 1)) {
-		lua_pushinteger(L, monster->getTargetList().size());
-	} else {
-		lua_pushnil(L);
-	}
-	return 1;
-}
-
-int LuaScriptInterface::luaMonsterSelectTarget(lua_State* L)
-{
-	// monster:selectTarget(creature)
-	if (const auto monster = getSharedPtr<Monster>(L, 1)) {
-		const auto creature = getCreature(L, 2);
-		if (!creature) {
-			reportErrorFunc(L, getErrorDesc(LUA_ERROR_CREATURE_NOT_FOUND));
-			pushBoolean(L, false);
-			return 1;
-		}
-
-		pushBoolean(L, monster->selectTarget(creature));
-	} else {
-		lua_pushnil(L);
-	}
-	return 1;
-}
-
-int LuaScriptInterface::luaMonsterSearchTarget(lua_State* L)
-{
-	// monster:searchTarget([searchType = TARGETSEARCH_DEFAULT])
-	if (const auto monster = getSharedPtr<Monster>(L, 1)) {
-		const auto searchType = getNumber<TargetSearchType_t>(L, 2, TARGETSEARCH_DEFAULT);
-		pushBoolean(L, monster->searchTarget(searchType));
 	} else {
 		lua_pushnil(L);
 	}
@@ -20067,6 +19910,7 @@ int LuaScriptInterface::luaMonsterTypeIsChallengeable(lua_State* L)
 			pushBoolean(L, monsterType->info.isChallengeable);
 		} else {
 			monsterType->info.isChallengeable = getBoolean(L, 2);
+			monsterType->InvalidateBrainSnapshot();
 			pushBoolean(L, true);
 		}
 	} else {
@@ -20152,6 +19996,7 @@ int LuaScriptInterface::luaMonsterTypeIsHostile(lua_State* L)
 			pushBoolean(L, monsterType->info.isHostile);
 		} else {
 			monsterType->info.isHostile = getBoolean(L, 2);
+			monsterType->InvalidateBrainSnapshot();
 			pushBoolean(L, true);
 		}
 	} else {
@@ -20305,6 +20150,7 @@ int32_t LuaScriptInterface::luaMonsterTypeName(lua_State* L)
 			pushString(L, monsterType->name);
 		} else {
 			monsterType->name = getString(L, 2);
+			monsterType->InvalidateBrainSnapshot();
 			pushBoolean(L, true);
 		}
 	} else {
@@ -20373,6 +20219,7 @@ int LuaScriptInterface::luaMonsterTypeRunHealth(lua_State* L)
 			lua_pushinteger(L, monsterType->info.runAwayHealth);
 		} else {
 			monsterType->info.runAwayHealth = getNumber<int32_t>(L, 2);
+			monsterType->InvalidateBrainSnapshot();
 			pushBoolean(L, true);
 		}
 	} else {
@@ -20537,47 +20384,25 @@ int LuaScriptInterface::luaMonsterTypeGetAttackList(lua_State* L)
 		return 1;
 	}
 
-	lua_createtable(L, monsterType->info.attackSpells.size(), 0);
+	const auto& abilities = monsterType->info.arsenal.attack_abilities;
+	lua_createtable(L, abilities.size(), 0);
 
 	int index = 0;
-	for (const auto& spellBlock : monsterType->info.attackSpells) {
-		lua_createtable(L, 0, 8);
+	for (const auto& entry : abilities) {
+		lua_createtable(L, 0, 12);
 
-		setField(L, "chance", spellBlock.chance);
-		setField(L, "isCombatSpell", spellBlock.combatSpell ? 1 : 0);
-		setField(L, "isMelee", spellBlock.isMelee ? 1 : 0);
-		setField(L, "minCombatValue", spellBlock.minCombatValue);
-		setField(L, "maxCombatValue", spellBlock.maxCombatValue);
-		setField(L, "range", spellBlock.range);
-		setField(L, "speed", spellBlock.speed);
-		pushUserdata<CombatSpell>(L, static_cast<CombatSpell*>(spellBlock.spell));
-		lua_setfield(L, -2, "spell");
+		setField(L, "chance", static_cast<uint32_t>(entry.data.chance));
+		setField(L, "interval", entry.interval);
+		setField(L, "minimum", entry.data.minimum);
+		setField(L, "maximum", entry.data.maximum);
+		setField(L, "range", static_cast<uint32_t>(entry.data.range));
+		setField(L, "radius", static_cast<uint32_t>(entry.data.radius));
+		setField(L, "length", static_cast<uint32_t>(entry.data.length));
+		setField(L, "spread", static_cast<uint32_t>(entry.data.spread));
+		setField(L, "damageType", entry.data.damage_type);
+		setField(L, "needsTarget", entry.data.needs_target ? 1 : 0);
 
 		lua_rawseti(L, -2, ++index);
-	}
-	return 1;
-}
-
-int LuaScriptInterface::luaMonsterTypeAddAttack(lua_State* L)
-{
-	// monsterType:addAttack(monsterspell)
-	MonsterType* monsterType = getUserdata<MonsterType>(L, 1);
-	if (monsterType) {
-		MonsterSpell* spell = getUserdata<MonsterSpell>(L, 2);
-		if (spell) {
-			spellBlock_t sb;
-			if (g_monsters.deserializeSpell(spell, sb, monsterType->name)) {
-				monsterType->info.attackSpells.push_back(std::move(sb));
-				pushBoolean(L, true);
-			} else {
-				BlackTek::Console::Script::Warn("[Monsters::loadMonster] Can't load spell '{}' for '{}'", spell->name, monsterType->name);
-				pushBoolean(L, false);
-			}
-		} else {
-			lua_pushnil(L);
-		}
-	} else {
-		lua_pushnil(L);
 	}
 	return 1;
 }
@@ -20591,47 +20416,25 @@ int LuaScriptInterface::luaMonsterTypeGetDefenseList(lua_State* L)
 		return 1;
 	}
 
-	lua_createtable(L, monsterType->info.defenseSpells.size(), 0);
+	const auto& abilities = monsterType->info.arsenal.defense_abilities;
+	lua_createtable(L, abilities.size(), 0);
 
 	int index = 0;
-	for (const auto& spellBlock : monsterType->info.defenseSpells) {
-		lua_createtable(L, 0, 8);
+	for (const auto& entry : abilities) {
+		lua_createtable(L, 0, 12);
 
-		setField(L, "chance", spellBlock.chance);
-		setField(L, "isCombatSpell", spellBlock.combatSpell ? 1 : 0);
-		setField(L, "isMelee", spellBlock.isMelee ? 1 : 0);
-		setField(L, "minCombatValue", spellBlock.minCombatValue);
-		setField(L, "maxCombatValue", spellBlock.maxCombatValue);
-		setField(L, "range", spellBlock.range);
-		setField(L, "speed", spellBlock.speed);
-		pushUserdata<CombatSpell>(L, static_cast<CombatSpell*>(spellBlock.spell));
-		lua_setfield(L, -2, "spell");
+		setField(L, "chance", static_cast<uint32_t>(entry.data.chance));
+		setField(L, "interval", entry.interval);
+		setField(L, "minimum", entry.data.minimum);
+		setField(L, "maximum", entry.data.maximum);
+		setField(L, "range", static_cast<uint32_t>(entry.data.range));
+		setField(L, "radius", static_cast<uint32_t>(entry.data.radius));
+		setField(L, "length", static_cast<uint32_t>(entry.data.length));
+		setField(L, "spread", static_cast<uint32_t>(entry.data.spread));
+		setField(L, "damageType", entry.data.damage_type);
+		setField(L, "needsTarget", entry.data.needs_target ? 1 : 0);
 
 		lua_rawseti(L, -2, ++index);
-	}
-	return 1;
-}
-
-int LuaScriptInterface::luaMonsterTypeAddDefense(lua_State* L)
-{
-	// monsterType:addDefense(monsterspell)
-	MonsterType* monsterType = getUserdata<MonsterType>(L, 1);
-	if (monsterType) {
-		MonsterSpell* spell = getUserdata<MonsterSpell>(L, 2);
-		if (spell) {
-			spellBlock_t sb;
-			if (g_monsters.deserializeSpell(spell, sb, monsterType->name)) {
-				monsterType->info.defenseSpells.push_back(std::move(sb));
-				pushBoolean(L, true);
-			} else {
-				BlackTek::Console::Script::Warn("[Monsters::loadMonster] Can't load spell '{}' for '{}'", spell->name, monsterType->name);
-				pushBoolean(L, false);
-			}
-		} else {
-			lua_pushnil(L);
-		}
-	} else {
-		lua_pushnil(L);
 	}
 	return 1;
 }
@@ -20698,6 +20501,7 @@ int LuaScriptInterface::luaMonsterTypeAddVoice(lua_State* L)
 		monsterType->info.yellChance = getNumber<uint32_t>(L, 4);
 		voice.yellText = getBoolean(L, 5);
 		monsterType->info.voiceVector.push_back(voice);
+		monsterType->InvalidateBrainSnapshot();
 		pushBoolean(L, true);
 	} else {
 		lua_pushnil(L);
@@ -20812,13 +20616,14 @@ int LuaScriptInterface::luaMonsterTypeGetSummonList(lua_State* L)
 	int index = 0;
 	lua_createtable(L, monsterType->info.summons.size(), 0);
 	for (const auto& summonBlock : monsterType->info.summons) {
-		lua_createtable(L, 0, 6);
+		lua_createtable(L, 0, 7);
 		setField(L, "name", summonBlock.name);
 		setField(L, "speed", summonBlock.speed);
 		setField(L, "chance", summonBlock.chance);
 		setField(L, "max", summonBlock.max);
 		setField(L, "effect", summonBlock.effect);
 		setField(L, "masterEffect", summonBlock.masterEffect);
+		setField(L, "summonable", summonBlock.summonable);
 		lua_rawseti(L, -2, ++index);
 	}
 	return 1;
@@ -20826,18 +20631,25 @@ int LuaScriptInterface::luaMonsterTypeGetSummonList(lua_State* L)
 
 int LuaScriptInterface::luaMonsterTypeAddSummon(lua_State* L)
 {
-	// monsterType:addSummon(name, interval, chance[, max = -1[, effect = CONST_ME_TELEPORT[, masterEffect = CONST_ME_NONE]]])
+	// monsterType:addSummon(name, interval, chance[, max = 0[, effect = CONST_ME_TELEPORT[, masterEffect = CONST_ME_NONE[, summonable]]]])
 	MonsterType* monsterType = getUserdata<MonsterType>(L, 1);
 	if (monsterType) {
 		summonBlock_t summon;
 		summon.name = getString(L, 2);
 		const int32_t rawSpeed = getNumber<int32_t>(L, 3);
 		summon.speed = static_cast<uint32_t>(rawSpeed > 0 ? rawSpeed : 1000);
-		summon.chance = getNumber<int32_t>(L, 4);
-		summon.max = getNumber<int32_t>(L, 5, -1);
+		summon.chance = getNumber<uint32_t>(L, 4);
+		const int32_t rawMax = getNumber<int32_t>(L, 5, 0);
+		summon.max = rawMax > 0 ? static_cast<uint32_t>(rawMax) : 0;
 		summon.effect = getNumber<MagicEffectClasses>(L, 6, CONST_ME_TELEPORT);
 		summon.masterEffect = getNumber<MagicEffectClasses>(L, 7, CONST_ME_NONE);
-		monsterType->info.summons.push_back(summon);
+		if (lua_gettop(L) >= 8 and not lua_isnil(L, 8))
+			summon.summonable = getBoolean(L, 8);
+
+		else
+			summon.summonable = summon.max > 0;
+		monsterType->info.summons.push_back(std::move(summon));
+		monsterType->InvalidateBrainSnapshot();
 		pushBoolean(L, true);
 	} else {
 		lua_pushnil(L);
@@ -20854,6 +20666,7 @@ int LuaScriptInterface::luaMonsterTypeMaxSummons(lua_State* L)
 			lua_pushinteger(L, monsterType->info.maxSummons);
 		} else {
 			monsterType->info.maxSummons = getNumber<uint32_t>(L, 2);
+			monsterType->InvalidateBrainSnapshot();
 			pushBoolean(L, true);
 		}
 	} else {
@@ -21110,6 +20923,7 @@ int LuaScriptInterface::luaMonsterTypeStaticAttackChance(lua_State* L)
 			lua_pushinteger(L, monsterType->info.staticAttackChance);
 		} else {
 			monsterType->info.staticAttackChance = getNumber<uint32_t>(L, 2);
+			monsterType->InvalidateBrainSnapshot();
 			pushBoolean(L, true);
 		}
 	} else {
@@ -21127,6 +20941,7 @@ int LuaScriptInterface::luaMonsterTypeTargetDistance(lua_State* L)
 			lua_pushinteger(L, monsterType->info.targetDistance);
 		} else {
 			monsterType->info.targetDistance = getNumber<int32_t>(L, 2);
+			monsterType->InvalidateBrainSnapshot();
 			pushBoolean(L, true);
 		}
 	} else {
@@ -21144,6 +20959,7 @@ int LuaScriptInterface::luaMonsterTypeYellChance(lua_State* L)
 			lua_pushinteger(L, monsterType->info.yellChance);
 		} else {
 			monsterType->info.yellChance = getNumber<uint32_t>(L, 2);
+			monsterType->InvalidateBrainSnapshot();
 			pushBoolean(L, true);
 		}
 	} else {
@@ -21161,6 +20977,7 @@ int LuaScriptInterface::luaMonsterTypeYellSpeedTicks(lua_State* L)
 			lua_pushinteger(L, monsterType->info.yellSpeedTicks);
 		} else {
 			monsterType->info.yellSpeedTicks = getNumber<uint32_t>(L, 2);
+			monsterType->InvalidateBrainSnapshot();
 			pushBoolean(L, true);
 		}
 	} else {
@@ -21178,6 +20995,7 @@ int LuaScriptInterface::luaMonsterTypeChangeTargetChance(lua_State* L)
 			lua_pushinteger(L, monsterType->info.changeTargetChance);
 		} else {
 			monsterType->info.changeTargetChance = getNumber<int32_t>(L, 2);
+			monsterType->InvalidateBrainSnapshot();
 			pushBoolean(L, true);
 		}
 	} else {
@@ -21195,11 +21013,427 @@ int LuaScriptInterface::luaMonsterTypeChangeTargetSpeed(lua_State* L)
 			lua_pushinteger(L, monsterType->info.changeTargetSpeed);
 		} else {
 			monsterType->info.changeTargetSpeed = getNumber<uint32_t>(L, 2);
+			monsterType->InvalidateBrainSnapshot();
 			pushBoolean(L, true);
 		}
 	} else {
 		lua_pushnil(L);
 	}
+	return 1;
+}
+
+int LuaScriptInterface::luaMonsterTypeThinkLevel(lua_State* L)
+{
+	// get: monsterType:thinkLevel() set: monsterType:thinkLevel(level)
+	MonsterType* monsterType = getUserdata<MonsterType>(L, 1);
+
+	if (not monsterType)
+	{
+		lua_pushnil(L);
+		return 1;
+	}
+
+	if (lua_gettop(L) == 1)
+	{
+		lua_pushinteger(L, static_cast<lua_Integer>(monsterType->info.behavior.think_level));
+		return 1;
+	}
+
+	if (lua_type(L, 2) == LUA_TSTRING)
+	{
+		const std::string level = asLowerCaseString(getString(L, 2));
+
+		if (level == "drone")
+			monsterType->info.behavior.think_level = MonsterType::ThinkLevel::Drone;
+
+		else if (level == "normal")
+			monsterType->info.behavior.think_level = MonsterType::ThinkLevel::Normal;
+
+		else if (level == "advanced")
+			monsterType->info.behavior.think_level = MonsterType::ThinkLevel::Advanced;
+
+		else if (level == "hyper")
+			monsterType->info.behavior.think_level = MonsterType::ThinkLevel::Hyper;
+
+		else
+		{
+			BlackTek::Console::Warn("MonsterType:thinkLevel: unknown level '{}' for monster '{}'", level, monsterType->name);
+			pushBoolean(L, false);
+			return 1;
+		}
+	}
+	else
+	{
+		const uint8_t raw = getNumber<uint8_t>(L, 2);
+		monsterType->info.behavior.think_level = static_cast<MonsterType::ThinkLevel>(std::min<uint8_t>(raw, 3));
+	}
+
+	monsterType->InvalidateBrainSnapshot();
+	pushBoolean(L, true);
+	return 1;
+}
+
+int LuaScriptInterface::luaMonsterTypeTemperament(lua_State* L)
+{
+	// get: monsterType:temperament() set: monsterType:temperament(temperament)
+	MonsterType* monsterType = getUserdata<MonsterType>(L, 1);
+
+	if (not monsterType)
+	{
+		lua_pushnil(L);
+		return 1;
+	}
+
+	if (lua_gettop(L) == 1)
+	{
+		lua_pushinteger(L, static_cast<lua_Integer>(monsterType->info.behavior.temperament));
+		return 1;
+	}
+
+	if (lua_type(L, 2) == LUA_TSTRING)
+	{
+		const std::string temp = asLowerCaseString(getString(L, 2));
+
+		if (temp == "passive")
+			monsterType->info.behavior.temperament = MonsterType::Temperament::Passive;
+
+		else if (temp == "hostile")
+			monsterType->info.behavior.temperament = MonsterType::Temperament::Hostile;
+
+		else if (temp == "skittish")
+			monsterType->info.behavior.temperament = MonsterType::Temperament::Skittish;
+
+		else if (temp == "territorial")
+			monsterType->info.behavior.temperament = MonsterType::Temperament::Territorial;
+
+		else if (temp == "defensive")
+			monsterType->info.behavior.temperament = MonsterType::Temperament::Defensive;
+
+		else if (temp == "protective")
+			monsterType->info.behavior.temperament = MonsterType::Temperament::Protective;
+
+		else if (temp == "hive")
+			monsterType->info.behavior.temperament = MonsterType::Temperament::Hive;
+
+		else
+		{
+			BlackTek::Console::Warn("MonsterType:temperament: unknown temperament '{}' for monster '{}'", temp, monsterType->name);
+			pushBoolean(L, false);
+			return 1;
+		}
+	}
+	else
+	{
+		const uint8_t raw = getNumber<uint8_t>(L, 2);
+		monsterType->info.behavior.temperament = static_cast<MonsterType::Temperament>(std::min<uint8_t>(raw, 6));
+	}
+
+	monsterType->InvalidateBrainSnapshot();
+	pushBoolean(L, true);
+	return 1;
+}
+
+int LuaScriptInterface::luaMonsterTypeVision(lua_State* L)
+{
+	// get: monsterType:vision() set: monsterType:vision({ vision = ..., aggro = ..., pursuit = ..., path = ..., search = ... })
+	MonsterType* monsterType = getUserdata<MonsterType>(L, 1);
+
+	if (not monsterType)
+	{
+		lua_pushnil(L);
+		return 1;
+	}
+
+	auto& vision = monsterType->info.vision;
+
+	if (lua_gettop(L) == 1)
+	{
+		lua_createtable(L, 0, 6);
+		setField(L, "vision", static_cast<uint32_t>(vision.vision_range));
+		setField(L, "aggro", static_cast<uint32_t>(vision.aggro_range));
+		setField(L, "pursuit", static_cast<uint32_t>(vision.pursuit_range));
+		setField(L, "path", static_cast<uint32_t>(vision.path_range));
+		setField(L, "search", static_cast<uint32_t>(vision.search_range));
+		setField(L, "searchType", static_cast<uint32_t>(vision.search_type));
+		return 1;
+	}
+
+	if (lua_istable(L, 2))
+	{
+		const auto readRange = [&](const char* key, const char* altKey, uint8_t& dest)
+		{
+			lua_getfield(L, 2, key);
+			if (lua_isnumber(L, -1))
+				dest = getNumber<uint8_t>(L, -1);
+			lua_pop(L, 1);
+
+			if (altKey)
+			{
+				lua_getfield(L, 2, altKey);
+				if (lua_isnumber(L, -1))
+					dest = getNumber<uint8_t>(L, -1);
+				lua_pop(L, 1);
+			}
+		};
+
+		readRange("vision", "visionRange", vision.vision_range);
+		readRange("aggro", "aggroRange", vision.aggro_range);
+		readRange("pursuit", "pursuitRange", vision.pursuit_range);
+		readRange("path", "pathRange", vision.path_range);
+		readRange("search", "searchRange", vision.search_range);
+
+		lua_getfield(L, 2, "searchType");
+		if (lua_type(L, -1) == LUA_TSTRING)
+		{
+			const std::string st = asLowerCaseString(getString(L, -1));
+			if (st == "none")
+				vision.search_type = MonsterType::SearchGroup::None;
+
+			else if (st == "target")
+				vision.search_type = MonsterType::SearchGroup::Target;
+
+			else if (st == "attacker")
+				vision.search_type = MonsterType::SearchGroup::Attacker;
+
+			else if (st == "friend")
+				vision.search_type = MonsterType::SearchGroup::Friend;
+		}
+		else if (lua_isnumber(L, -1))
+		{
+			vision.search_type = static_cast<MonsterType::SearchGroup>(std::min<uint8_t>(getNumber<uint8_t>(L, -1), 3));
+		}
+		lua_pop(L, 1);
+
+		monsterType->InvalidateBrainSnapshot();
+		pushBoolean(L, true);
+		return 1;
+	}
+
+	if (lua_isnumber(L, 2))
+	{
+		vision.vision_range = getNumber<uint8_t>(L, 2);
+		monsterType->InvalidateBrainSnapshot();
+		pushBoolean(L, true);
+		return 1;
+	}
+
+	pushBoolean(L, false);
+	return 1;
+}
+
+int LuaScriptInterface::luaMonsterTypeSearchType(lua_State* L)
+{
+	// get: monsterType:searchType() set: monsterType:searchType(searchType)
+	MonsterType* monsterType = getUserdata<MonsterType>(L, 1);
+
+	if (not monsterType)
+	{
+		lua_pushnil(L);
+		return 1;
+	}
+
+	if (lua_gettop(L) == 1)
+	{
+		lua_pushinteger(L, static_cast<lua_Integer>(monsterType->info.vision.search_type));
+		return 1;
+	}
+
+	if (lua_type(L, 2) == LUA_TSTRING)
+	{
+		const std::string st = asLowerCaseString(getString(L, 2));
+
+		if (st == "none")
+			monsterType->info.vision.search_type = MonsterType::SearchGroup::None;
+
+		else if (st == "target")
+			monsterType->info.vision.search_type = MonsterType::SearchGroup::Target;
+
+		else if (st == "attacker")
+			monsterType->info.vision.search_type = MonsterType::SearchGroup::Attacker;
+
+		else if (st == "friend")
+			monsterType->info.vision.search_type = MonsterType::SearchGroup::Friend;
+
+		else
+		{
+			BlackTek::Console::Warn("MonsterType:searchType: unknown searchType '{}' for monster '{}'", st, monsterType->name);
+			pushBoolean(L, false);
+			return 1;
+		}
+	}
+	else
+	{
+		const uint8_t raw = getNumber<uint8_t>(L, 2);
+		monsterType->info.vision.search_type = static_cast<MonsterType::SearchGroup>(std::min<uint8_t>(raw, 3));
+	}
+
+	monsterType->InvalidateBrainSnapshot();
+	pushBoolean(L, true);
+	return 1;
+}
+
+int LuaScriptInterface::luaMonsterTypeFriends(lua_State* L)
+{
+	// get: monsterType:friends() set: monsterType:friends({ "dragon", "dragon hatchling" })
+	MonsterType* monsterType = getUserdata<MonsterType>(L, 1);
+
+	if (not monsterType)
+	{
+		lua_pushnil(L);
+		return 1;
+	}
+
+	auto& friendList = monsterType->info.behavior.friends;
+
+	if (lua_gettop(L) == 1)
+	{
+		lua_createtable(L, static_cast<int>(friendList.size()), 0);
+		int index = 0;
+
+		for (const auto& name : friendList)
+		{
+			pushString(L, name);
+			lua_rawseti(L, -2, ++index);
+		}
+
+		return 1;
+	}
+
+	if (not lua_istable(L, 2))
+	{
+		pushBoolean(L, false);
+		return 1;
+	}
+
+	friendList.clear();
+	lua_pushnil(L);
+
+	while (lua_next(L, 2) != 0)
+	{
+		if (lua_type(L, -1) == LUA_TSTRING)
+			friendList.push_back(asLowerCaseString(getString(L, -1)));
+
+		lua_pop(L, 1);
+	}
+
+	monsterType->InvalidateBrainSnapshot();
+	pushBoolean(L, true);
+	return 1;
+}
+
+int LuaScriptInterface::luaMonsterTypeAddFriend(lua_State* L)
+{
+	// monsterType:addFriend(name)
+	MonsterType* monsterType = getUserdata<MonsterType>(L, 1);
+
+	if (not monsterType)
+	{
+		lua_pushnil(L);
+		return 1;
+	}
+
+	const std::string lowerName = asLowerCaseString(getString(L, 2));
+
+	if (not lowerName.empty())
+	{
+		auto& friendList = monsterType->info.behavior.friends;
+
+		if (std::ranges::find(friendList, lowerName) == friendList.end())
+			friendList.push_back(lowerName);
+
+		monsterType->InvalidateBrainSnapshot();
+	}
+
+	pushBoolean(L, true);
+	return 1;
+}
+
+int LuaScriptInterface::luaMonsterTypeTargetPriority(lua_State* L)
+{
+	// get: monsterType:targetPriority() set: monsterType:targetPriority({ primary = "distance", primaryOrder = "lesser", secondary = "health", secondaryOrder = "lesser" })
+	MonsterType* monsterType = getUserdata<MonsterType>(L, 1);
+
+	if (not monsterType)
+	{
+		lua_pushnil(L);
+		return 1;
+	}
+
+	auto& profile = monsterType->info.behavior.target_priority;
+
+	if (lua_gettop(L) == 1)
+	{
+		lua_createtable(L, 0, 4);
+		setField(L, "primary", static_cast<uint32_t>(profile.primary));
+		setField(L, "primaryOrder", static_cast<uint32_t>(profile.primary_order));
+		setField(L, "secondary", static_cast<uint32_t>(profile.secondary));
+		setField(L, "secondaryOrder", static_cast<uint32_t>(profile.secondary_order));
+		return 1;
+	}
+
+	if (not lua_istable(L, 2))
+	{
+		pushBoolean(L, false);
+		return 1;
+	}
+
+	const auto parseFocusType = [&](const char* key, MonsterType::Focus::Type& dest)
+	{
+		lua_getfield(L, 2, key);
+		if (lua_type(L, -1) == LUA_TSTRING)
+		{
+			const std::string v = asLowerCaseString(getString(L, -1));
+			if (v == "none")
+				dest = MonsterType::Focus::Type::None;
+
+			else if (v == "health")
+				dest = MonsterType::Focus::Type::Health;
+
+			else if (v == "mana")
+				dest = MonsterType::Focus::Type::Mana;
+
+			else if (v == "speed")
+				dest = MonsterType::Focus::Type::Speed;
+
+			else if (v == "damage")
+				dest = MonsterType::Focus::Type::Damage;
+
+			else if (v == "distance")
+				dest = MonsterType::Focus::Type::Distance;
+		}
+		else if (lua_isnumber(L, -1))
+		{
+			dest = static_cast<MonsterType::Focus::Type>(std::min<uint8_t>(getNumber<uint8_t>(L, -1), 5));
+		}
+		lua_pop(L, 1);
+	};
+
+	const auto parseOrder = [&](const char* key, MonsterType::Focus::Comparison& dest)
+	{
+		lua_getfield(L, 2, key);
+		if (lua_type(L, -1) == LUA_TSTRING)
+		{
+			const std::string v = asLowerCaseString(getString(L, -1));
+			if (v == "greater" or v == "high" or v == "max")
+				dest = MonsterType::Focus::Comparison::Greater;
+
+			else if (v == "lesser" or v == "low" or v == "min")
+				dest = MonsterType::Focus::Comparison::Lesser;
+		}
+		else if (lua_isnumber(L, -1))
+		{
+			dest = getNumber<uint8_t>(L, -1) == 0 ? MonsterType::Focus::Comparison::Greater : MonsterType::Focus::Comparison::Lesser;
+		}
+		lua_pop(L, 1);
+	};
+
+	parseFocusType("primary", profile.primary);
+	parseOrder("primaryOrder", profile.primary_order);
+	parseFocusType("secondary", profile.secondary);
+	parseOrder("secondaryOrder", profile.secondary_order);
+
+	monsterType->InvalidateBrainSnapshot();
+	pushBoolean(L, true);
 	return 1;
 }
 
@@ -21609,331 +21843,6 @@ int LuaScriptInterface::luaCustomSkillGetPercentToLevel(lua_State* L)
 		return 1;
 	}
 	lua_pushnil(L);
-	return 1;
-}
-
-// MonsterSpell
-int LuaScriptInterface::luaCreateMonsterSpell(lua_State* L)
-{
-	// MonsterSpell() will create a new Monster Spell
-	MonsterSpell* spell = new MonsterSpell();
-	if (spell) {
-		pushUserdata<MonsterSpell>(L, spell);
-		setMetatable(L, -1, "MonsterSpell");
-	} else {
-		lua_pushnil(L);
-	}
-	return 1;
-}
-
-int LuaScriptInterface::luaDeleteMonsterSpell(lua_State* L)
-{
-	// monsterSpell:delete() monsterSpell:__gc()
-	MonsterSpell** monsterSpellPtr = getRawUserdata<MonsterSpell>(L, 1);
-	if (monsterSpellPtr && *monsterSpellPtr) {
-		delete *monsterSpellPtr;
-		*monsterSpellPtr = nullptr;
-	}
-	return 0;
-}
-
-int LuaScriptInterface::luaMonsterSpellSetType(lua_State* L)
-{
-	// monsterSpell:setType(type)
-	MonsterSpell* spell = getUserdata<MonsterSpell>(L, 1);
-	if (spell) {
-		spell->name = getString(L, 2);
-		pushBoolean(L, true);
-	} else {
-		lua_pushnil(L);
-	}
-	return 1;
-}
-
-int LuaScriptInterface::luaMonsterSpellSetScriptName(lua_State* L)
-{
-	// monsterSpell:setScriptName(name)
-	MonsterSpell* spell = getUserdata<MonsterSpell>(L, 1);
-	if (spell) {
-		spell->scriptName = getString(L, 2);
-		pushBoolean(L, true);
-	} else {
-		lua_pushnil(L);
-	}
-	return 1;
-}
-
-int LuaScriptInterface::luaMonsterSpellSetChance(lua_State* L)
-{
-	// monsterSpell:setChance(chance)
-	MonsterSpell* spell = getUserdata<MonsterSpell>(L, 1);
-	if (spell) {
-		spell->chance = getNumber<uint8_t>(L, 2);
-		pushBoolean(L, true);
-	} else {
-		lua_pushnil(L);
-	}
-	return 1;
-}
-
-int LuaScriptInterface::luaMonsterSpellSetInterval(lua_State* L)
-{
-	// monsterSpell:setInterval(interval)
-	MonsterSpell* spell = getUserdata<MonsterSpell>(L, 1);
-	if (spell) {
-		spell->interval = getNumber<uint16_t>(L, 2);
-		pushBoolean(L, true);
-	} else {
-		lua_pushnil(L);
-	}
-	return 1;
-}
-
-int LuaScriptInterface::luaMonsterSpellSetRange(lua_State* L)
-{
-	// monsterSpell:setRange(range)
-	MonsterSpell* spell = getUserdata<MonsterSpell>(L, 1);
-	if (spell) {
-		spell->range = getNumber<uint8_t>(L, 2);
-		pushBoolean(L, true);
-	} else {
-		lua_pushnil(L);
-	}
-	return 1;
-}
-
-int LuaScriptInterface::luaMonsterSpellSetCombatValue(lua_State* L)
-{
-	// monsterSpell:setCombatValue(min, max)
-	MonsterSpell* spell = getUserdata<MonsterSpell>(L, 1);
-	if (spell) {
-		spell->minCombatValue = getNumber<int32_t>(L, 2);
-		spell->maxCombatValue = getNumber<int32_t>(L, 3);
-		pushBoolean(L, true);
-	} else {
-		lua_pushnil(L);
-	}
-	return 1;
-}
-
-int LuaScriptInterface::luaMonsterSpellSetCombatType(lua_State* L)
-{
-	// monsterSpell:setCombatType(combatType_t)
-	MonsterSpell* spell = getUserdata<MonsterSpell>(L, 1);
-	if (spell) {
-		spell->combatType = getNumber<CombatType_t>(L, 2);
-		pushBoolean(L, true);
-	} else {
-		lua_pushnil(L);
-	}
-	return 1;
-}
-
-int LuaScriptInterface::luaMonsterSpellSetAttackValue(lua_State* L)
-{
-	// monsterSpell:setAttackValue(attack, skill)
-	MonsterSpell* spell = getUserdata<MonsterSpell>(L, 1);
-	if (spell) {
-		spell->attack = getNumber<int32_t>(L, 2);
-		spell->skill = getNumber<int32_t>(L, 3);
-		pushBoolean(L, true);
-	} else {
-		lua_pushnil(L);
-	}
-	return 1;
-}
-
-int LuaScriptInterface::luaMonsterSpellSetNeedTarget(lua_State* L)
-{
-	// monsterSpell:setNeedTarget(bool)
-	MonsterSpell* spell = getUserdata<MonsterSpell>(L, 1);
-	if (spell) {
-		spell->needTarget = getBoolean(L, 2);
-		pushBoolean(L, true);
-	} else {
-		lua_pushnil(L);
-	}
-	return 1;
-}
-
-int LuaScriptInterface::luaMonsterSpellSetNeedDirection(lua_State* L)
-{
-	// monsterSpell:setNeedDirection(bool)
-	MonsterSpell* spell = getUserdata<MonsterSpell>(L, 1);
-	if (spell) {
-		spell->needDirection = getBoolean(L, 2);
-		pushBoolean(L, true);
-	} else {
-		lua_pushnil(L);
-	}
-	return 1;
-}
-
-int LuaScriptInterface::luaMonsterSpellSetCombatLength(lua_State* L)
-{
-	// monsterSpell:setCombatLength(length)
-	MonsterSpell* spell = getUserdata<MonsterSpell>(L, 1);
-	if (spell) {
-		spell->length = getNumber<int32_t>(L, 2);
-		pushBoolean(L, true);
-	} else {
-		lua_pushnil(L);
-	}
-	return 1;
-}
-
-int LuaScriptInterface::luaMonsterSpellSetCombatSpread(lua_State* L)
-{
-	// monsterSpell:setCombatSpread(spread)
-	MonsterSpell* spell = getUserdata<MonsterSpell>(L, 1);
-	if (spell) {
-		spell->spread = getNumber<int32_t>(L, 2);
-		pushBoolean(L, true);
-	} else {
-		lua_pushnil(L);
-	}
-	return 1;
-}
-
-int LuaScriptInterface::luaMonsterSpellSetCombatRadius(lua_State* L)
-{
-	// monsterSpell:setCombatRadius(radius)
-	MonsterSpell* spell = getUserdata<MonsterSpell>(L, 1);
-	if (spell) {
-		spell->radius = getNumber<int32_t>(L, 2);
-		pushBoolean(L, true);
-	} else {
-		lua_pushnil(L);
-	}
-	return 1;
-}
-
-int LuaScriptInterface::luaMonsterSpellSetConditionType(lua_State* L)
-{
-	// monsterSpell:setConditionType(type)
-	MonsterSpell* spell = getUserdata<MonsterSpell>(L, 1);
-	if (spell) {
-		spell->conditionType = getNumber<ConditionType_t>(L, 2);
-		pushBoolean(L, true);
-	} else {
-		lua_pushnil(L);
-	}
-	return 1;
-}
-
-int LuaScriptInterface::luaMonsterSpellSetConditionDamage(lua_State* L)
-{
-	// monsterSpell:setConditionDamage(min, max, start)
-	MonsterSpell* spell = getUserdata<MonsterSpell>(L, 1);
-	if (spell) {
-		spell->conditionMinDamage = getNumber<int32_t>(L, 2);
-		spell->conditionMaxDamage = getNumber<int32_t>(L, 3);
-		spell->conditionStartDamage = getNumber<int32_t>(L, 4);
-		pushBoolean(L, true);
-	} else {
-		lua_pushnil(L);
-	}
-	return 1;
-}
-
-int LuaScriptInterface::luaMonsterSpellSetConditionSpeedChange(lua_State* L)
-{
-	// monsterSpell:setConditionSpeedChange(minSpeed[, maxSpeed])
-	MonsterSpell* spell = getUserdata<MonsterSpell>(L, 1);
-	if (spell) {
-		spell->minSpeedChange = getNumber<int32_t>(L, 2);
-		spell->maxSpeedChange = getNumber<int32_t>(L, 3, 0);
-		pushBoolean(L, true);
-	} else {
-		lua_pushnil(L);
-	}
-	return 1;
-}
-
-int LuaScriptInterface::luaMonsterSpellSetConditionDuration(lua_State* L)
-{
-	// monsterSpell:setConditionDuration(duration)
-	MonsterSpell* spell = getUserdata<MonsterSpell>(L, 1);
-	if (spell) {
-		spell->duration = getNumber<int32_t>(L, 2);
-		pushBoolean(L, true);
-	} else {
-		lua_pushnil(L);
-	}
-	return 1;
-}
-
-int LuaScriptInterface::luaMonsterSpellSetConditionDrunkenness(lua_State* L)
-{
-	// monsterSpell:setConditionDrunkenness(drunkenness)
-	MonsterSpell* spell = getUserdata<MonsterSpell>(L, 1);
-	if (spell) {
-		spell->drunkenness = getNumber<uint8_t>(L, 2);
-		pushBoolean(L, true);
-	} else {
-		lua_pushnil(L);
-	}
-	return 1;
-}
-
-int LuaScriptInterface::luaMonsterSpellSetConditionTickInterval(lua_State* L)
-{
-	// monsterSpell:setConditionTickInterval(interval)
-	MonsterSpell* spell = getUserdata<MonsterSpell>(L, 1);
-	if (spell) {
-		spell->tickInterval = getNumber<int32_t>(L, 2);
-		pushBoolean(L, true);
-	} else {
-		lua_pushnil(L);
-	}
-	return 1;
-}
-
-int LuaScriptInterface::luaMonsterSpellSetCombatShootEffect(lua_State* L)
-{
-	// monsterSpell:setCombatShootEffect(effect)
-	MonsterSpell* spell = getUserdata<MonsterSpell>(L, 1);
-	if (spell) {
-		spell->shoot = getNumber<ShootType_t>(L, 2);
-		pushBoolean(L, true);
-	} else {
-		lua_pushnil(L);
-	}
-	return 1;
-}
-
-int LuaScriptInterface::luaMonsterSpellSetCombatEffect(lua_State* L)
-{
-	// monsterSpell:setCombatEffect(effect)
-	MonsterSpell* spell = getUserdata<MonsterSpell>(L, 1);
-	if (spell) {
-		spell->effect = getNumber<MagicEffectClasses>(L, 2);
-		pushBoolean(L, true);
-	} else {
-		lua_pushnil(L);
-	}
-	return 1;
-}
-
-int LuaScriptInterface::luaMonsterSpellSetOutfit(lua_State* L)
-{
-	// monsterSpell:setOutfit(outfit)
-	MonsterSpell* spell = getUserdata<MonsterSpell>(L, 1);
-	if (spell) {
-		if (isTable(L, 2)) {
-			spell->outfit = getOutfit(L, 2);
-		} else if (isNumber(L, 2)) {
-			spell->outfit.lookTypeEx = getNumber<uint16_t>(L, 2);
-		} else if (isString(L, 2)) {
-			MonsterType* mType = g_monsters.getMonsterType(getString(L, 2));
-			if (mType) {
-				spell->outfit = mType->info.outfit;
-			}
-		}
-		pushBoolean(L, true);
-	} else {
-		lua_pushnil(L);
-	}
 	return 1;
 }
 
@@ -23215,8 +23124,6 @@ int LuaScriptInterface::luaCreatureEventType(lua_State* L)
 			creature->setEventType(CREATURE_EVENT_LOGIN);
 		} else if (tmpStr == "logout") {
 			creature->setEventType(CREATURE_EVENT_LOGOUT);
-		} else if (tmpStr == "think") {
-			creature->setEventType(CREATURE_EVENT_THINK);
 		} else if (tmpStr == "preparedeath") {
 			creature->setEventType(CREATURE_EVENT_PREPAREDEATH);
 		} else if (tmpStr == "death") {

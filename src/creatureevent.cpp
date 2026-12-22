@@ -195,9 +195,6 @@ std::string_view CreatureEvent::getScriptEventName() const
 		case CREATURE_EVENT_LOGOUT:
 			return "onLogout";
 
-		case CREATURE_EVENT_THINK:
-			return "onThink";
-
 		case CREATURE_EVENT_PREPAREDEATH:
 			return "onPrepareDeath";
 
@@ -277,27 +274,6 @@ bool CreatureEvent::executeOnLogout(const PlayerPtr& player) const
 	LuaScriptInterface::pushSharedPtr(L, player);
 	LuaScriptInterface::setMetatable(L, -1, "Player");
 	return scriptInterface->callFunction(1);
-}
-
-bool CreatureEvent::executeOnThink(const CreaturePtr& creature, uint32_t interval) const
-{
-	//onThink(creature, interval)
-	if (!scriptInterface->reserveScriptEnv()) {
-		std::cout << "[Error - CreatureEvent::executeOnThink] Call stack overflow" << std::endl;
-		return false;
-	}
-
-	ScriptEnvironment* env = scriptInterface->getScriptEnv();
-	env->setScriptId(scriptId, scriptInterface);
-
-	lua_State* L = scriptInterface->getLuaState();
-
-	scriptInterface->pushFunction(scriptId);
-	LuaScriptInterface::pushSharedPtr(L, creature);
-	LuaScriptInterface::setCreatureMetatable(L, -1, creature);
-	lua_pushinteger(L, interval);
-
-	return scriptInterface->callFunction(2);
 }
 
 bool CreatureEvent::executeOnPrepareDeath(const CreaturePtr& creature, const CreaturePtr& killer) const

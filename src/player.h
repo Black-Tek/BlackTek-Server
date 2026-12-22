@@ -54,6 +54,7 @@
 #include "mounts.h"
 #include "augments.h"
 #include "accountmanager.h"
+#include "coroutines.h"
 
 #include <bitset>
 #include <optional>
@@ -67,7 +68,6 @@ class Npc;
 class SchedulerTask;
 class Bed;
 class Guild;
-struct CoroTask;
 
 constexpr uint16_t MaximumStamina = 2520;
 
@@ -1246,7 +1246,7 @@ class Player final : public Creature
 		void updateInventoryWeight();
 		void setNextWalkActionTask(SchedulerTask* task);
 		void setNextActionTask(SchedulerTask* task, bool resetIdleTime = true);
-		CoroTask armNextAttackCheck(uint32_t delay, uint32_t generation, bool useClassicSchedule) noexcept;
+		BlackTek::Common::CoroTask armNextAttackCheck(uint32_t delay, uint32_t generation, bool useClassicSchedule) noexcept;
 		void death(const CreaturePtr& lastHitCreature) override;
 		void cacheModifier(const BlackTek::DamageModifier& mod) noexcept;
 		void uncacheModifier(const BlackTek::DamageModifier& mod) noexcept;

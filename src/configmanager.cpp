@@ -335,23 +335,24 @@ bool ConfigManager::Load()
     // Monsters
     booleans[FORCE_MONSTERTYPE_LOAD] = monstersTbl["spawn"]["force_monstertype_load"].value_or(true);
     booleans[REMOVE_ON_DESPAWN]      = monstersTbl["despawn"]["remove_on_despawn"].value_or(true);
+	booleans[LAZY_MONSTER_LOOT] = monstersTbl["loot"]["lazy_population"].value_or(false);
 
-    integers[DEFAULT_DESPAWNRANGE]      = Monster::despawnRange  = static_cast<int32_t>(monstersTbl["despawn"]["range"].value_or(int64_t{2}));
-    integers[DEFAULT_DESPAWNRADIUS]     = Monster::despawnRadius = static_cast<int32_t>(monstersTbl["despawn"]["radius"].value_or(int64_t{50}));
-    integers[DEFAULT_WALKTOSPAWNRADIUS] = static_cast<int32_t>(monstersTbl["despawn"]["walk_to_spawn_radius"].value_or(int64_t{15}));
-    integers[SUMMON_PROXIMITY]          = static_cast<int32_t>(monstersTbl["spawn"]["summon_proximity"].value_or(int64_t{2}));
+	integers[DEFAULT_DESPAWNRANGE] = Monster::despawnRange = static_cast<int32_t>(monstersTbl["despawn"]["range"].value_or(int64_t{ 2 }));
+	integers[DEFAULT_DESPAWNRADIUS] = Monster::despawnRadius = static_cast<int32_t>(monstersTbl["despawn"]["radius"].value_or(int64_t{ 50 }));
+	integers[DEFAULT_WALKTOSPAWNRADIUS] = static_cast<int32_t>(monstersTbl["despawn"]["walk_to_spawn_radius"].value_or(int64_t{ 15 }));
+	integers[SUMMON_PROXIMITY] = static_cast<int32_t>(monstersTbl["spawn"]["summon_proximity"].value_or(int64_t{ 2 }));
 
-    // Scripts
-    booleans[WARN_UNSAFE_SCRIPTS]          = scriptsTbl["safety"]["warn_unsafe"].value_or(true);
-    booleans[CONVERT_UNSAFE_SCRIPTS]       = scriptsTbl["safety"]["convert_unsafe"].value_or(true);
-    booleans[SCRIPTS_CONSOLE_LOGS]         = scriptsTbl["logging"]["scripts_in_console"].value_or(true);
-    booleans[PLAYER_CONSOLE_LOGS]          = scriptsTbl["logging"]["player_in_console"].value_or(true);
-    booleans[CHECK_DUPLICATE_STORAGE_KEYS] = scriptsTbl["validation"]["check_duplicate_storage_keys"].value_or(false);
-    booleans[LUA_ITEM_DESC]                = scriptsTbl["validation"]["lua_item_desc"].value_or(false);
+	// Scripts
+	booleans[WARN_UNSAFE_SCRIPTS] = scriptsTbl["safety"]["warn_unsafe"].value_or(true);
+	booleans[CONVERT_UNSAFE_SCRIPTS] = scriptsTbl["safety"]["convert_unsafe"].value_or(true);
+	booleans[SCRIPTS_CONSOLE_LOGS] = scriptsTbl["logging"]["scripts_in_console"].value_or(true);
+	booleans[PLAYER_CONSOLE_LOGS] = scriptsTbl["logging"]["player_in_console"].value_or(true);
+	booleans[CHECK_DUPLICATE_STORAGE_KEYS] = scriptsTbl["validation"]["check_duplicate_storage_keys"].value_or(false);
+	booleans[LUA_ITEM_DESC] = scriptsTbl["validation"]["lua_item_desc"].value_or(false);
 
-    // Store
-    strings[STORE_IMAGES_URL]      = storeTbl["store"]["images_url"].value_or<std::string>("http://127.0.0.1/images/store/");
-    integers[STORE_COIN_PACKAGE_SIZE] = static_cast<int32_t>(storeTbl["store"]["coin_package_size"].value_or(int64_t{25}));
+	// Store
+	strings[STORE_IMAGES_URL] = storeTbl["store"]["images_url"].value_or<std::string>("http://127.0.0.1/images/store/");
+	integers[STORE_COIN_PACKAGE_SIZE] = static_cast<int32_t>(storeTbl["store"]["coin_package_size"].value_or(int64_t{25}));
 
     // Experience stages
 	expStages = std::move(newExpStages);

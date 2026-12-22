@@ -55,8 +55,8 @@ void Config::GenerateDefault()
         return;
     }
 
-    file <<
-R"(# Object pool memory configuration
+	file <<
+		R"(# Object pool memory configuration
 # All creature and item pools draw from a single pre-allocated memory arena.
 # Tuning these values avoids heap allocation during normal server operation.
 #
@@ -70,11 +70,12 @@ R"(# Object pool memory configuration
 [arena]
 # Total size of the pre-allocated memory arena in megabytes.
 # All creature and item pools draw from this arena.
-game_buffer_mb = 512
+# Increase for classic startup-spawn maps or >3k concurrent players.
+game_buffer_mb = 768
 
 [pool.player]
-max_chunks = 1000
-block_size = 1024
+max_chunks = 2000
+block_size = 2048
 
 [pool.monster]
 max_chunks = 50000
@@ -91,13 +92,18 @@ block_size = 128
 
 [pool.item_nodes]
 # Backs the internal nodes of item lookup containers.
-max_chunks = 200000
+max_chunks = 300000
 block_size = 128
 
 [pool.item]
 # block_size must cover the largest derived Item subclass (Container) + 64.
-max_chunks = 200000
+max_chunks = 300000
 block_size = 512
+
+[pool.brain_frame]
+# Dedicated pool for monster AI coroutine frames (upstream new_delete, not game_block).
+max_chunks = 8192
+block_size = 4096
 )";
 }
 
@@ -121,7 +127,7 @@ Config::Config()
         return;
     }
 
-    const auto mb = tbl["arena"]["game_buffer_mb"].value_or(int64_t{512});
+	const auto mb = tbl["arena"]["game_buffer_mb"].value_or(int64_t{ 768 });
 	if (mb > 0)
 	{
 		game_buffer_size = static_cast<size_t>(mb) * 1024 * 1024;
@@ -143,11 +149,12 @@ Config::Config()
 	};
 
 	loadPool("player",         player);
-    loadPool("monster",        monster);
-    loadPool("npc",            npc);
-    loadPool("creature_nodes", creature_nodes);
-    loadPool("item_nodes",     item_nodes);
-    loadPool("item",           item);
+	loadPool("monster", monster);
+	loadPool("npc", npc);
+	loadPool("creature_nodes", creature_nodes);
+	loadPool("item_nodes", item_nodes);
+	loadPool("item", item);
+	loadPool("brain_frame", brain_frame);
 }
 
 Config& Config::Get()

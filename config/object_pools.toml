@@ -12,11 +12,12 @@
 [arena]
 # Total size of the pre-allocated memory arena in megabytes.
 # All creature and item pools draw from this arena.
-game_buffer_mb = 512
+# Increase for classic startup-spawn maps or >3k concurrent players.
+game_buffer_mb = 768
 
 [pool.player]
-max_chunks = 1000
-block_size = 1024
+max_chunks = 2000
+block_size = 2048
 
 [pool.monster]
 max_chunks = 50000
@@ -33,10 +34,15 @@ block_size = 128
 
 [pool.item_nodes]
 # Backs the internal nodes of item lookup containers.
-max_chunks = 200000
+max_chunks = 300000
 block_size = 128
 
 [pool.item]
 # block_size must cover the largest derived Item subclass (Container) + 64.
-max_chunks = 200000
+max_chunks = 300000
 block_size = 512
+
+[pool.brain_frame]
+# Dedicated pool for monster AI coroutine frames (upstream new_delete, not game_block).
+max_chunks = 8192
+block_size = 4096

@@ -4473,7 +4473,7 @@ void Player::doAttacking(uint32_t)
 	}
 }
 
-CoroTask Player::armNextAttackCheck(uint32_t delay, uint32_t generation, bool useClassicSchedule) noexcept
+BlackTek::Common::CoroTask Player::armNextAttackCheck(uint32_t delay, uint32_t generation, bool useClassicSchedule) noexcept
 {
 	const uint32_t id = getID();
 	co_await SleepFor{ delay, [id]() { return static_cast<bool>(g_game.getPlayerByID(id)); }, true };
@@ -6406,24 +6406,33 @@ void Player::updateRegeneration() const
 CreatureType_t Player::getCreatureType(const MonsterPtr& monster) const
 {
 	auto creatureType = CREATURETYPE_MONSTER;
-	if (monster->getFriendList().size() > 0) {
-		for (auto monsterFriend : monster->getFriendList()) {
-			if (const auto& ally = monsterFriend->getPlayer()) {
 
-				if (ally->getGuild() && this->getGuild() && ally->getGuild() == this->getGuild()) {
-					creatureType = CREATURETYPE_SUMMON_GUILD;
-				}
+	if (const auto master = monster->getMaster())
+	{
+		if (master->getID() == getID())
+			return CREATURETYPE_SUMMON_OWN;
 
-				if (ally->getParty() && this->getParty() && ally->getParty() == this->getParty()) {
-					creatureType = CREATURETYPE_SUMMON_PARTY;
-				}
-			}
+		if (const auto masterPlayer = master->getPlayer())
+		{
+			if (const auto selfParty = getParty(); selfParty and masterPlayer->getParty() == selfParty)
+				return CREATURETYPE_SUMMON_PARTY;
+
+			if (const auto selfGuild = getGuild(); selfGuild and masterPlayer->getGuild() == selfGuild)
+				return CREATURETYPE_SUMMON_GUILD;
+
+			if (const auto* view = BlackTek::MonsterAi::g_registry.View(monster->getID()); view and view->HasTarget(getID()))
+				return CREATURETYPE_SUMMON_HOSTILE;
+
+			return CREATURETYPE_SUMMON_OTHER;
 		}
 	}
 
-	if (monster->getMaster() && monster->getMaster()->getID() == this->getID()) {
-		creatureType = CREATURETYPE_SUMMON_OWN;
+	if (const auto* view = BlackTek::MonsterAi::g_registry.View(monster->getID()))
+	{
+		if (view->HasFriend(getID()))
+			creatureType = CREATURETYPE_SUMMON_PARTY;
 	}
+
 	return creatureType;
 }
 
