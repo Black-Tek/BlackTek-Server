@@ -473,7 +473,7 @@ class LuaScriptInterface
 	
 		static bool getBoolean(lua_State* L, int32_t arg, bool defaultValue)
 		{
-			return lua_toboolean(L, arg) != 0 or defaultValue;
+			return lua_isnoneornil(L, arg) ? defaultValue : (lua_toboolean(L, arg) != 0);
 		}
 
 		static std::string getString(lua_State* L, int32_t arg);
