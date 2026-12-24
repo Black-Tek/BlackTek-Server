@@ -913,7 +913,8 @@ namespace Zones
 
     SpawnCoroTask Zone::RunMonsterFixed()
     {
-        config.set(static_cast<size_t>(ConfigFlag::Active));
+		DriverGuard driverGuard{ *this };
+		config.set(static_cast<size_t>(ConfigFlag::Active));
 
         auto startup = true;
 
@@ -1028,7 +1029,8 @@ namespace Zones
 
     SpawnCoroTask Zone::RunMonsterRelative()
     {
-        config.set(static_cast<size_t>(ConfigFlag::Active));
+		DriverGuard driverGuard{ *this };
+		config.set(static_cast<size_t>(ConfigFlag::Active));
 
         while (Active())
         {
@@ -1099,7 +1101,8 @@ namespace Zones
 
     SpawnCoroTask Zone::RunMonsterStaged()
     {
-        config.set(static_cast<size_t>(ConfigFlag::Active));
+		DriverGuard driverGuard{ *this };
+		config.set(static_cast<size_t>(ConfigFlag::Active));
 
         while (Active())
         {
@@ -1212,7 +1215,8 @@ namespace Zones
 
     SpawnCoroTask Zone::RunMonsterTriggered()
     {
-        config.set(static_cast<size_t>(ConfigFlag::Active));
+		DriverGuard driverGuard{ *this };
+		config.set(static_cast<size_t>(ConfigFlag::Active));
 
         while (Active())
         {
@@ -1249,7 +1253,8 @@ namespace Zones
 
     SpawnCoroTask Zone::RunBossFixed()
     {
-        config.set(static_cast<size_t>(ConfigFlag::Active));
+		DriverGuard driverGuard{ *this };
+		config.set(static_cast<size_t>(ConfigFlag::Active));
 
         while (Active())
         {
@@ -1375,7 +1380,8 @@ namespace Zones
 
     SpawnCoroTask Zone::RunBossRelative()
     {
-        config.set(static_cast<size_t>(ConfigFlag::Active));
+		DriverGuard driverGuard{ *this };
+		config.set(static_cast<size_t>(ConfigFlag::Active));
 
         while (Active())
         {
@@ -1501,7 +1507,8 @@ namespace Zones
 
     SpawnCoroTask Zone::RunBossStaged()
     {
-        config.set(static_cast<size_t>(ConfigFlag::Active));
+		DriverGuard driverGuard{ *this };
+		config.set(static_cast<size_t>(ConfigFlag::Active));
 
         while (Active())
         {
@@ -1636,7 +1643,8 @@ namespace Zones
 
     SpawnCoroTask Zone::RunBossTriggered()
     {
-        config.set(static_cast<size_t>(ConfigFlag::Active));
+		DriverGuard driverGuard{ *this };
+		config.set(static_cast<size_t>(ConfigFlag::Active));
 
         while (Active())
         {
@@ -1762,7 +1770,8 @@ namespace Zones
 
     SpawnCoroTask Zone::RunNpcFixed()
     {
-        config.set(static_cast<size_t>(ConfigFlag::Active));
+		DriverGuard driverGuard{ *this };
+		config.set(static_cast<size_t>(ConfigFlag::Active));
 
         for (const auto& entry : creature_list)
             Spawn(entry, true);
@@ -1798,7 +1807,8 @@ namespace Zones
 
     SpawnCoroTask Zone::RunNpcRelative()
     {
-        config.set(static_cast<size_t>(ConfigFlag::Active));
+		DriverGuard driverGuard{ *this };
+		config.set(static_cast<size_t>(ConfigFlag::Active));
 
         while (Active())
         {

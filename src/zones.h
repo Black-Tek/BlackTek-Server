@@ -363,7 +363,8 @@ namespace Zones
 
         std::function<void(CreaturePtr, SpawnTrigger)> onTrigger;
         bool dispatching = false;
-        std::vector<PlayerPtr> players;
+		bool					driver_running = false;
+		std::vector<PlayerPtr>	players;
         std::bitset<32> config;
 
         std::bitset<8>  weekdays{0b00000001};
@@ -425,10 +426,26 @@ namespace Zones
         void Positionalize() { config.set(static_cast<size_t>(ConfigFlag::Positional)); }
         void Passivize() { config.set(static_cast<size_t>(ConfigFlag::Passive)); }
 
-        void Activate()
+		struct DriverGuard
+		{
+			Zone& zone;
+
+			explicit DriverGuard(Zone& z) noexcept : zone(z)
+			{
+				zone.driver_running = true;
+			}
+
+			~DriverGuard()
+			{
+				zone.onTrigger = nullptr;
+				zone.driver_running = false;
+			}
+		};
+
+		void Activate()
         {
-            if (liveFrames.empty())
-                Run();
+			if (not driver_running)
+				Run();
             else
                 config.set(static_cast<size_t>(ConfigFlag::Active));
         }
