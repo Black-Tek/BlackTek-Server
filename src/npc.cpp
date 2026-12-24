@@ -577,16 +577,27 @@ void Npc::onPlayerTrade(const PlayerPtr& player, int32_t callback, uint16_t item
 
 void Npc::onPlayerEndTrade(const PlayerPtr& player, int32_t buyCallback, int32_t sellCallback)
 {
-	lua_State* L = getScriptInterface()->getLuaState();
-
-	if (buyCallback != -1)
+	lua_State* L = nullptr;
+	if (auto* scriptInterface = getScriptInterface())
 	{
-		luaL_unref(L, LUA_REGISTRYINDEX, buyCallback);
+		L = scriptInterface->getLuaState();
+	}
+	else
+	{
+		L = g_luaEnvironment.getLuaState();
 	}
 
-	if (sellCallback != -1)
+	if (L)
 	{
-		luaL_unref(L, LUA_REGISTRYINDEX, sellCallback);
+		if (buyCallback != -1)
+		{
+			luaL_unref(L, LUA_REGISTRYINDEX, buyCallback);
+		}
+
+		if (sellCallback != -1)
+		{
+			luaL_unref(L, LUA_REGISTRYINDEX, sellCallback);
+		}
 	}
 
 	removeShopPlayer(player);
