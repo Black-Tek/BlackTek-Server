@@ -77,7 +77,9 @@ namespace BlackTek
 }
 using Combat_ptr = BlackTek::CombatHandle;
 class Condition;
+class Guild;
 class InstantSpell;
+class Party;
 class Spell;
 class LuaScriptInterface;
 class Game;
@@ -385,8 +387,10 @@ class LuaScriptInterface
 		template <class T>
 		int sharedPointerCleanup(lua_State* L)
 		{
-			auto& obj_ref = getSharedPtr<T>(L, 1);
-			std::destroy_at(std::addressof(obj_ref));
+			if (auto* obj_ptr = getSharedPtrPtr<T>(L, 1))
+			{
+				std::destroy_at(obj_ptr);
+			}
 			return 0;
 		}
 
@@ -454,17 +458,98 @@ class LuaScriptInterface
 		{
 			return static_cast<T**>(lua_touserdata(L, arg));
 		}
-	
+
+		template <class T>
+		static bool matchesSharedPtrType(lua_State* L, int32_t arg)
+		{
+			if (lua_type(L, arg) != LUA_TUSERDATA or lua_rawlen(L, arg) != sizeof(std::shared_ptr<T>))
+			{
+				return false;
+			}
+
+			using BaseT = std::remove_cv_t<T>;
+			if constexpr (std::is_same_v<BaseT, Item>)
+			{
+				const LuaDataType type = getUserdataType(L, arg);
+				return type == LuaData_Item or type == LuaData_Container or type == LuaData_Teleport;
+			}
+			else if constexpr (std::is_same_v<BaseT, Creature>)
+			{
+				const LuaDataType type = getUserdataType(L, arg);
+				return type == LuaData_Player or type == LuaData_Monster or type == LuaData_Npc;
+			}
+			else if constexpr (std::is_same_v<BaseT, Player>)
+			{
+				return getUserdataType(L, arg) == LuaData_Player;
+			}
+			else if constexpr (std::is_same_v<BaseT, Monster>)
+			{
+				return getUserdataType(L, arg) == LuaData_Monster;
+			}
+			else if constexpr (std::is_same_v<BaseT, Npc>)
+			{
+				return getUserdataType(L, arg) == LuaData_Npc;
+			}
+			else if constexpr (std::is_same_v<BaseT, Tile>)
+			{
+				return getUserdataType(L, arg) == LuaData_Tile;
+			}
+			else if constexpr (std::is_same_v<BaseT, Guild>)
+			{
+				return luaL_testudata(L, arg, "Guild") != nullptr;
+			}
+			else if constexpr (std::is_same_v<BaseT, Party>)
+			{
+				return luaL_testudata(L, arg, "Party") != nullptr;
+			}
+			else
+			{
+				return true;
+			}
+		}
+
+		template <class T>
+		static std::shared_ptr<T>* getSharedPtrPtr(lua_State* L, int32_t arg)
+		{
+			if (not matchesSharedPtrType<T>(L, arg))
+			{
+				return nullptr;
+			}
+			return static_cast<std::shared_ptr<T>*>(lua_touserdata(L, arg));
+		}
+
 		template<class T>
 		static std::shared_ptr<T>& getSharedPtr(lua_State* L, int32_t arg)
 		{
-			return *static_cast<std::shared_ptr<T>*>(lua_touserdata(L, arg));
+			if (auto* ptr = getSharedPtrPtr<T>(L, arg))
+			{
+				return *ptr;
+			}
+			static thread_local std::shared_ptr<T> empty;
+			empty.reset();
+			return empty;
+		}
+
+		template <class T>
+		static intrusive_ptr<T>* getCombatHandlePtr(lua_State* L, int32_t arg)
+		{
+			if (lua_type(L, arg) != LUA_TUSERDATA or lua_rawlen(L, arg) != sizeof(intrusive_ptr<T>))
+			{
+				return nullptr;
+			}
+			return static_cast<intrusive_ptr<T>*>(luaL_testudata(L, arg, "Combat"));
 		}
 
 		template<class T>
 		static intrusive_ptr<T>& getCombatHandle(lua_State* L, int32_t arg)
 		{
-			return *static_cast<intrusive_ptr<T>*>(lua_touserdata(L, arg));
+			if (auto* ptr = getCombatHandlePtr<T>(L, arg))
+			{
+				return *ptr;
+			}
+			static thread_local intrusive_ptr<T> empty;
+			empty.reset();
+			return empty;
 		}
 
 		template<class T>
@@ -2104,7 +2189,9 @@ class LuaEnvironment : public LuaScriptInterface
 template <class UserDataType>
 static int destroySharedUserData(lua_State* L)
 {
-	auto& obj_ref = LuaScriptInterface::getSharedPtr<UserDataType>(L, 1);
-	std::destroy_at(std::addressof(obj_ref));
+	if (auto* obj_ptr = LuaScriptInterface::getSharedPtrPtr<UserDataType>(L, 1))
+	{
+		std::destroy_at(obj_ptr);
+	}
 	return 0;
 }

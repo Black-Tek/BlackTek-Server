@@ -961,7 +961,15 @@ GameModel LuaScriptInterface::getGameModel(lua_State* L, int32_t arg)
 CreaturePtr LuaScriptInterface::getCreature(lua_State* L, int32_t arg)
 {
 	if (isUserdata(L, arg)) {
-		return getSharedPtr<Creature>(L, arg);
+		switch (getUserdataType(L, arg))
+		{
+			case LuaData_Player:
+			case LuaData_Monster:
+			case LuaData_Npc:
+				return getSharedPtr<Creature>(L, arg);
+			default:
+				return nullptr;
+		}
 	}
 	return g_game.getCreatureByID(getNumber<uint32_t>(L, arg));
 }
@@ -969,7 +977,11 @@ CreaturePtr LuaScriptInterface::getCreature(lua_State* L, int32_t arg)
 PlayerPtr LuaScriptInterface::getPlayer(lua_State* L, int32_t arg)
 {
 	if (isUserdata(L, arg)) {
-		return getSharedPtr<Player>(L, arg);
+		if (getUserdataType(L, arg) == LuaData_Player)
+		{
+			return getSharedPtr<Player>(L, arg);
+		}
+		return nullptr;
 	}
 	return g_game.getPlayerByID(getNumber<uint32_t>(L, arg));
 }
@@ -11524,7 +11536,7 @@ int LuaScriptInterface::luaStatCreate(lua_State* L)
 
 	if (const auto& stat_id = getNumber<uint32_t>(L, 2))
 	{
-		if (const auto& other_stat = getSharedPtr<StandardStat>(L, 3))
+		if (const auto other_stat = (luaL_testudata(L, 3, "Stat") != nullptr) ? getSharedPtr<StandardStat>(L, 3) : std::shared_ptr<StandardStat>{})
 		{
 			const auto& stat = std::make_shared<StandardStat>(stat_id, other_stat.get()->current(), other_stat.get()->max());
 			pushSharedPtr(L, stat);
@@ -11572,8 +11584,10 @@ int LuaScriptInterface::luaStatCreate(lua_State* L)
 
 int LuaScriptInterface::luaStatDestroy(lua_State* L)
 {
-	auto& obj_ref = getSharedPtr<StandardStat>(L, 1);
-	std::destroy_at(std::addressof(obj_ref));
+	if (auto* obj_ptr = getSharedPtrPtr<StandardStat>(L, 1))
+	{
+		std::destroy_at(obj_ptr);
+	}
 	return 0;
 }
 
@@ -11731,7 +11745,7 @@ int LuaScriptInterface::luaStatAddModifier(lua_State* L)
 	// stat:addModifier(enum: type, number: value)
 	if (const auto& stat = getSharedPtr<StandardStat>(L, 1))
 	{
-		if (const auto& modifier = getSharedPtr<StandardStatMod>(L, 2))
+		if (luaL_testudata(L, 2, "StatModifier") != nullptr and getSharedPtr<StandardStatMod>(L, 2))
 		{
 
 		}
@@ -11776,7 +11790,7 @@ int LuaScriptInterface::luaStatRemoveModifier(lua_State* L)
 	// stat:removeModifier(enum: type, number: value)
 	if (const auto& stat = getSharedPtr<StandardStat>(L, 1))
 	{
-		if (const auto& modifier = getSharedPtr<StandardStatMod>(L, 2))
+		if (const auto modifier = (luaL_testudata(L, 2, "StatModifier") != nullptr) ? getSharedPtr<StandardStatMod>(L, 2) : std::shared_ptr<StandardStatMod>{})
 		{
 			pushBoolean(L, stat->removeModifier(*modifier));
 			return 1;
@@ -11881,8 +11895,10 @@ int LuaScriptInterface::luaStatModifierCreate(lua_State* L)
 
 int LuaScriptInterface::luaStatModifierDestroy(lua_State* L)
 {
-	auto& obj_ref = getSharedPtr<StandardStatMod>(L, 1);
-	std::destroy_at(std::addressof(obj_ref));
+	if (auto* obj_ptr = getSharedPtrPtr<StandardStatMod>(L, 1))
+	{
+		std::destroy_at(obj_ptr);
+	}
 	return 0;
 }
 
@@ -16281,8 +16297,10 @@ int LuaScriptInterface::luaZoneEq(lua_State* L)
 
 int LuaScriptInterface::luaZoneDelete(lua_State* L)
 {
-	auto& ref = getSharedPtr<LuaZoneRef>(L, 1);
-	std::destroy_at(std::addressof(ref));
+	if (auto* ref = getSharedPtrPtr<LuaZoneRef>(L, 1))
+	{
+		std::destroy_at(ref);
+	}
 	return 0;
 }
 
@@ -18358,8 +18376,10 @@ int LuaScriptInterface::luaCombatCreate(lua_State* L)
 
 int LuaScriptInterface::luaCombatDelete(lua_State* L)
 {
-	auto& handle = getCombatHandle<BlackTek::Combat>(L, 1);
-	std::destroy_at(std::addressof(handle));
+	if (auto* handle = getCombatHandlePtr<BlackTek::Combat>(L, 1))
+	{
+		std::destroy_at(handle);
+	}
 	return 0;
 }
 
