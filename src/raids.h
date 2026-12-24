@@ -114,12 +114,12 @@ class Raids
 	private:
 		static constexpr std::string_view folder = "data/raids";
 
-		std::list<Raid*> raidList;
-		Raid* running = nullptr;
-		uint64_t lastRaidEnd = 0;
-		uint32_t checkRaidsEvent = 0;
-		bool loaded = false;
-		bool started = false;
+		std::list<std::unique_ptr<Raid>>	raidList;
+		Raid*								running = nullptr;
+		uint64_t							lastRaidEnd = 0;
+		uint32_t							checkRaidsEvent = 0;
+		bool								loaded = false;
+		bool								started = false;
 };
 
 class Raid
@@ -161,23 +161,35 @@ class Raid
 		uint32_t getInterval() const {
 			return interval;
 		}
-	
-		bool canBeRepeated() const {
+
+		[[nodiscard]] bool canBeRepeated() const
+		{
 			return repeat;
+		}
+
+		[[nodiscard]] bool hasExecuted() const
+		{
+			return executed;
+		}
+
+		void markExecuted()
+		{
+			executed = true;
 		}
 
 		void stopEvents();
 
 	private:
-		std::vector<RaidEvent*> raidEvents;
-		std::string name;
-		uint32_t interval;
-		uint32_t nextEvent = 0;
-		uint64_t margin;
-		RaidState_t state = RAIDSTATE_IDLE;
-		uint32_t nextEventEvent = 0;
-		bool loaded = false;
-		bool repeat;
+		std::vector<RaidEvent*>	raidEvents;
+		std::string				name;
+		uint32_t				interval;
+		uint32_t				nextEvent = 0;
+		uint64_t				margin;
+		RaidState_t				state = RAIDSTATE_IDLE;
+		uint32_t				nextEventEvent = 0;
+		bool					loaded = false;
+		bool					repeat;
+		bool					executed = false;
 };
 
 class RaidEvent

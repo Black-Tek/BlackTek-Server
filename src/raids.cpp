@@ -54,12 +54,7 @@
 extern Game g_game;
 extern ConfigManager g_config;
 
-Raids::~Raids()
-{
-	for (Raid* raid : raidList) {
-		delete raid;
-	}
-}
+Raids::~Raids() = default;
 
 bool Raids::loadFromToml()
 {
@@ -112,15 +107,14 @@ bool Raids::loadFromToml()
 					continue;
 				}
 
-				auto* newRaid = new Raid(name, interval, margin, repeat);
+				auto newRaid = std::make_unique<Raid>(name, interval, margin, repeat);
 				if (newRaid->loadEvents(*events))
 				{
-					raidList.push_back(newRaid);
+					raidList.push_back(std::move(newRaid));
 				}
 				else
 				{
 					std::cerr << "[Error - Raids::loadFromToml] Failed to load events for raid: " << name << std::endl;
-					delete newRaid;
 				}
 			}
 		}
@@ -161,20 +155,20 @@ void Raids::checkRaids()
 	{
 		uint64_t now = OTSYS_TIME();
 
-		for (auto it = raidList.begin(), end = raidList.end(); it != end; ++it)
+		for (const auto& raid : raidList)
 		{
-			Raid* raid = *it;
+			if (not raid->canBeRepeated() and raid->hasExecuted())
+			{
+				continue;
+			}
+
 			if (now >= (getLastRaidEnd() + raid->getMargin()))
 			{
 				if (((MAX_RAND_RANGE * CHECK_RAIDS_INTERVAL) / raid->getInterval()) >= static_cast<uint32_t>(uniform_random(0, MAX_RAND_RANGE)))
 				{
-					setRunning(raid);
+					setRunning(raid.get());
+					raid->markExecuted();
 					raid->startRaid();
-
-					if (not raid->canBeRepeated())
-					{
-						raidList.erase(it);
-					}
 					break;
 				}
 			}
@@ -187,19 +181,26 @@ void Raids::checkRaids()
 
 void Raids::clear()
 {
-	g_scheduler.stopEvent(checkRaidsEvent);
-	checkRaidsEvent = 0;
+	if (checkRaidsEvent != 0)
+	{
+		g_scheduler.stopEvent(checkRaidsEvent);
+		checkRaidsEvent = 0;
+	}
 
-	for (auto* raid : raidList)
+	if (running)
+	{
+		running->stopEvents();
+		running = nullptr;
+	}
+
+	for (const auto& raid : raidList)
 	{
 		raid->stopEvents();
-		delete raid;
 	}
 	raidList.clear();
 
 	loaded = false;
 	started = false;
-	running = nullptr;
 	lastRaidEnd = 0;
 }
 
@@ -211,11 +212,11 @@ bool Raids::reload()
 
 Raid* Raids::getRaidByName(const std::string& name) const
 {
-	for (auto* raid : raidList)
+	for (const auto& raid : raidList)
 	{
 		if (caseInsensitiveEqual(raid->getName(), name))
 		{
-			return raid;
+			return raid.get();
 		}
 	}
 	return nullptr;
@@ -330,6 +331,7 @@ void Raid::executeRaidEvent(RaidEvent* raidEvent)
 void Raid::resetRaid()
 {
 	nextEvent = 0;
+	nextEventEvent = 0;
 	state = RAIDSTATE_IDLE;
 	g_game.raids.setRunning(nullptr);
 	g_game.raids.setLastRaidEnd(OTSYS_TIME());
