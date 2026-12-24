@@ -246,6 +246,21 @@ using DecayList = std::priority_queue<Expirable, std::vector<Expirable>, std::gr
 
 class Game
 {
+	private:
+		std::vector<std::byte>				raw_game_block;
+		std::pmr::monotonic_buffer_resource	game_block;
+
+		std::vector<std::byte>								raw_map_block;
+		std::optional<std::pmr::monotonic_buffer_resource>	map_block;
+
+		std::pmr::unsynchronized_pool_resource item_pool;
+		std::pmr::unsynchronized_pool_resource player_pool;
+		std::pmr::unsynchronized_pool_resource monster_pool;
+		std::pmr::unsynchronized_pool_resource npc_pool;
+		std::pmr::unsynchronized_pool_resource creature_pointer_pool;
+		std::pmr::unsynchronized_pool_resource item_pointer_pool;
+		std::pmr::unsynchronized_pool_resource spawn_pool;
+
 	public:
 		Game();
 		~Game();
@@ -714,13 +729,6 @@ class Game
 
 		bool reload(ReloadTypes_t reloadType);
 
-	private:
-		std::vector<std::byte> raw_game_block;
-		std::pmr::monotonic_buffer_resource game_block;
-
-		std::pmr::unsynchronized_pool_resource item_pool;
-
-	public:
 		Groups groups;
 		Map map;
 		Mounts mounts;
@@ -803,16 +811,6 @@ class Game
 		bool playerSpeakTo(const PlayerPtr& player, SpeakClasses type, const std::string& receiver, const std::string& text);
 		void playerSpeakToNpc(const PlayerPtr& player, const std::string& text);
 		void internalDecayItem(const ItemPtr& item);
-
-		// Todo : the entire game class's memory layout needs rearranged
-        std::vector<std::byte> raw_map_block;
-        std::optional<std::pmr::monotonic_buffer_resource> map_block;
-		std::pmr::unsynchronized_pool_resource player_pool;
-		std::pmr::unsynchronized_pool_resource monster_pool;
-		std::pmr::unsynchronized_pool_resource npc_pool;
-		std::pmr::unsynchronized_pool_resource creature_pointer_pool;
-		std::pmr::unsynchronized_pool_resource item_pointer_pool;
-		std::pmr::unsynchronized_pool_resource spawn_pool;
 
 		std::unordered_map<uint32_t, Guild_ptr> guilds;
 

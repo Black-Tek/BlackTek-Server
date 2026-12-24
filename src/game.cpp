@@ -139,8 +139,12 @@ Game::Game()
 
 Game::~Game()
 {
+	if (curl)
+	{
+		curl_easy_cleanup(curl);
+		curl = nullptr;
+	}
 	curl_global_cleanup();
-	curl_easy_cleanup(curl);
 }
 
 void Game::start(ServiceManager* manager)
