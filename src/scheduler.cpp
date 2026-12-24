@@ -50,16 +50,21 @@ uint32_t Scheduler::addEvent(SchedulerTask* task)
 		task->setEventId(++lastEventId);
 	}
 
-	boost::asio::post(io_context, [this, task]() {
+	const uint32_t eventId = task->getEventId();
+
+	boost::asio::post(io_context, [this, task, eventId]()
+	{
 		// insert the event id in the list of active events
-		auto it = eventIdTimerMap.emplace(task->getEventId(), boost::asio::steady_timer{io_context});
+		auto it = eventIdTimerMap.emplace(eventId, boost::asio::steady_timer{ io_context });
 		auto& timer = it.first->second;
 
 		timer.expires_after(std::chrono::milliseconds(task->getDelay()));
-		timer.async_wait([this, task](const boost::system::error_code& error) {
-			eventIdTimerMap.erase(task->getEventId());
+		timer.async_wait([this, task, eventId](const boost::system::error_code& error)
+		{
+			eventIdTimerMap.erase(eventId);
 
-			if (error == boost::asio::error::operation_aborted || getState() == THREAD_STATE_TERMINATED) {
+			if (error == boost::asio::error::operation_aborted or getState() == THREAD_STATE_TERMINATED)
+			{
 				// the timer has been manually canceled(timer->cancel()) or Scheduler::shutdown has been called
 				delete task;
 				return;
@@ -69,7 +74,7 @@ uint32_t Scheduler::addEvent(SchedulerTask* task)
 		});
 	});
 
-	return task->getEventId();
+	return eventId;
 }
 
 void Scheduler::stopEvent(uint32_t eventId)
