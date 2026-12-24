@@ -68,8 +68,18 @@ class IOMarket
 		static bool deleteOffer(uint32_t offerId);
 		static bool SettleAcceptedOffer(const MarketOfferEx& offer, uint32_t acceptingPlayerId, uint16_t amount, std::optional<uint64_t> sellerBalance);
 
-		static bool appendHistory(uint32_t playerId, MarketAction_t type, uint16_t itemId, uint16_t amount, uint32_t price, time_t timestamp, MarketOfferState_t state);
-		static bool moveOfferToHistory(uint32_t offerId, MarketOfferState_t state);
+		struct ArchivedOffer
+		{
+			uint32_t		playerId = 0;
+			MarketAction_t	action = MARKETACTION_BUY;
+			uint16_t		itemId = 0;
+			uint16_t		amount = 0;
+			uint32_t		price = 0;
+		};
+
+		static bool							appendHistory(uint32_t playerId, MarketAction_t type, uint16_t itemId, uint16_t amount, uint32_t price, time_t timestamp, MarketOfferState_t state);
+		static std::optional<ArchivedOffer>	archiveOfferToHistory(uint32_t offerId, MarketOfferState_t state);
+		static bool							moveOfferToHistory(uint32_t offerId, MarketOfferState_t state);
 
 		void updateStatistics();
 

@@ -139,14 +139,17 @@ void IOMarket::processExpiredOffers(const DBResult_ptr& result, bool)
 	}
 
 	do {
-		if (!IOMarket::moveOfferToHistory(result->getNumber<uint32_t>("id"), OFFERSTATE_EXPIRED)) {
+		const auto archived = IOMarket::archiveOfferToHistory(result->getNumber<uint32_t>("id"), OFFERSTATE_EXPIRED);
+		if (not archived)
+		{
 			continue;
 		}
 
-		const uint32_t playerId = result->getNumber<uint32_t>("player_id");
-		const uint16_t amount = result->getNumber<uint16_t>("amount");
-		if (result->getNumber<uint16_t>("sale") == 1) {
-			const ItemType& itemType = Item::items[result->getNumber<uint16_t>("itemtype")];
+		const uint32_t playerId = archived->playerId;
+		const uint16_t amount = archived->amount;
+		if (archived->action == MARKETACTION_SELL)
+		{
+			const ItemType& itemType = Item::items[archived->itemId];
 			if (itemType.getID() == 0) {
 				continue;
 			}
@@ -191,13 +194,34 @@ void IOMarket::processExpiredOffers(const DBResult_ptr& result, bool)
 			if (player->isOffline()) {
 				IOLoginData::savePlayer(player);
 			}
-		} else {
-			uint64_t totalPrice = result->getNumber<uint64_t>("price") * amount;
+		}
+		else
+		{
+			const uint64_t totalPrice = static_cast<uint64_t>(archived->price) * amount;
 
 			if (const auto player = g_game.getPlayerByGUID(playerId)) {
-				player->setBankBalance(player->getBankBalance() + totalPrice);
+				const uint64_t currentBalance = player->getBankBalance();
+				const uint64_t newBalance = (totalPrice > std::numeric_limits<uint64_t>::max() - currentBalance)
+					? std::numeric_limits<uint64_t>::max()
+					: (currentBalance + totalPrice);
+				player->setBankBalance(newBalance);
 			} else {
-				IOLoginData::increaseBankBalance(playerId, totalPrice);
+				Database& db = Database::getInstance();
+				DBTransaction transaction;
+				if (transaction.begin())
+				{
+					if (const auto balanceResult = db.storeQuery(fmt::format("SELECT `balance` FROM `players` WHERE `id` = {:d} FOR UPDATE", playerId)))
+					{
+						const uint64_t currentBalance = balanceResult->getNumber<uint64_t>("balance");
+						const uint64_t newBalance = (totalPrice > std::numeric_limits<uint64_t>::max() - currentBalance)
+							? std::numeric_limits<uint64_t>::max()
+							: (currentBalance + totalPrice);
+						if (db.executeQuery(fmt::format("UPDATE `players` SET `balance` = {:d} WHERE `id` = {:d}", newBalance, playerId)))
+						{
+							transaction.commit();
+						}
+					}
+				}
 			}
 		}
 	} while (result->next());
@@ -315,7 +339,7 @@ bool IOMarket::SettleAcceptedOffer(const MarketOfferEx& offer, uint32_t acceptin
 	return transaction.commit();
 }
 
-bool IOMarket::moveOfferToHistory(uint32_t offerId, MarketOfferState_t state)
+std::optional<IOMarket::ArchivedOffer> IOMarket::archiveOfferToHistory(uint32_t offerId, MarketOfferState_t state)
 {
 	const int32_t marketOfferDuration = g_config.GetNumber(ConfigManager::MARKET_OFFER_DURATION);
 
@@ -323,19 +347,40 @@ bool IOMarket::moveOfferToHistory(uint32_t offerId, MarketOfferState_t state)
 
 	DBTransaction transaction;
 	if (not transaction.begin())
-		return false;
+		return std::nullopt;
 	DBResult_ptr result = db.storeQuery(fmt::format("SELECT `player_id`, `sale`, `itemtype`, `amount`, `price`, `created` FROM `market_offers` WHERE `id` = {:d} FOR UPDATE", offerId));
-	if (!result) {
-		return false;
+	if (not result)
+	{
+		return std::nullopt;
 	}
 
-	if (!db.executeQuery(fmt::format("DELETE FROM `market_offers` WHERE `id` = {:d}", offerId))) {
-		return false;
+	const ArchivedOffer archived
+	{
+		.playerId	= result->getNumber<uint32_t>("player_id"),
+		.action		= static_cast<MarketAction_t>(result->getNumber<uint16_t>("sale")),
+		.itemId		= result->getNumber<uint16_t>("itemtype"),
+		.amount		= result->getNumber<uint16_t>("amount"),
+		.price		= result->getNumber<uint32_t>("price"),
+	};
+	const uint32_t created = result->getNumber<uint32_t>("created");
+
+	if (not db.executeQuery(fmt::format("DELETE FROM `market_offers` WHERE `id` = {:d}", offerId)))
+	{
+		return std::nullopt;
 	}
 
-	if (not appendHistory(result->getNumber<uint32_t>("player_id"), static_cast<MarketAction_t>(result->getNumber<uint16_t>("sale")), result->getNumber<uint16_t>("itemtype"), result->getNumber<uint16_t>("amount"), result->getNumber<uint32_t>("price"), result->getNumber<uint32_t>("created") + marketOfferDuration, state))
-		return false;
-	return transaction.commit();
+	if (not appendHistory(archived.playerId, archived.action, archived.itemId, archived.amount, archived.price, created + marketOfferDuration, state))
+		return std::nullopt;
+
+	if (not transaction.commit())
+		return std::nullopt;
+
+	return archived;
+}
+
+bool IOMarket::moveOfferToHistory(uint32_t offerId, MarketOfferState_t state)
+{
+	return archiveOfferToHistory(offerId, state).has_value();
 }
 
 void IOMarket::updateStatistics()
