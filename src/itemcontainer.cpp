@@ -640,14 +640,12 @@ ReturnValue ItemContainer::canAddItemStandard(int32_t index, const ItemPtr& item
 		topContainerItem = containerOwner;
 	}
 
-	const bool nested = (topContainerItem != ownerItem);
-
 	if (actor and g_config.GetBoolean(ConfigManager::ONLY_INVITED_CAN_MOVE_HOUSE_ITEMS))
 	{
-		if (topContainerItem->getTile()->isHouseTile())
+		if (const auto groundTile = topContainerItem->getTile(); groundTile and groundTile->isHouseTile())
 		{
-			const bool topParentIsPlayer = (not nested) and static_cast<bool>(topContainerItem->getLocation().player);
-			if (not topParentIsPlayer and not topContainerItem->getTile()->getHouse()->isInvited(actor->getPlayer()))
+			const bool topParentIsPlayer = static_cast<bool>(topContainerItem->getLocation().player);
+			if (not topParentIsPlayer and not groundTile->getHouse()->isInvited(actor->getPlayer()))
 				return RETURNVALUE_PLAYERISNOTINVITED;
 		}
 	}
@@ -765,8 +763,7 @@ ReturnValue ItemContainer::canRemoveItem(const ItemPtr& item, uint32_t count, ui
 					topContainerItem = containerOwner;
 				}
 
-				const bool nested = (topContainerItem != item);
-				const bool topParentIsPlayer = (not nested) and static_cast<bool>(topContainerItem->getLocation().player);
+				const bool topParentIsPlayer = static_cast<bool>(topContainerItem->getLocation().player);
 				if (not topParentIsPlayer and not ground_tile->getHouse()->isInvited(player))
 					return RETURNVALUE_PLAYERISNOTINVITED;
 			}

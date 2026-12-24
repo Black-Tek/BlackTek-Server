@@ -2408,8 +2408,7 @@ bool ItemEvents::useItem(PlayerPtr player, const Position& pos, uint8_t index, c
 			while (auto containerOwner = topContainerItem->getContainerParent())
 				topContainerItem = containerOwner;
 
-			const bool nested = (topContainerItem != item);
-			const bool topParentIsPlayer = (not nested) and static_cast<bool>(topContainerItem->getLocation().player);
+			const bool topParentIsPlayer = static_cast<bool>(topContainerItem->getLocation().player);
 
 			if (not topParentIsPlayer and not groundTile->getHouse()->isInvited(player))
 			{
@@ -2484,8 +2483,7 @@ bool ItemEvents::useItemEx(const PlayerPtr& player, const Position& fromPos, con
 			while (auto containerOwner = topContainerItem->getContainerParent())
 				topContainerItem = containerOwner;
 
-			const bool nested = (topContainerItem != item);
-			const bool topParentIsPlayer = (not nested) and static_cast<bool>(topContainerItem->getLocation().player);
+			const bool topParentIsPlayer = static_cast<bool>(topContainerItem->getLocation().player);
 
 			if (not topParentIsPlayer and not groundTile->getHouse()->isInvited(player))
 			{

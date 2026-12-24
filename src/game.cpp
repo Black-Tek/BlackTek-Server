@@ -3977,16 +3977,16 @@ void Game::playerRequestTrade(const uint32_t playerId, const Position& pos, uint
 	}
 
 	if (g_config.GetBoolean(ConfigManager::ONLY_INVITED_CAN_MOVE_HOUSE_ITEMS)) {
-		if (tradeItem->getTile()->isHouseTile()) {
+		if (const auto groundTile = tradeItem->getTile(); groundTile and groundTile->isHouseTile())
+		{
 			ItemPtr topContainerItem = tradeItem;
 			while (auto containerOwner = topContainerItem->getContainerParent())
 			{
 				topContainerItem = containerOwner;
 			}
 
-			const bool nested = (topContainerItem != tradeItem);
-			const bool topParentIsPlayer = (not nested) and static_cast<bool>(topContainerItem->getLocation().player);
-			if (not topParentIsPlayer and not tradeItem->getTile()->getHouse()->isInvited(player))
+			const bool topParentIsPlayer = (topContainerItem->getLocation().player == player);
+			if (not topParentIsPlayer and not groundTile->getHouse()->isInvited(player))
 			{
 				player->sendCancelMessage(RETURNVALUE_PLAYERISNOTINVITED);
 				return;
