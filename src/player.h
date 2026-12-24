@@ -209,8 +209,8 @@ class Player final : public Creature
 		const std::string&	getName() const override { return name; }
 		const std::string&	getNameDescription() const override { return name; }
 		const std::string&	getGuildNick() const { return guildNick; }
-		const std::string	getTempAccountName() { return client->getTempAccountName(); }
-		const std::string	getTempPassword() { return client->getTempPassword(); }
+		const std::string getTempAccountName() { return client ? client->getTempAccountName() : std::string{}; }
+		const std::string getTempPassword() { return client ? client->getTempPassword() : std::string{}; }
 
 		ContainerPtr		getContainerByID(uint8_t cid);
 		ItemPtr				getInventoryItem(slots_t slot) const;
@@ -312,9 +312,9 @@ class Player final : public Creature
 		[[nodiscard]] uint32_t	healing_mod_count() const noexcept			{ return healing_modifier_count; }
 		[[nodiscard]] uint32_t	augment_total_count() const noexcept		{ return augment_count; }
 		uint32_t				getPartyId() const							{ return party; }
-		const uint32_t			getTempVocation()							{ return client->getTempVocation(); }
-		const uint32_t			getTempCharacterChoice()					{ return client->getTempCharacterChoice(); }
-		const uint32_t			getTempTownId()								{ return client->getTempTownId(); }
+		const uint32_t			getTempVocation()							{ return client ? client->getTempVocation() : 0; }
+		const uint32_t			getTempCharacterChoice()					{ return client ? client->getTempCharacterChoice() : 0; }
+		const uint32_t			getTempTownId()								{ return client ? client->getTempTownId() : 0; }
 
 		// move to cpp
 		uint32_t getCapacity() const
@@ -387,7 +387,7 @@ class Player final : public Creature
 
 		const Position&	getLoginPosition() const	{ return loginPosition; }
 		const Position&	getTemplePosition() const	{ return town->getTemplePosition(); }
-		const Position	getTempPosition()			{ return client->getTempPosition(); }
+		const Position getTempPosition() { return client ? client->getTempPosition() : Position{}; }
 
 		LightInfo getCreatureLight() const override;
 
@@ -718,12 +718,38 @@ class Player final : public Creature
 		void setVarSpecialSkill(SpecialSkills_t skill, int32_t modifier)	{ varSpecialSkills[skill] += modifier; }
 		void setNextAction(int64_t time)									{ if (time > nextAction) nextAction = time; }
 		void setAccountManagerLastState(uint8_t state)						{ accountManagerState = state; }
-		void setTempAccountName(std::string name)							{ client->setTempAccountName(name); }
-		void setTempPassword(std::string password)							{ client->setTempPassword(password); }
-		void setTempPosition(Position spawn_pos)							{ client->setTempPosition(spawn_pos); }
-		void setTempTownId(uint32_t id)										{ client->setTempTownId(id); }
-		void setTempCharacterChoice(uint32_t choice)						{ client->setTempCharacterChoice(choice); }
-		void setTempVocation(uint32_t vocation)								{ client->setTempVocation(vocation); }
+		void setTempAccountName(std::string name)
+		{
+			if (client)
+				client->setTempAccountName(name);
+		}
+		void setTempPassword(std::string password)
+		{
+			if (client)
+				client->setTempPassword(password);
+		}
+		void setTempPosition(Position spawn_pos)
+		{
+			if (client)
+				client->setTempPosition(spawn_pos);
+		}
+		void setTempTownId(uint32_t id)
+		{
+			if (client)
+				client->setTempTownId(id);
+		}
+		void setTempCharacterChoice(uint32_t choice)
+		{
+			if (client)
+				client->setTempCharacterChoice(choice);
+		}
+		void setTempVocation(uint32_t vocation)
+		{
+			if (client)
+				client->setTempVocation(vocation);
+		}
+		[[nodiscard]] uint32_t	getExpectedAccountManagerTextBox() const noexcept	{ return account_manager_text_box; }
+		void					clearExpectedAccountManagerTextBox() noexcept		{ account_manager_text_box = 0; }
 
 		void setParty(uint32_t party_id)									{ party = party_id; }
 		void setParty(Party& pt)											{ party = pt.getId(); }
@@ -863,7 +889,12 @@ class Player final : public Creature
 		void sendCreatureHealth(const CreatureConstPtr& creature) const								{ if (client) client->sendCreatureHealth(creature); }
 		void sendDistanceShoot(const Position& from, const Position& to, unsigned char type) const	{ if (client) client->sendDistanceShoot(from, to, type); }
 		void writeToOutputBuffer(const NetworkMessage& msg) const										{ if (client) client->writeToOutputBuffer(msg); }
-		void sendAccountManagerTextWindow(uint32_t id, const std::string& text) const				{ if (client) client->sendAccountManagerTextBox(id, text); }
+		void sendAccountManagerTextWindow(uint32_t id, const std::string& text)
+		{
+			account_manager_text_box = id;
+			if (client)
+				client->sendAccountManagerTextBox(id, text);
+		}
 		void sendCreatePrivateChannel(uint16_t channelId, const std::string& channelName) const		{ if (client) client->sendCreatePrivateChannel(channelId, channelName); }
 		void sendIcons() const																		{ if (client) client->sendIcons(getClientIcons()); }
 		void sendMagicEffect(const Position& pos, uint8_t type) const								{ if (client) client->sendMagicEffect(pos, type); }
@@ -1056,6 +1087,7 @@ class Player final : public Creature
 		uint8_t		levelPercent = 0;
 		uint8_t		magLevelPercent = 0;
 		uint8_t		accountManagerState = 0;
+		uint32_t	account_manager_text_box = 0;
 		uint32_t	store_coins = 0;
 		uint32_t	store_transferable_coins = 0;
 

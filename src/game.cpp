@@ -5387,7 +5387,7 @@ void Game::onPrivateAccountManagerInput(const PlayerPtr& player, const uint32_t 
 		{
 			if (button == ButtonID::PRIMARY)
 			{
-				player->sendAccountManagerTextWindow(AccountManager::CONFIRMATION_TEXT_BOX, "Repeat Password");
+				player->sendAccountManagerTextWindow(AccountManager::PASSWORD_TEXT_BOX, "Password");
 				break;
 			}
 			if (button == ButtonID::SECONDARY)
@@ -5410,7 +5410,7 @@ void Game::onPrivateAccountManagerInput(const PlayerPtr& player, const uint32_t 
 			if (button == ButtonID::SECONDARY) // New pass
 			{
 				player->setTempPassword("");
-				player->sendAccountManagerTextWindow(AccountManager::CHARACTER_NAME_TEXT_BOX, "Character Name");
+				player->sendAccountManagerTextWindow(AccountManager::PASSWORD_TEXT_BOX, "Password");
 				break;
 			}
 			if (button == ButtonID::TERTIARY) // Main Menu
@@ -5478,7 +5478,7 @@ void Game::onPrivateAccountManagerInput(const PlayerPtr& player, const uint32_t 
 		{
 			if (button == ButtonID::PRIMARY) // Retry
 			{
-				player->sendAccountManagerTextWindow(AccountManager::PASSWORD_RESET_CONFIRM, "Repeat New Password");
+				player->sendAccountManagerTextWindow(AccountManager::PASSWORD_RESET, "New Password");
 				break;
 			}
 			if (button == ButtonID::SECONDARY) // Cancel
@@ -5518,10 +5518,17 @@ void Game::onPrivateAccountManagerInput(const PlayerPtr& player, const uint32_t 
 void Game::onPrivateAccountManagerRecieveText(const uint32_t player_id, uint32_t window_id, const std::string& text)
 {
 	const auto player = getPlayerByID(player_id);
-	if (!player)
+	if (not player or not player->isAccountManager())
 	{
 		return;
 	}
+
+	if (window_id == AccountManager::NO_TEXT_WINDOW or player->getExpectedAccountManagerTextBox() != window_id)
+	{
+		return;
+	}
+	player->clearExpectedAccountManagerTextBox();
+
 	switch (window_id)
 	{
 		case AccountManager::ACCOUNT_NAME_TEXT_BOX: // Received Account Name
@@ -5553,16 +5560,18 @@ void Game::onPrivateAccountManagerRecieveText(const uint32_t player_id, uint32_t
 
 		case AccountManager::CONFIRMATION_TEXT_BOX: // Recieved Confirmation Password
 		{
-			if (text == player->getTempPassword())
+			const std::string tempAccountName = player->getTempAccountName();
+			const std::string tempPassword = player->getTempPassword();
+			if (not tempAccountName.empty() and not tempPassword.empty() and isAllowedRegistration(tempAccountName) and isAllowedRegistration(text) and text == tempPassword)
 			{
 				Database& db = Database::getInstance();
 
-				db.executeQuery(fmt::format("INSERT INTO `accounts` (`name`, `password`, `secret`, `type`, `premium_ends_at`, `email`, `creation`) "
-					"VALUES ({:s}, {:s}, NULL, 1, 0, '', UNIX_TIMESTAMP())",
-					db.escapeString(player->getTempAccountName()),
+				const bool created = db.executeQuery(fmt::format("INSERT INTO `accounts` (`name`, `password`, `secret`, `type`, `premium_ends_at`, `email`, `creation`) "
+																 "VALUES ({:s}, {:s}, NULL, 1, 0, '', UNIX_TIMESTAMP())",
+					db.escapeString(tempAccountName),
 					db.escapeString(transformToSHA1(text))));
 
-				player->sendModalWindow(CreatePrivateAccountManagerWindow(AccountManager::PRIVATE_PASSWORD_SUCCESS));
+				player->sendModalWindow(CreatePrivateAccountManagerWindow(created ? AccountManager::PRIVATE_PASSWORD_SUCCESS : AccountManager::PRIVATE_ACCOUNT_FAILED));
 				player->setTempAccountName("");
 				player->setTempPassword("");
 				break;
@@ -5717,7 +5726,8 @@ void Game::onPrivateAccountManagerRecieveText(const uint32_t player_id, uint32_t
 
 		case AccountManager::PASSWORD_RESET_CONFIRM:
 		{
-			if (text == player->getTempPassword())
+			const std::string tempPassword = player->getTempPassword();
+			if (not tempPassword.empty() and isAllowedRegistration(text) and text == tempPassword)
 			{
 				Database& db = Database::getInstance();
 				Account account = IOLoginData::loadAccount(player->getAccount());
@@ -5843,10 +5853,16 @@ void Game::onAccountManagerRecieveText(const uint32_t player_id, uint32_t window
 {
 	// Here we handle all text received by account manager
 	const auto player = getPlayerByID(player_id);
-	if (!player) 
+	if (not player or not player->isAccountManager())
 	{
 		return;
 	}
+
+	if (window_id == AccountManager::NO_TEXT_WINDOW or player->getExpectedAccountManagerTextBox() != window_id)
+	{
+		return;
+	}
+	player->clearExpectedAccountManagerTextBox();
 
 	switch (window_id)
 	{
@@ -5879,13 +5895,15 @@ void Game::onAccountManagerRecieveText(const uint32_t player_id, uint32_t window
 
 		case AccountManager::CONFIRMATION_TEXT_BOX: // Recieved Confirmation Password
 		{
-			if (text == player->getTempPassword())
+			const std::string tempAccountName = player->getTempAccountName();
+			const std::string tempPassword = player->getTempPassword();
+			if (not tempAccountName.empty() and not tempPassword.empty() and isAllowedRegistration(tempAccountName) and isAllowedRegistration(text) and text == tempPassword)
 			{
 				Database& db = Database::getInstance();
 
 				const bool created = db.executeQuery(fmt::format("INSERT INTO `accounts` (`name`, `password`, `secret`, `type`, `premium_ends_at`, `email`, `creation`) "
-					"VALUES ({:s}, {:s}, NULL, 1, 0, '', UNIX_TIMESTAMP())",
-					db.escapeString(player->getTempAccountName()),
+																 "VALUES ({:s}, {:s}, NULL, 1, 0, '', UNIX_TIMESTAMP())",
+					db.escapeString(tempAccountName),
 					db.escapeString(transformToSHA1(text))));
 
 				player->sendModalWindow(CreateAccountManagerWindow(created ? AccountManager::COMMON_SUCCESS : AccountManager::COMMON_ACCOUNT_FAILED));
