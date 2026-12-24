@@ -7243,6 +7243,26 @@ void Game::openPlayerStore(const uint32_t playerId)
 	player->sendOpenStore(player);
 }
 
+void Game::playerSelectStoreCategory(const uint32_t playerId, const std::string& categoryName)
+{
+	const auto player = getPlayerByID(playerId);
+	if (not player)
+	{
+		return;
+	}
+
+	const auto window = g_storeManager.getWindowForAccountType(player->getAccountType());
+	if (not window)
+	{
+		return;
+	}
+
+	if (const auto* category = window->getCategoryByName(categoryName))
+	{
+		player->sendStoreOffers(*category);
+	}
+}
+
 void Game::playerOpenStoreHistory(const uint32_t /* playerId */, const uint8_t /* entryType */)
 {
 }
@@ -7259,9 +7279,8 @@ void Game::playerTransferCoins(const uint32_t playerId, const std::string& recip
 		return;
 	}
 
-	const auto window = g_storeManager.getWindowForAccountType(player->getAccountType());
-	const uint32_t currentCoins             = window ? window->getCoins()             : 0;
-	const uint32_t currentTransferableCoins = window ? window->getTransferableCoins() : 0;
+	const uint32_t currentCoins = player->getStoreCoins();
+	const uint32_t currentTransferableCoins = player->getStoreTransferableCoins();
 	player->sendStorePurchaseResult(false, "Coin transfers are not currently available.", currentCoins, currentTransferableCoins);
 }
 
@@ -7293,20 +7312,20 @@ void Game::playerPurchaseStoreOffer(
 
 		if (not product->enabled)
 		{
-			player->sendStorePurchaseResult(false, "This offer is not available.", window->getCoins(), window->getTransferableCoins());
+			player->sendStorePurchaseResult(false, "This offer is not available.", player->getStoreCoins(), player->getStoreTransferableCoins());
 			return;
 		}
 
 		if (product->price > 0)
 		{
-			player->sendStorePurchaseResult(false, "This offer cannot be purchased because no coin balance is available.", window->getCoins(), window->getTransferableCoins());
+			player->sendStorePurchaseResult(false, "This offer cannot be purchased because no coin balance is available.", player->getStoreCoins(), player->getStoreTransferableCoins());
 			return;
 		}
 
 		std::string reason;
 		if (category->canPurchaseScriptId != -1 and not category->executeCanPurchase(player, offerId, reason))
 		{
-			player->sendStorePurchaseResult(false, reason, window->getCoins(), window->getTransferableCoins());
+			player->sendStorePurchaseResult(false, reason, player->getStoreCoins(), player->getStoreTransferableCoins());
 			return;
 		}
 
@@ -7316,7 +7335,7 @@ void Game::playerPurchaseStoreOffer(
 			purchased = category->executePurchase(player, offerId, offerType, param);
 		}
 
-		player->sendStorePurchaseResult(purchased, purchased ? "Purchase successful!" : "Purchase failed.", window->getCoins(), window->getTransferableCoins());
+		player->sendStorePurchaseResult(purchased, purchased ? "Purchase successful!" : "Purchase failed.", player->getStoreCoins(), player->getStoreTransferableCoins());
 		return;
 	}
 }

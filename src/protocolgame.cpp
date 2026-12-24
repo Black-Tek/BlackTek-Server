@@ -1479,18 +1479,10 @@ void ProtocolGame::parseStoreSelectCategory(NetworkMessage& msg)
 {
 	msg.getByte(); // reserved byte
 	auto categoryName = std::string{ msg.getString() };
-
-	const auto window = g_storeManager.getWindowForAccountType(player->getAccountType());
-	if (not window)
+	addGameTask([playerID = player->getID(), categoryName = std::move(categoryName)]()
 	{
-		return;
-	}
-
-	auto* category = window->getCategoryByName(categoryName);
-	if (category)
-	{
-		sendStoreOffers(*category);
-	}
+		g_game.playerSelectStoreCategory(playerID, categoryName);
+	});
 }
 
 void ProtocolGame::parseStoreBuyOffer(NetworkMessage& msg)
@@ -4009,14 +4001,20 @@ void ProtocolGame::parseExtendedOpcode(NetworkMessage& msg)
 
 void ProtocolGame::sendOpenStore(const PlayerPtr& storePlayer)
 {
-	const auto window = g_storeManager.getWindowForAccountType(player->getAccountType());
-	if (not window)
+	if (not storePlayer)
 	{
-		BlackTek::Console::Error("[Store] No store window for account type {} - ensure store.lua loaded without errors and called store:register().",
-		    static_cast<uint32_t>(player->getAccountType()));
 		return;
 	}
 
+	const auto window = g_storeManager.getWindowForAccountType(storePlayer->getAccountType());
+	if (not window)
+	{
+		BlackTek::Console::Error("[Store] No store window for account type {} - ensure store.lua loaded without errors and called store:register().",
+			static_cast<uint32_t>(storePlayer->getAccountType()));
+		return;
+	}
+
+	storePlayer->setStoreCoins(window->getCoins(), window->getTransferableCoins());
 	window->executeOnOpen(storePlayer);
 	sendStore(*window);
 }
@@ -4026,8 +4024,8 @@ void ProtocolGame::sendStore(const BlackTek::StoreWindow& window)
 	NetworkMessage msg;
 	msg.add(ServerCode::StoreCategories);
 	msg.add(CommonCode::True);
-	msg.add<uint32_t>(window.getCoins());
-	msg.add<uint32_t>(window.getTransferableCoins());
+	msg.add<uint32_t>(player ? player->getStoreCoins() : window.getCoins());
+	msg.add<uint32_t>(player ? player->getStoreTransferableCoins() : window.getTransferableCoins());
 
 	const auto& categories = window.getCategories();
 	msg.add<uint16_t>(static_cast<uint16_t>(categories.size()));

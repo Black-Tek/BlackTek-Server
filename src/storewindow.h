@@ -88,8 +88,8 @@ public:
     ~StoreWindow() = default;
 
     void            setAccountType(AccountType_t type)      { accountType = type; }
-    void            setCoins(uint32_t bal, uint32_t trans)  { coins = bal; transferableCoins = trans; }
-    StoreCategory*  addCategory(const std::string& name, const std::string& icon);
+	void			setCoins(uint32_t bal, uint32_t trans);
+	StoreCategory*	addCategory(const std::string& name, const std::string& icon);
     StoreCategory*  getCategoryByName(const std::string& name);
 
     const std::string& getTitle() const                                     { return title; }
@@ -110,7 +110,8 @@ private:
     AccountType_t  accountType      = ACCOUNT_TYPE_NORMAL;
     uint32_t       coins            = 0;
     uint32_t       transferableCoins = 0;
-    std::vector<std::unique_ptr<StoreCategory>> categories;
+	mutable PlayerWeakPtr						active_open_player;
+	std::vector<std::unique_ptr<StoreCategory>>	categories;
 };
 
 class StoreManager

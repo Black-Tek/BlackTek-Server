@@ -523,6 +523,7 @@ class Game
 
 		void sendGuildMotd(uint32_t playerId);
 		void openPlayerStore(uint32_t playerId);
+		void playerSelectStoreCategory(uint32_t playerId, const std::string& categoryName);
 		void playerPurchaseStoreOffer(uint32_t playerId, uint32_t offerId, uint8_t offerType, const std::string& param);
 		void playerOpenStoreHistory(uint32_t playerId, uint8_t entryType);
 		void playerRequestStoreHistory(uint32_t playerId, uint32_t page);

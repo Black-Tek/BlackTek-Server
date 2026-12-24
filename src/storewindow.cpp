@@ -32,10 +32,15 @@
  * SOFTWARE.
  */
 
-#include "otpch.h"
 #include "storewindow.h"
-#include "luascript.h"
+
+#include "otpch.h"
+
 #include "console.h"
+#include "luascript.h"
+#include "player.h"
+
+#include <utility>
 
 namespace BlackTek {
 
@@ -159,6 +164,18 @@ StoreWindow::StoreWindow(std::string title)
     : title(std::move(title))
 {}
 
+void StoreWindow::setCoins(uint32_t bal, uint32_t trans)
+{
+	if (const auto activePlayer = active_open_player.lock())
+	{
+		activePlayer->setStoreCoins(bal, trans);
+		return;
+	}
+
+	coins = bal;
+	transferableCoins = trans;
+}
+
 StoreCategory* StoreWindow::addCategory(const std::string& name, const std::string& icon)
 {
     auto cat    = std::make_unique<StoreCategory>();
@@ -203,7 +220,15 @@ void StoreWindow::executeOnOpen(const PlayerPtr& player) const
     LuaScriptInterface::pushSharedPtr(L, player);
     LuaScriptInterface::setMetatable(L, -1, "Player");
 
-    scriptInterface->callVoidFunction(1);
+	struct ActiveOpenGuard
+	{
+		PlayerWeakPtr&	slot;
+		PlayerWeakPtr	previous;
+		~ActiveOpenGuard() { slot = std::move(previous); }
+	};
+
+	ActiveOpenGuard guard{ active_open_player, std::exchange(active_open_player, player) };
+	scriptInterface->callVoidFunction(1);
 }
 
 // ---------------------------------------------------------------------------

@@ -647,11 +647,23 @@ class Player final : public Creature
 		void addOutfit(uint16_t lookType, uint8_t addons);
 		void sendModalWindow(const ModalWindow& modalWindow);
 		void sendOpenStore(const PlayerPtr& self) const { if (client) client->sendOpenStore(self); }
+		void sendStoreOffers(const BlackTek::StoreCategory& category) const
+		{
+			if (client)
+				client->sendStoreOffers(category);
+		}
 		void sendStoreHistory(uint32_t page, bool hasNextPage) const { if (client) client->sendStoreHistory(page, hasNextPage); }
 		void sendStorePurchaseResult(bool success, const std::string& message, uint32_t newCoins, uint32_t newTransferableCoins) const
 		{
 			if (client) client->sendStorePurchaseResult(success, message, newCoins, newTransferableCoins);
 		}
+		void setStoreCoins(uint32_t coins, uint32_t transferableCoins) noexcept
+		{
+			store_coins = coins;
+			store_transferable_coins = transferableCoins;
+		}
+		[[nodiscard]] uint32_t getStoreCoins() const noexcept				{ return store_coins; }
+		[[nodiscard]] uint32_t getStoreTransferableCoins() const noexcept	{ return store_transferable_coins; }
 		void sendAddContainerItem(const ContainerConstPtr& container, ItemPtr& item) const;
 		void sendUpdateContainerItem(const ContainerConstPtr& container, uint16_t slot, const ItemConstPtr& newItem) const;
 		void sendRemoveContainerItem(const ContainerConstPtr& container, uint16_t slot);
@@ -1040,10 +1052,12 @@ class Player final : public Creature
 
 		uint16_t getLookCorpse() const override;
 
-		uint8_t soul = 0;
-		uint8_t levelPercent = 0;
-		uint8_t magLevelPercent = 0;
-		uint8_t accountManagerState = 0;
+		uint8_t		soul = 0;
+		uint8_t		levelPercent = 0;
+		uint8_t		magLevelPercent = 0;
+		uint8_t		accountManagerState = 0;
+		uint32_t	store_coins = 0;
+		uint32_t	store_transferable_coins = 0;
 
 		float m_dual_wield_multiplier = 1.0f;
 
