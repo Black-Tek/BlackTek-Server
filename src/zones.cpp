@@ -338,11 +338,14 @@ namespace Zones
 
     void ZonePool::Clear()
     {
-        slots.clear();
-        freelist.clear();
-        resumeStack.clear();
-        graveyard.clear();
-    }
+		for (uint32_t index = 0; index < slots.size(); ++index)
+		{
+			if (slots[index].occupied)
+			{
+				Destroy(ZoneHandle{ index, slots[index].generation });
+			}
+		}
+	}
 
     void ZonePool::DrainGraveyard()
     {
@@ -2343,10 +2346,16 @@ namespace Zones
 
     void ZoneManager::Reload()
     {
-        Clear();
+		auto savedExternalFlags = external_world_flags;
+
+		Clear();
         LoadZones();
 
-        auto today = std::chrono::floor<std::chrono::days>(std::chrono::system_clock::now());
+		external_world_flags = std::move(savedExternalFlags);
+		for (const auto& [pos, flags] : external_world_flags)
+			world_flag_cache[pos] |= flags;
+
+		auto today = std::chrono::floor<std::chrono::days>(std::chrono::system_clock::now());
         ApplySchedule(std::chrono::weekday { today });
     }
 
