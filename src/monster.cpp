@@ -2261,12 +2261,10 @@ CreatureType_t Monster::getType(CreaturePtr caller) const
         if (caller == owner)
             return CREATURETYPE_SUMMON_OWN;
 
-		auto caller_type = caller->getCreatureSubType();
-
-        if (auto isPlayer = caller_type == CreatureSubType::Player; auto calling_player = std::static_pointer_cast<Player>(caller))
-        {
-            if (auto alsoPlayer = owner->getCreatureSubType() == CreatureSubType::Player; auto player = std::static_pointer_cast<Player>(owner))
-            {
+		if (const auto calling_player = caller->getPlayer())
+		{
+			if (const auto player = owner->getPlayer())
+			{
                 // Todo : we could set priority in config for party of guild, or allow as aditional param
                 auto owner_guild = player->getGuild();
                 auto caller_guild = calling_player->getGuild();
@@ -2283,8 +2281,8 @@ CreatureType_t Monster::getType(CreaturePtr caller) const
                 return CREATURETYPE_SUMMON_OTHER;
             }
 
-			if (auto isMonster = owner->getCreatureSubType() == CreatureSubType::Monster; auto monster = std::static_pointer_cast<Monster>(owner))
-            {
+			if (const auto monster = owner->getMonster())
+			{
                 for (const auto& weakPtr : monster->getTargetList())
                 {
                     if (auto target = weakPtr.lock(); target and target == caller)
@@ -2293,8 +2291,8 @@ CreatureType_t Monster::getType(CreaturePtr caller) const
             }
         }
 
-        if (auto isMonster = caller_type == CreatureSubType::Monster; auto calling_monster = std::static_pointer_cast<Monster>(caller))
-        {
+		if (const auto calling_monster = caller->getMonster())
+		{
             if (auto player = owner->getPlayer(); player)
             {
                 for (const auto& weakPtr : calling_monster->getTargetList())
