@@ -394,6 +394,34 @@ class LuaScriptInterface
 			return 0;
 		}
 
+		static void updateSharedPtrCache(lua_State* L, int32_t udIndex, const void* oldKey, const void* newKey)
+		{
+			if (oldKey == newKey)
+			{
+				return;
+			}
+
+			const int32_t absIndex = lua_absindex(L, udIndex);
+			lua_rawgeti(L, LUA_REGISTRYINDEX, spCacheRef);
+			if (oldKey)
+			{
+				lua_rawgetp(L, -1, oldKey);
+				const bool matches = lua_rawequal(L, -1, absIndex) != 0;
+				lua_pop(L, 1);
+				if (matches)
+				{
+					lua_pushnil(L);
+					lua_rawsetp(L, -2, oldKey);
+				}
+			}
+			if (newKey)
+			{
+				lua_pushvalue(L, absIndex);
+				lua_rawsetp(L, -2, newKey);
+			}
+			lua_pop(L, 1);
+		}
+
 		// Metatables
 		static void setMetatable(lua_State* L, int32_t index, const std::string& name);
 		static void setWeakMetatable(lua_State* L, int32_t index, const std::string& name);

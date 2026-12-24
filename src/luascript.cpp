@@ -780,6 +780,7 @@ void LuaScriptInterface::setWeakMetatable(lua_State* L, int32_t index, const std
 
 void LuaScriptInterface::setItemMetatable(lua_State* L, int32_t index, const ItemConstPtr& item)
 {
+	const int32_t absIndex = lua_absindex(L, index);
 	if (item->getContainer()) {
 		luaL_getmetatable(L, "Container");
 	} else if (item->getTeleport()) {
@@ -787,7 +788,7 @@ void LuaScriptInterface::setItemMetatable(lua_State* L, int32_t index, const Ite
 	} else {
 		luaL_getmetatable(L, "Item");
 	}
-	lua_setmetatable(L, index - 1);
+	lua_setmetatable(L, absIndex);
 }
 
 void LuaScriptInterface::setCreatureMetatable(lua_State* L, int32_t index, const CreatureConstPtr& creature)
@@ -7774,7 +7775,13 @@ int LuaScriptInterface::luaItemSplit(lua_State* L)
 		env->insertItem(uid, newItem);
 	}
 
+	const void* oldKey = item.get();
 	itemPtr = newItem;
+	updateSharedPtrCache(L, 1, oldKey, newItem.get());
+	if (newItem)
+	{
+		setItemMetatable(L, 1, newItem);
+	}
 
 	splitItem->setScriptDetached();
 	env->addTempItem(splitItem);
@@ -8226,7 +8233,10 @@ int LuaScriptInterface::luaItemMoveTo(lua_State* L)
 		ReturnValue ret = g_game.internalMoveItem(item->getLocation(), toLocation, INDEX_ANYWHERE, item, item->getItemCount(), std::ref(moveItem), flags);
 		if (moveItem)
 		{
+			const void* oldKey = item.get();
 			itemPtr = moveItem;
+			updateSharedPtrCache(L, 1, oldKey, moveItem.get());
+			setItemMetatable(L, 1, moveItem);
 		}
 		pushBoolean(L, ret == RETURNVALUE_NOERROR);
 	}
@@ -8285,7 +8295,13 @@ int LuaScriptInterface::luaItemTransform(lua_State* L)
 		env->insertItem(uid, newItem);
 	}
 
+	const void* oldKey = item.get();
 	itemPtr = newItem;
+	updateSharedPtrCache(L, 1, oldKey, newItem.get());
+	if (newItem)
+	{
+		setItemMetatable(L, 1, newItem);
+	}
 	pushBoolean(L, true);
 	return 1;
 }
@@ -14195,7 +14211,7 @@ int LuaScriptInterface::luaPlayerGetEquipment(lua_State* L)
 	int index = 1;
 	for (const auto& item : equipment) {
 		pushSharedPtr(L, item);
-		setMetatable(L, -1, "Item");
+		setItemMetatable(L, -1, item);
 		lua_rawseti(L, -2, index++);
 	}
 	return 1;

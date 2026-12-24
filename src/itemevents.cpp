@@ -519,7 +519,7 @@ void ItemEvent::executeAugment(const ItemPtr& item, const std::shared_ptr<BlackT
 	scriptInterface->pushFunction(scriptId);
 
 	LuaScriptInterface::pushSharedPtr(L, item);
-	LuaScriptInterface::setMetatable(L, -1, "Item");
+	LuaScriptInterface::setItemMetatable(L, -1, item);
 
 	LuaScriptInterface::pushSharedPtr(L, augment);
 	LuaScriptInterface::setMetatable(L, -1, "Augment");
@@ -542,7 +542,7 @@ void ItemEvent::executeRemoveAugment(const ItemPtr& item, const std::shared_ptr<
 	scriptInterface->pushFunction(scriptId);
 
 	LuaScriptInterface::pushSharedPtr(L, item);
-	LuaScriptInterface::setMetatable(L, -1, "Item");
+	LuaScriptInterface::setItemMetatable(L, -1, item);
 
 	LuaScriptInterface::pushSharedPtr(L, augment);
 	LuaScriptInterface::setMetatable(L, -1, "Augment");
