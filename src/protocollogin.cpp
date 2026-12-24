@@ -97,8 +97,10 @@ void ProtocolLogin::getCharacterList(const std::string& accountName, const std::
 	uint32_t ticks = time(nullptr) / AUTHENTICATOR_PERIOD;
 
 	auto output = OutputMessagePool::getOutputMessage();
-	if (!account.key.empty()) {
-		if (token.empty() || !(token == generateToken(account.key, ticks) || token == generateToken(account.key, ticks - 1) || token == generateToken(account.key, ticks + 1))) {
+	if (account.hasAuthenticator)
+	{
+		if (account.key.empty() or token.empty() or not (token == generateToken(account.key, ticks) or token == generateToken(account.key, ticks - 1) or token == generateToken(account.key, ticks + 1)))
+		{
 			output->addByte(0x0D);
 			output->addByte(0);
 			send(std::move(output));

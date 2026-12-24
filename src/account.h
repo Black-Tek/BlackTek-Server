@@ -43,12 +43,13 @@
 #include "enums.h"
 
 struct Account {
-	std::vector<std::string> characters;
-	std::string name;
-	std::string key;
-	uint32_t id = 0;
-	time_t premiumEndsAt = 0;
-	AccountType_t accountType = ACCOUNT_TYPE_NORMAL;
+	std::vector<std::string>	characters;
+	std::string					name;
+	std::string					key;
+	uint32_t					id = 0;
+	time_t						premiumEndsAt = 0;
+	AccountType_t				accountType = ACCOUNT_TYPE_NORMAL;
+	bool						hasAuthenticator = false;
 
 	Account() = default;
 };

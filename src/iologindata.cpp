@@ -105,17 +105,16 @@ std::string decodeSecret(const std::string_view secret)
 
 namespace
 {
-	[[nodiscard]] bool IsTokenAccepted(const std::string& secret, std::string_view token, uint32_t tokenTime)
+	[[nodiscard]] bool IsTokenAccepted(std::string_view rawSecret, std::string_view token, uint32_t tokenTime)
 	{
-		if (secret.empty())
+		if (rawSecret.empty())
 			return true;
 
-		if (token.empty())
+		const std::string decodedSecret = decodeSecret(rawSecret);
+		if (decodedSecret.empty() or token.empty())
 			return false;
 
-		return token == generateToken(secret, tokenTime)
-			or token == generateToken(secret, tokenTime - 1)
-			or token == generateToken(secret, tokenTime + 1);
+		return token == generateToken(decodedSecret, tokenTime) or token == generateToken(decodedSecret, tokenTime - 1) or token == generateToken(decodedSecret, tokenTime + 1);
 	}
 }
 
@@ -134,7 +133,9 @@ bool IOLoginData::loginserverAuthentication(const std::string& name, const std::
 
 	account.id = result->getNumber<uint32_t>("id");
 	account.name = result->getString("name");
-	account.key = decodeSecret(result->getString("secret"));
+	const std::string rawSecret = result->getString("secret");
+	account.hasAuthenticator = not rawSecret.empty();
+	account.key = account.hasAuthenticator ? decodeSecret(rawSecret) : std::string{};
 	account.accountType = static_cast<AccountType_t>(result->getNumber<int32_t>("type"));
 	account.premiumEndsAt = result->getNumber<time_t>("premium_ends_at");
 
@@ -162,7 +163,7 @@ std::pair<uint32_t, uint32_t> IOLoginData::gameworldAuthentication(std::string_v
 		return {};
 	}
 
-	if (not IsTokenAccepted(decodeSecret(result->getString("secret")), token, tokenTime))
+	if (not IsTokenAccepted(result->getString("secret"), token, tokenTime))
 		return {};
 
 	if (transformToSHA1(password) != result->getString("password")) {
@@ -514,7 +515,7 @@ std::pair<uint32_t, uint32_t> IOLoginData::getAccountIdByAccountName(std::string
 		return {};
 	}
 
-	if (not IsTokenAccepted(decodeSecret(result->getString("secret")), token, tokenTime))
+	if (not IsTokenAccepted(result->getString("secret"), token, tokenTime))
 		return {};
 
 	uint32_t accountId = result->getNumber<uint32_t>("id");
