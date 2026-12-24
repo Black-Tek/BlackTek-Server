@@ -37,16 +37,19 @@
  * in the project root for the full texts.
  */
 
+#include "monster.h"
+
 #include "otpch.h"
 
-#include "monster.h"
-#include "game.h"
-#include "creaturecontainer.h"
-#include "console.h"
-#include "spells.h"
-#include "events.h"
 #include "configmanager.h"
+#include "console.h"
+#include "creaturecontainer.h"
+#include "events.h"
+#include "game.h"
 #include "iologindata.h"
+#include "spells.h"
+
+#include <utility>
 
 extern Game g_game;
 extern Monsters g_monsters;
@@ -2026,7 +2029,9 @@ void Monster::death(const CreaturePtr&)
 
 	setAttackedCreature(nullptr);
 
-	for (const auto& summon : summons) {
+	auto activeSummons = std::exchange(summons, {});
+	for (const auto& summon : activeSummons)
+	{
 		summon->changeHealth(-summon->getHealth());
 	}
 	summons.clear();
