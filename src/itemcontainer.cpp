@@ -425,7 +425,7 @@ void ItemContainer::onRemoveContainerItem(const ItemPtr& ownerItem, uint32_t ind
 ReturnValue ItemContainer::canAddItem(int32_t index, const ItemPtr& item, uint32_t count, uint32_t flags, CreaturePtr actor/* = nullptr*/)
 {
 	if (config.Has(ContainerProperty::NeverAcceptsDirectInsert))
-		return RETURNVALUE_NOTENOUGHROOM;
+		return hasBitSet(FLAG_CHILDISOWNER, flags) ? RETURNVALUE_NOERROR : RETURNVALUE_NOTENOUGHROOM;
 
 	if (config.Has(ContainerProperty::RequiresNoLimitFlagToAccept))
 		return canAddItemInbox(item, flags);
@@ -458,14 +458,14 @@ ReturnValue ItemContainer::canAddItemDepotChest(int32_t index, const ItemPtr& it
 
 		bool sameOwnerChain = false;
 
-		if (auto topOfChain = item->getContainerParent())
+		const auto ownerItem = getOwner();
+		for (auto parent = item->getContainerParent(); parent; parent = parent->getContainerParent())
 		{
-			while (auto owner = topOfChain->getContainerParent())
+			if (parent == ownerItem)
 			{
-				topOfChain = owner;
+				sameOwnerChain = true;
+				break;
 			}
-
-			sameOwnerChain = (topOfChain == getOwner());
 		}
 
 		if (not sameOwnerChain)
@@ -528,14 +528,19 @@ ReturnValue ItemContainer::canAddItemStandard(int32_t index, const ItemPtr& item
 
 	if (childIsOwner)
 	{
-		auto topItem = getOwner();
-		if (not topItem)
+		const auto ownerItem = getOwner();
+		if (not ownerItem)
 			return RETURNVALUE_NOTPOSSIBLE;
 
-		while (auto parent = topItem->getContainerParent())
-			topItem = parent;
+		if (auto parent = ownerItem->getContainerParent())
+		{
+			if (auto parentContainer = parent->getContainer())
+				return parentContainer->canAddItem(INDEX_ANYWHERE, item, count, flags, actor);
 
-		const auto location = topItem->getLocation();
+			return RETURNVALUE_NOERROR;
+		}
+
+		const auto location = ownerItem->getLocation();
 		if (location.player)
 			return location.player->canAddItem(INDEX_ANYWHERE, item, count, flags, actor);
 
@@ -647,10 +652,10 @@ ReturnValue ItemContainer::canAddItemStandard(int32_t index, const ItemPtr& item
 		}
 	}
 
-	if (nested)
+	if (auto parentItem = ownerItem->getContainerParent())
 	{
-		if (auto topContainer = topContainerItem->getContainer())
-			return topContainer->canAddItem(INDEX_ANYWHERE, item, count, flags | FLAG_CHILDISOWNER, actor);
+		if (auto parentContainer = parentItem->getContainer())
+			return parentContainer->canAddItem(INDEX_ANYWHERE, item, count, flags | FLAG_CHILDISOWNER, actor);
 
 		return RETURNVALUE_NOERROR;
 	}
