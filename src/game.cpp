@@ -1440,6 +1440,7 @@ ReturnValue Game::internalMoveItem(BlackTek::ItemLocation fromLocation,
 
 	ItemPtr swappedOutItem = nullptr;
 	int32_t swappedOutItemSlot = -1;
+	int32_t swappedOutOldIndex = -1;
 
 	int floorN = 0;
 
@@ -1492,6 +1493,74 @@ ReturnValue Game::internalMoveItem(BlackTek::ItemLocation fromLocation,
 
 	ContainerPtr fromContainer = fromLocation.containerItem ? fromLocation.containerItem->getContainer() : nullptr;
 	ContainerPtr toContainer = toLocation.containerItem ? toLocation.containerItem->getContainer() : nullptr;
+
+	struct SwapRollbackGuard
+	{
+		ItemPtr&						swappedItem;
+		int32_t&						oldIndex;
+		int32_t							destinationIndex;
+		const BlackTek::ItemLocation&	fromLoc;
+		const BlackTek::ItemLocation&	toLoc;
+		const ContainerPtr&				toCont;
+
+		~SwapRollbackGuard()
+		{
+			if (not swappedItem)
+			{
+				return;
+			}
+
+			if (toCont)
+			{
+				toCont->addItemAt(oldIndex >= 0 ? oldIndex : 0, swappedItem);
+				const int32_t restoredIndex = toCont->getItemIndex(swappedItem);
+				if (restoredIndex != -1)
+				{
+					toCont->notifyItemAdded(swappedItem, fromLoc, restoredIndex);
+				}
+			}
+			else if (toLoc.tile)
+			{
+				toLoc.tile->addItem(swappedItem);
+				const int32_t restoredIndex = toLoc.tile->getItemStackIndex(swappedItem);
+				if (restoredIndex != -1)
+				{
+					toLoc.tile->notifyItemAdded(swappedItem, fromLoc, restoredIndex);
+				}
+			}
+			else if (toLoc.player)
+			{
+				toLoc.player->addInventoryItem(oldIndex >= 0 ? oldIndex : destinationIndex, swappedItem);
+				const int32_t restoredIndex = toLoc.player->getItemSlotIndex(swappedItem);
+				if (restoredIndex != -1)
+				{
+					toLoc.player->notifyItemAdded(swappedItem, fromLoc, restoredIndex);
+				}
+			}
+			swappedItem.reset();
+		}
+	};
+
+	SwapRollbackGuard swapRollback{ swappedOutItem, swappedOutOldIndex, index, fromLocation, toLocation, toContainer };
+
+	if (tradeItem)
+	{
+		if (toLocation.containerItem == tradeItem)
+		{
+			return RETURNVALUE_NOTENOUGHROOM;
+		}
+
+		auto ancestor = toLocation.containerItem;
+		while (ancestor)
+		{
+			auto next = ancestor->getContainerParent();
+			if (next == tradeItem)
+			{
+				return RETURNVALUE_NOTENOUGHROOM;
+			}
+			ancestor = next;
+		}
+	}
 
 	if (toContainer)
 	{
@@ -1648,6 +1717,7 @@ ReturnValue Game::internalMoveItem(BlackTek::ItemLocation fromLocation,
 				{
 					swappedOutItem = toItem;
 					swappedOutItemSlot = fromItemIndex;
+					swappedOutOldIndex = oldToItemIndex;
 				}
 
 				if (oldToItemIndex != -1)
@@ -1829,15 +1899,23 @@ ReturnValue Game::internalMoveItem(BlackTek::ItemLocation fromLocation,
 		fromLocation.player->removeInventoryItem(item, m);
 	}
 
-	if (swappedOutItem and fromLocation.player and not fromLocation.player->getInventoryItem(static_cast<uint32_t>(swappedOutItemSlot)))
+	if (swappedOutItem and fromLocation.player)
 	{
-		fromLocation.player->addInventoryItem(swappedOutItemSlot, swappedOutItem);
-
-		const int32_t swappedOutItemIndex = fromLocation.player->getItemSlotIndex(swappedOutItem);
-		if (swappedOutItemIndex != -1)
+		if (not fromLocation.player->getInventoryItem(static_cast<uint32_t>(swappedOutItemSlot)))
 		{
-			fromLocation.player->notifyItemAdded(swappedOutItem, toLocation, swappedOutItemIndex);
+			fromLocation.player->addInventoryItem(swappedOutItemSlot, swappedOutItem);
+
+			const int32_t swappedOutItemIndex = fromLocation.player->getItemSlotIndex(swappedOutItem);
+			if (swappedOutItemIndex != -1)
+			{
+				fromLocation.player->notifyItemAdded(swappedOutItem, toLocation, swappedOutItemIndex);
+			}
 		}
+		else
+		{
+			internalAddItem(fromLocation, swappedOutItem, INDEX_ANYWHERE, FLAG_NOLIMIT);
+		}
+		swappedOutItem.reset();
 	}
 
 	//update item(s)
