@@ -5850,22 +5850,22 @@ void Player::cacheModifier(const BlackTek::DamageModifier& modifier) noexcept
 
 	if (filter & BlackTek::DamageModifier::Flag::Converted)
 	{
-		cache.conversion.push_back(modifier);
+		cache.conversion.push(modifier);
 		return;
 	}
 
 	if (filter & BlackTek::DamageModifier::Flag::Reformed)
 	{
-		cache.reform.push_back(modifier);
+		cache.reform.push(modifier);
 		return;
 	}
 
 	if (filter & BlackTek::DamageModifier::Flag::HealBoost)
 	{
 		if (filter & BlackTek::DamageModifier::Flag::Named)
-			cache.named_healing.push_back(modifier);
+			cache.named_healing.push(modifier);
 		else if (filter & MODIFIER_CONDITIONAL_MASK)
-			cache.filtered_healing.push_back(modifier);
+			cache.filtered_healing.push(modifier);
 		else
 		{
 			const auto index = modifier.getType() - BlackTek::ModifierCache::HealFirst;
@@ -5881,13 +5881,13 @@ void Player::cacheModifier(const BlackTek::DamageModifier& modifier) noexcept
 
 		if (filter & BlackTek::DamageModifier::Flag::Named)
 		{
-			post ? cache.post_named_attack.push_back(modifier)
-			     : cache.during_named_attack.push_back(modifier);
+			post ? cache.post_named_attack.push(modifier)
+				 : cache.during_named_attack.push(modifier);
 		}
 		else if (filter & MODIFIER_CONDITIONAL_MASK)
 		{
-			post ? cache.post_filtered_attack.push_back(modifier)
-			     : cache.during_filtered_attack.push_back(modifier);
+			post ? cache.post_filtered_attack.push(modifier)
+				 : cache.during_filtered_attack.push(modifier);
 		}
 		else if (modifier.getType() < BlackTek::ModifierCache::AttackMods)
 		{
@@ -5899,11 +5899,11 @@ void Player::cacheModifier(const BlackTek::DamageModifier& modifier) noexcept
 	{
 		if (filter & BlackTek::DamageModifier::Flag::Named)
 		{
-			cache.named_defense.push_back(modifier);
+			cache.named_defense.push(modifier);
 		}
 		else if (filter & MODIFIER_CONDITIONAL_MASK)
 		{
-			cache.filted_defense.push_back(modifier);
+			cache.filted_defense.push(modifier);
 		}
 		else if (modifier.getType() < BlackTek::ModifierCache::DefenseMods)
 		{
@@ -5923,22 +5923,22 @@ void Player::uncacheModifier(const BlackTek::DamageModifier& modifier) noexcept
 
 	if (filter & BlackTek::DamageModifier::Flag::Converted)
 	{
-		std::erase_if(cache.conversion, [guid](const auto& m) { return m.getGUID() == guid; });
+		cache.conversion.eraseBySourceGuid(guid);
 		return;
 	}
 
 	if (filter & BlackTek::DamageModifier::Flag::Reformed)
 	{
-		std::erase_if(cache.reform, [guid](const auto& m) { return m.getGUID() == guid; });
+		cache.reform.eraseBySourceGuid(guid);
 		return;
 	}
 
 	if (filter & BlackTek::DamageModifier::Flag::HealBoost)
 	{
 		if (filter & BlackTek::DamageModifier::Flag::Named)
-			std::erase_if(cache.named_healing, [guid](const auto& m) { return m.getGUID() == guid; });
+			cache.named_healing.eraseBySourceGuid(guid);
 		else if (filter & MODIFIER_CONDITIONAL_MASK)
-			std::erase_if(cache.filtered_healing, [guid](const auto& m) { return m.getGUID() == guid; });
+			cache.filtered_healing.eraseBySourceGuid(guid);
 		else
 		{
 			const auto index = modifier.getType() - BlackTek::ModifierCache::HealFirst;
@@ -5954,13 +5954,13 @@ void Player::uncacheModifier(const BlackTek::DamageModifier& modifier) noexcept
 
 		if (filter & BlackTek::DamageModifier::Flag::Named)
 		{
-			auto& vec = post ? cache.post_named_attack : cache.during_named_attack;
-			std::erase_if(vec, [guid](const auto& m) { return m.getGUID() == guid; });
+			auto& bucket = post ? cache.post_named_attack : cache.during_named_attack;
+			bucket.eraseBySourceGuid(guid);
 		}
 		else if (filter & MODIFIER_CONDITIONAL_MASK)
 		{
-			auto& vec = post ? cache.post_filtered_attack : cache.during_filtered_attack;
-			std::erase_if(vec, [guid](const auto& m) { return m.getGUID() == guid; });
+			auto& bucket = post ? cache.post_filtered_attack : cache.during_filtered_attack;
+			bucket.eraseBySourceGuid(guid);
 		}
 		else if (modifier.getType() < BlackTek::ModifierCache::AttackMods)
 		{
@@ -5972,11 +5972,11 @@ void Player::uncacheModifier(const BlackTek::DamageModifier& modifier) noexcept
 	{
 		if (filter & BlackTek::DamageModifier::Flag::Named)
 		{
-			std::erase_if(cache.named_defense, [guid](const auto& m) { return m.getGUID() == guid; });
+			cache.named_defense.eraseBySourceGuid(guid);
 		}
 		else if (filter & MODIFIER_CONDITIONAL_MASK)
 		{
-			std::erase_if(cache.filted_defense, [guid](const auto& m) { return m.getGUID() == guid; });
+			cache.filted_defense.eraseBySourceGuid(guid);
 		}
 		else if (modifier.getType() < BlackTek::ModifierCache::DefenseMods)
 		{

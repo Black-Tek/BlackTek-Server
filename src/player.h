@@ -160,26 +160,55 @@ static constexpr int32_t NOTIFY_DEPOT_BOX_RANGE = 1;
 
 namespace BlackTek 
 {
+	struct CachedModifierBucket
+	{
+		std::vector<DamageModifier>	mods;
+		std::vector<uint64_t>		source_guids;
+
+		void push(const DamageModifier& modifier)
+		{
+			mods.push_back(modifier);
+			source_guids.push_back(modifier.getGUID());
+		}
+
+		void eraseBySourceGuid(uint64_t guid) noexcept
+		{
+			for (size_t index = mods.size(); index > 0; --index)
+			{
+				const size_t slot = index - 1;
+				if (source_guids[slot] == guid)
+				{
+					mods.erase(mods.begin() + static_cast<ptrdiff_t>(slot));
+					source_guids.erase(source_guids.begin() + static_cast<ptrdiff_t>(slot));
+					break;
+				}
+			}
+		}
+
+		[[nodiscard]] std::span<const DamageModifier>	view() const noexcept	{ return mods; }
+		[[nodiscard]] bool								empty() const noexcept	{ return mods.empty(); }
+	};
+
 	struct ModifierCache
 	{
 		constexpr static auto		AttackMods		= std::to_underlying(DamageModifier::AttackType::Last) + 1u;
 		constexpr static auto		DefenseMods		= std::to_underlying(DamageModifier::DefenseType::Last) + 1u;
 		constexpr static auto		HealFirst		= std::to_underlying(DamageModifier::AttackType::Regeneration);
 		constexpr static auto		HealTypes		= 4u;
-		std::array<ModifierSum,     AttackMods>		during_main_attack{}; // todo: make the critical chance and value stored here, show in client
-		std::array<ModifierSum,     AttackMods>		post_main_attack{};
-		std::array<ModifierSum,	    DefenseMods>	main_defense{};
-		std::vector<DamageModifier> during_filtered_attack;
-		std::vector<DamageModifier> post_filtered_attack;
-		std::vector<DamageModifier> filted_defense;
-		std::vector<DamageModifier> during_named_attack;
-		std::vector<DamageModifier> post_named_attack;
-		std::vector<DamageModifier> named_defense;
-		std::vector<DamageModifier> conversion;
-		std::vector<DamageModifier> reform;
-		std::array<ModifierSum,		HealTypes>		main_healing{};
-		std::vector<DamageModifier> filtered_healing;
-		std::vector<DamageModifier> named_healing;
+		std::array<ModifierSum, AttackMods>		during_main_attack{};	// todo: make the critical chance and value stored here, show in client
+		std::array<ModifierSum, AttackMods>		post_main_attack{};
+		std::array<ModifierSum, DefenseMods>	main_defense{};
+		CachedModifierBucket					during_filtered_attack;
+		CachedModifierBucket					post_filtered_attack;
+		CachedModifierBucket					filted_defense;
+		CachedModifierBucket					during_named_attack;
+		CachedModifierBucket					post_named_attack;
+		CachedModifierBucket					named_defense;
+		CachedModifierBucket					conversion;
+		CachedModifierBucket					reform;
+		std::array<ModifierSum, HealTypes>		main_healing{};
+		CachedModifierBucket					filtered_healing;
+		CachedModifierBucket					named_healing;
 	};
 }
 
@@ -415,42 +444,42 @@ class Player final : public Creature
 
 		[[nodiscard]] std::span<const BlackTek::DamageModifier> getFilteredAttackMods() const noexcept
 		{
-			return m_modifier_cache ? std::span<const BlackTek::DamageModifier>{ m_modifier_cache->during_filtered_attack } : std::span<const BlackTek::DamageModifier>{};
+			return m_modifier_cache ? m_modifier_cache->during_filtered_attack.view() : std::span<const BlackTek::DamageModifier>{};
 		}
 
 		[[nodiscard]] std::span<const BlackTek::DamageModifier> getFilteredAttackPostMods() const noexcept
 		{
-			return m_modifier_cache ? std::span<const BlackTek::DamageModifier>{ m_modifier_cache->post_filtered_attack } : std::span<const BlackTek::DamageModifier>{};
+			return m_modifier_cache ? m_modifier_cache->post_filtered_attack.view() : std::span<const BlackTek::DamageModifier>{};
 		}
 
 		[[nodiscard]] std::span<const BlackTek::DamageModifier> getFilteredDefenseMods() const noexcept
 		{
-			return m_modifier_cache ? std::span<const BlackTek::DamageModifier>{ m_modifier_cache->filted_defense } : std::span<const BlackTek::DamageModifier>{};
+			return m_modifier_cache ? m_modifier_cache->filted_defense.view() : std::span<const BlackTek::DamageModifier>{};
 		}
 
 		[[nodiscard]] std::span<const BlackTek::DamageModifier> getNamedAttackMods() const noexcept
 		{
-			return m_modifier_cache ? std::span<const BlackTek::DamageModifier>{ m_modifier_cache->during_named_attack } : std::span<const BlackTek::DamageModifier>{};
+			return m_modifier_cache ? m_modifier_cache->during_named_attack.view() : std::span<const BlackTek::DamageModifier>{};
 		}
 
 		[[nodiscard]] std::span<const BlackTek::DamageModifier> getNamedAttackPostMods() const noexcept
 		{
-			return m_modifier_cache ? std::span<const BlackTek::DamageModifier>{ m_modifier_cache->post_named_attack } : std::span<const BlackTek::DamageModifier>{};
+			return m_modifier_cache ? m_modifier_cache->post_named_attack.view() : std::span<const BlackTek::DamageModifier>{};
 		}
 
 		[[nodiscard]] std::span<const BlackTek::DamageModifier> getNamedDefenseMods() const noexcept
 		{
-			return m_modifier_cache ? std::span<const BlackTek::DamageModifier>{ m_modifier_cache->named_defense } : std::span<const BlackTek::DamageModifier>{};
+			return m_modifier_cache ? m_modifier_cache->named_defense.view() : std::span<const BlackTek::DamageModifier>{};
 		}
 
 		[[nodiscard]] std::span<const BlackTek::DamageModifier> getConversionMods() const noexcept
 		{
-			return m_modifier_cache ? std::span<const BlackTek::DamageModifier>{ m_modifier_cache->conversion } : std::span<const BlackTek::DamageModifier>{};
+			return m_modifier_cache ? m_modifier_cache->conversion.view() : std::span<const BlackTek::DamageModifier>{};
 		}
 
 		[[nodiscard]] std::span<const BlackTek::DamageModifier> getReformMods() const noexcept
 		{
-			return m_modifier_cache ? std::span<const BlackTek::DamageModifier>{ m_modifier_cache->reform } : std::span<const BlackTek::DamageModifier>{};
+			return m_modifier_cache ? m_modifier_cache->reform.view() : std::span<const BlackTek::DamageModifier>{};
 		}
 
 		[[nodiscard]] const BlackTek::ModifierSum& getMainHealingModSum(BlackTek::DamageModifier::AttackType healType) const noexcept
@@ -466,12 +495,12 @@ class Player final : public Creature
 
 		[[nodiscard]] std::span<const BlackTek::DamageModifier> getFilteredHealingMods() const noexcept
 		{
-			return m_modifier_cache ? std::span<const BlackTek::DamageModifier>{ m_modifier_cache->filtered_healing } : std::span<const BlackTek::DamageModifier>{};
+			return m_modifier_cache ? m_modifier_cache->filtered_healing.view() : std::span<const BlackTek::DamageModifier>{};
 		}
 
 		[[nodiscard]] std::span<const BlackTek::DamageModifier> getNamedHealingMods() const noexcept
 		{
-			return m_modifier_cache ? std::span<const BlackTek::DamageModifier>{ m_modifier_cache->named_healing } : std::span<const BlackTek::DamageModifier>{};
+			return m_modifier_cache ? m_modifier_cache->named_healing.view() : std::span<const BlackTek::DamageModifier>{};
 		}
 
 		bool toggleMount(bool mount);
