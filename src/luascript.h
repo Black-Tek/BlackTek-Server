@@ -269,12 +269,20 @@ class LuaScriptInterface
 		}
 
 		static bool reserveScriptEnv() {
-			return ++scriptEnvIndex < 16;
+			if (scriptEnvIndex + 1 >= 16)
+			{
+				return false;
+			}
+			++scriptEnvIndex;
+			return true;
 		}
 
 		static void resetScriptEnv() {
-			assert(scriptEnvIndex >= 0);
-			scriptEnv[scriptEnvIndex--].resetEnv();
+			assert(scriptEnvIndex >= 0 and scriptEnvIndex < 16);
+			if (scriptEnvIndex >= 0 and scriptEnvIndex < 16)
+			{
+				scriptEnv[scriptEnvIndex--].resetEnv();
+			}
 		}
 
 		static void reportError(const char* function, const std::string& error_desc, lua_State* L = nullptr, bool stack_trace = false);
