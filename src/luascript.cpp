@@ -2592,7 +2592,7 @@ void LuaScriptInterface::registerFunctions()
 	// Container
 	registerClass("Container", "Item", luaContainerCreate);
 	registerMetaMethod("Container", "__eq", luaUserdataCompare);
-	registerMetaMethod("Container", "__gc", destroySharedUserData<ItemContainer>);
+	registerMetaMethod("Container", "__gc", destroySharedUserData<Item>);
 
 	registerMethod("Container", "getSize", luaContainerGetSize);
 	registerMethod("Container", "getCapacity", luaContainerGetCapacity);
@@ -2611,6 +2611,7 @@ void LuaScriptInterface::registerFunctions()
 	// Teleport
 	registerClass("Teleport", "Item", luaTeleportCreate);
 	registerMetaMethod("Teleport", "__eq", luaUserdataCompare);
+	registerMetaMethod("Teleport", "__gc", destroySharedUserData<Item>);
 
 	registerMethod("Teleport", "getDestination", luaTeleportGetDestination);
 	registerMethod("Teleport", "setDestination", luaTeleportSetDestination);
@@ -2986,6 +2987,7 @@ void LuaScriptInterface::registerFunctions()
 	// Guild
 	registerClass("Guild", "", luaGuildCreate);
 	registerMetaMethod("Guild", "__eq", luaUserdataCompare);
+	registerMetaMethod("Guild", "__gc", destroySharedUserData<Guild>);
 
 	registerMethod("Guild", "getId", luaGuildGetId);
 	registerMethod("Guild", "getName", luaGuildGetName);
@@ -3693,6 +3695,7 @@ void LuaScriptInterface::registerFunctions()
 	// Party
 	registerClass("Party", "", luaPartyCreate);
 	registerMetaMethod("Party", "__eq", luaUserdataCompare);
+	registerMetaMethod("Party", "__gc", destroySharedUserData<Party>);
 
 	registerMethod("Party", "disband", luaPartyDisband);
 
