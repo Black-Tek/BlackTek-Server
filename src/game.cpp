@@ -2857,25 +2857,12 @@ ItemPtr Game::transformItem(const ItemPtr& item, const uint16_t newId, const int
 	}
 
 	const ItemType& curType = Item::items[item->getID()];
-	if (curType.alwaysOnTop != newType.alwaysOnTop)
+	if (location.tile and curType.alwaysOnTop != newType.alwaysOnTop)
 	{
 		//This only occurs when you transform items on tiles from a downItem to a topItem (or vice versa)
 		//Remove the old, and add the new
-		if (container)
-		{
-			container->removeItem(item, item->getItemCount());
-			container->notifyItemRemoved(item, {}, itemIndex);
-		}
-		else if (location.tile)
-		{
-			location.tile->removeItem(item, item->getItemCount());
-			location.tile->notifyItemRemoved(item, location, itemIndex);
-		}
-		else
-		{
-			location.player->removeInventoryItem(item, item->getItemCount());
-			location.player->notifyItemRemoved(item, location, itemIndex);
-		}
+		location.tile->removeItem(item, item->getItemCount());
+		location.tile->notifyItemRemoved(item, location, itemIndex);
 
 		item->setID(newId);
 		if (newCount != -1)
@@ -2883,14 +2870,7 @@ ItemPtr Game::transformItem(const ItemPtr& item, const uint16_t newId, const int
 			item->setSubType(newCount);
 		}
 
-		if (container)
-		{
-			container->addItemAt(0, item);
-		}
-		else if (location.tile)
-		{
-			location.tile->addItem(item);
-		}
+		location.tile->addItem(item);
 
 		auto newLocation = item->getLocation();
 		if (not newLocation)
@@ -2899,20 +2879,9 @@ ItemPtr Game::transformItem(const ItemPtr& item, const uint16_t newId, const int
 			return nullptr;
 		}
 
-		if (newLocation.containerItem)
-		{
-			if (auto newParentContainer = newLocation.containerItem->getContainer())
-			{
-				newParentContainer->notifyItemAdded(item, location, newParentContainer->getItemIndex(item));
-			}
-		}
-		else if (newLocation.tile)
+		if (newLocation.tile)
 		{
 			newLocation.tile->notifyItemAdded(item, location, newLocation.tile->getItemStackIndex(item));
-		}
-		else
-		{
-			newLocation.player->notifyItemAdded(item, location, newLocation.player->getItemSlotIndex(item));
 		}
 		return item;
 	}
