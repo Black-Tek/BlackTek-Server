@@ -18512,6 +18512,10 @@ int LuaScriptInterface::luaCombatSetDamageType(lua_State* L)
 	const bool is_utility = (type == DT::Unknown or type == DT::Healing);
 	combat->SetConfig(BlackTek::Combat::Config::Aggressive, not is_utility);
 	combat->SetConfig(BlackTek::Combat::Config::IsUtility, is_utility);
+	if (type == DT::Healing)
+	{
+		combat->SetConfig(BlackTek::Combat::Config::HealthTarget);
+	}
 	pushBoolean(L, true);
 	return 1;
 }
