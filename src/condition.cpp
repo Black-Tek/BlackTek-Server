@@ -453,6 +453,7 @@ void ConditionAttributes::addCondition(const CreaturePtr creature, const Conditi
 		memcpy(stats, conditionAttrs.stats, sizeof(stats));
 		memcpy(statsPercent, conditionAttrs.statsPercent, sizeof(statsPercent));
 		disableDefense = conditionAttrs.disableDefense;
+		creature->setUseDefense(not disableDefense);
 
 		if (const auto player = creature->getPlayer()) {
 			updatePercentSkills(player);
