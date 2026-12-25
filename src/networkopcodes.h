@@ -40,128 +40,129 @@ namespace BlackTek {
     {
         // For clarity, the client codes are codes which come
         // from the client, not the ones sent to it
-        enum class ClientCode : uint8_t
-        {
-            CounterOffer = 0x01,
-            Exit = 0x0F,
-            Logout = 0x14,
-            PingBack = 0x1D,
-            Ping = 0x1E,
-            ExtendedOpcode = 0x32,
+		enum class ClientCode : uint8_t
+		{
+			CounterOffer = 0x01,
+			Exit = 0x0F,
+			Logout = 0x14,
+			PingBack = 0x1D,
+			Ping = 0x1E,
+			ExtendedOpcode = 0x32,
 
-            // Movement
-            AutoWalk = 0x64,
-            MoveNorth = 0x65,
-            MoveEast = 0x66,
-            MoveSouth = 0x67,
-            MoveWest = 0x68,
-            StopAutoWalk = 0x69,
-            MoveNorthEast = 0x6A,
-            MoveSouthEast = 0x6B,
-            MoveSouthWest = 0x6C,
-            MoveNorthWest = 0x6D,
+			// Movement
+			AutoWalk = 0x64,
+			MoveNorth = 0x65,
+			MoveEast = 0x66,
+			MoveSouth = 0x67,
+			MoveWest = 0x68,
+			StopAutoWalk = 0x69,
+			MoveNorthEast = 0x6A,
+			MoveSouthEast = 0x6B,
+			MoveSouthWest = 0x6C,
+			MoveNorthWest = 0x6D,
 
-            // Turning
-            TurnNorth = 0x6F,
-            TurnEast = 0x70,
-            TurnSouth = 0x71,
-            TurnWest = 0x72,
+			// Turning
+			TurnNorth = 0x6F,
+			TurnEast = 0x70,
+			TurnSouth = 0x71,
+			TurnWest = 0x72,
 
-            // Item & UI Interactions
-            EquipObject = 0x77,
-            Throw = 0x78,
-            LookInShop = 0x79,
-            Purchase = 0x7A,
-            Sale = 0x7B,
-            CloseShop = 0x7C,
-            RequestTrade = 0x7D,
-            LookInTrade = 0x7E,
-            AcceptTrade = 0x7F,
-            CloseTrade = 0x80,
-            UseItem = 0x82,
-            UseItemEx = 0x83,
-            UseWithCreature = 0x84,
-            RotateItem = 0x85,
-            // missing = 0x86,
-            CloseContainer = 0x87,
-            UpArrowContainer = 0x88,
-            TextWindow = 0x89,
-            HouseWindow = 0x8A,
-            WrapItem = 0x8B,
-            LookAt = 0x8C,
-            LookInBattleList = 0x8D,
-            JoinAggression = 0x8E, // unhandled
+			// Item & UI Interactions
+			EquipObject = 0x77,
+			Throw = 0x78,
+			LookInShop = 0x79,
+			Purchase = 0x7A,
+			Sale = 0x7B,
+			CloseShop = 0x7C,
+			RequestTrade = 0x7D,
+			LookInTrade = 0x7E,
+			AcceptTrade = 0x7F,
+			CloseTrade = 0x80,
+			UseItem = 0x82,
+			UseItemEx = 0x83,
+			UseWithCreature = 0x84,
+			RotateItem = 0x85,
+			// missing = 0x86,
+			CloseContainer = 0x87,
+			UpArrowContainer = 0x88,
+			TextWindow = 0x89,
+			HouseWindow = 0x8A,
+			WrapItem = 0x8B,
+			LookAt = 0x8C,
+			LookInBattleList = 0x8D,
+			JoinAggression = 0x8E, // unhandled
 
-            // General Chat / Communication
-            Say = 0x96,
-            RequestChannels = 0x97,
-            OpenChannel = 0x98,
-            CloseChannel = 0x99,
-            OpenPrivateChannel = 0x9A,
-            CloseNpcChannel = 0x9E,
+			// General Chat / Communication
+			Say = 0x96,
+			RequestChannels = 0x97,
+			OpenChannel = 0x98,
+			CloseChannel = 0x99,
+			OpenPrivateChannel = 0x9A,
+			CloseNpcChannel = 0x9E,
 
-            // Combat & Party Stuff
-            FightMode = 0xA0,
-            Attack = 0xA1,
-            Follow = 0xA2,
-            InviteToParty = 0xA3,
-            JoinParty = 0xA4,
-            RevokePartyInvite = 0xA5,
-            PassPartyLeadership = 0xA6,
-            LeaveParty = 0xA7,
-            EnableSharedPartyExperience = 0xA8,
-            CreatePrivateChannel = 0xAA,
-            ChannelInvite = 0xAB,
-            ChannelExclude = 0xAC,
-            CancelAttackAndFollow = 0xBE,
+			// Combat & Party Stuff
+			FightMode = 0xA0,
+			Attack = 0xA1,
+			Follow = 0xA2,
+			InviteToParty = 0xA3,
+			JoinParty = 0xA4,
+			RevokePartyInvite = 0xA5,
+			PassPartyLeadership = 0xA6,
+			LeaveParty = 0xA7,
+			EnableSharedPartyExperience = 0xA8,
+			CreatePrivateChannel = 0xAA,
+			ChannelInvite = 0xAB,
+			ChannelExclude = 0xAC,
+			CancelAttackAndFollow = 0xBE,
 
-            // Tile / Container Operations
-            UpdateTile = 0xC9, // unhandled
-            UpdateContainer = 0xCA,
-            BrowseField = 0xCB,
-            SeekInContainer = 0xCC,
+			// Tile / Container Operations
+			UpdateTile = 0xC9, // unhandled
+			UpdateContainer = 0xCA,
+			BrowseField = 0xCB,
+			SeekInContainer = 0xCC,
 
-            // Player Customization
-            RequestOutfit = 0xD2,
-            SetOutfit = 0xD3,
-            ToggleMount = 0xD4,
+			// Player Customization
+			RequestOutfit = 0xD2,
+			SetOutfit = 0xD3,
+			ToggleMount = 0xD4,
 
-            // Vip Management
-            AddVip = 0xDC,
-            RemoveVip = 0xDD,
-            EditVip = 0xDE,
+			// Vip Management
+			AddVip = 0xDC,
+			RemoveVip = 0xDD,
+			EditVip = 0xDE,
 
-            // Reports & Debug
-            BugReport = 0xE6,
-            ThankYou = 0xE7, // unhandled
-            DebugAssert = 0xE8,
-            // missing = 0xEE,
+			// Reports & Debug
+			BugReport = 0xE6,
+			ThankYou = 0xE7, // unhandled
+			DebugAssert = 0xE8,
+			// missing = 0xEE,
 
-            // Quests
-            ShowQuestLog = 0xF0,
-            QuestLine = 0xF1,
-            RuleViolationReport = 0xF2,
-            GetObjectInfo = 0xF3, // unhandled
+			// Quests
+			ShowQuestLog = 0xF0,
+			QuestLine = 0xF1,
+			RuleViolationReport = 0xF2,
+			GetObjectInfo = 0xF3, // unhandled
 
-            // Market
-            MarketLeave = 0xF4,
-            MarketBrowse = 0xF5,
-            MarketCreateOffer = 0xF6,
-            MarketCancelOffer = 0xF7,
-            MarketAcceptOffer = 0xF8,
+			// Market
+			MarketLeave = 0xF4,
+			MarketBrowse = 0xF5,
+			MarketCreateOffer = 0xF6,
+			MarketCancelOffer = 0xF7,
+			MarketAcceptOffer = 0xF8,
 
-            // Modal Window
-            ModalWindowAnswer = 0xF9,
+			// Modal Window
+			ModalWindowAnswer = 0xF9,
 
-            // Game Store
-            GameStoreRequest    = 0xFA,
-            StoreSelectCategory = 0xFB,
-            StoreBuyOffer       = 0xFC,
-            StoreOpenHistory    = 0xFD,
-            StoreRequestHistory = 0xFE
-        };
+			// Game Store
+			TransferCoins = 0xEF,
+			GameStoreRequest = 0xFA,
+			StoreSelectCategory = 0xFB,
+			StoreBuyOffer = 0xFC,
+			StoreOpenHistory = 0xFD,
+			StoreRequestHistory = 0xFE
+		};
 
-        // Again, for clarity, the server codes are the
+		// Again, for clarity, the server codes are the
         // ones sent by the server, not recieved by it.
         enum class ServerCode : uint8_t
         {

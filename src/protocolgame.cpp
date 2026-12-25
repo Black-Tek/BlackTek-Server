@@ -796,6 +796,7 @@ void ProtocolGame::parsePacket(NetworkMessage& msg)
 		case ClientCode::StoreBuyOffer:       parseStoreBuyOffer(msg); break;
 		case ClientCode::StoreOpenHistory:    parseStoreOpenHistory(msg); break;
 		case ClientCode::StoreRequestHistory: parseStoreRequestHistory(msg); break;
+		case ClientCode::TransferCoins: parseTransferCoins(msg); break;
 
 		default:
 			 //std::cout << "Player: " << player->getName() << " sent an unknown packet header: 0x" << std::hex << static_cast<uint16_t>(recvbyte) << std::dec << "!" << std::endl;
@@ -1561,11 +1562,12 @@ void ProtocolGame::parseStoreOpenHistory(NetworkMessage& /*msg*/)
 	});
 }
 
-void ProtocolGame::parseStoreRequestHistory(NetworkMessage& /*msg*/)
+void ProtocolGame::parseStoreRequestHistory(NetworkMessage& msg)
 {
-	addGameTask([playerID = getCachedPlayerId()]()
+	const auto page = msg.get<uint32_t>();
+	addGameTask([playerID = getCachedPlayerId(), page]()
 	{
-		g_game.playerRequestStoreHistory(playerID, 0);
+		g_game.playerRequestStoreHistory(playerID, page);
 	});
 }
 
