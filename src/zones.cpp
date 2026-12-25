@@ -700,86 +700,99 @@ namespace Zones
 
     SpawnCoroTask Zone::SpawnMonsterSimple(SpawnCreaturePtr entry, bool startup)
     {
+		while (true)
+		{
+			auto monsterData = SelectMonster(entry->creatures);
+			if (not monsterData)
+				co_return;
 
-        auto monsterData = SelectMonster(entry->creatures);
-        if (not monsterData)
-            co_return;
+			auto monsterType = g_monsters.getMonsterType(monsterData->name);
+			if (not monsterType)
+				co_return;
 
-        auto monsterType = g_monsters.getMonsterType(monsterData->name);
-        if (not monsterType)
-            co_return;
+			auto monster = std::make_shared<Monster>(monsterType);
 
-        auto monster = std::make_shared<Monster>(monsterType);
+			Position spawnPos =
+			{
+				static_cast<uint16_t>(startpos.x + entry->position.x),
+				static_cast<uint16_t>(startpos.y + entry->position.y),
+				static_cast<uint8_t>(startpos.z + entry->position.z)
+			};
 
-        Position spawnPos =
-        {
-            static_cast<uint16_t>(startpos.x + entry->position.x),
-            static_cast<uint16_t>(startpos.y + entry->position.y),
-            static_cast<uint8_t> (startpos.z + entry->position.z)
-        };
+			if (TryMonsterSpawn(monster, spawnPos, DIRECTION_NORTH, CONST_ME_TELEPORT, startup, false))
+			{
+				if (entry->link_type == LinkType::Master)
+					master_creature_id = monster->getID();
+				active_creatures.insert({ monster->getID(), entry });
+				co_return;
+			}
 
-        if (TryMonsterSpawn(monster, spawnPos, DIRECTION_NORTH, CONST_ME_TELEPORT, startup, false))
-        {
-            if (entry->link_type == LinkType::Master)
-                master_creature_id = monster->getID();
-            active_creatures.insert({ monster->getID(), entry });
-            co_return;
-        }
-        else
-        {
-            co_await SleepFor { entry->interval > 0 ? entry->interval : cooldown, [handle = self] { return ZoneManager::Alive(handle); } };
-            SpawnMonsterSimple(entry, false);
-        }
-    }
+			// Retry after a non-zero delay: cooldown/interval == 0 would otherwise make
+			// SleepFor resolve synchronously, recursing without ever suspending.
+			const uint32_t retryDelay = std::max<uint32_t>(entry->interval > 0 ? entry->interval : cooldown, 1000u);
+			co_await SleepFor{ retryDelay, [handle = self]
+			{ return ZoneManager::Alive(handle); } };
+			if (not Active())
+				co_return;
+			startup = false;
+		}
+	}
 
-    SpawnCoroTask Zone::SpawnBossRelative(SpawnCreaturePtr entry, bool startup)
-    {
+	SpawnCoroTask Zone::SpawnBossRelative(SpawnCreaturePtr entry, bool startup)
+	{
+		while (true)
+		{
+			if (players.empty())
+			{
+				creature_list.push_back(entry);
+				co_return;
+			}
 
-        if (players.empty())
-        {
-            creature_list.push_back(entry);
-            co_return;
-        }
+			auto monsterData = SelectMonster(entry->creatures);
+			if (not monsterData)
+				co_return;
 
-        auto monsterData = SelectMonster(entry->creatures);
-        if (not monsterData)
-            co_return;
+			auto monsterType = g_monsters.getMonsterType(monsterData->name);
 
-        auto monsterType = g_monsters.getMonsterType(monsterData->name);
+			if (not monsterType)
+				co_return;
 
-        if (not monsterType)
-            co_return;
+			auto monster = std::make_shared<Monster>(monsterType);
+			const auto& target = players[uniform_random(0, static_cast<int32_t>(players.size()) - 1)];
 
-        auto monster = std::make_shared<Monster>(monsterType);
-        const auto& target = players[uniform_random(0, static_cast<int32_t>(players.size()) - 1)];
+			Offset rel
+			{
+				static_cast<int>(entry->position.x),
+				static_cast<int>(entry->position.y),
+				static_cast<int>(entry->position.z)
+			};
+			auto rotated = RotateOffset(rel, target->getDirection());
 
-        Offset rel {
-            static_cast<int>(entry->position.x),
-            static_cast<int>(entry->position.y),
-            static_cast<int>(entry->position.z)
-        };
-        auto rotated = RotateOffset(rel, target->getDirection());
+			Position spawnPos =
+			{
+				static_cast<uint16_t>(target->getPosition().x + rotated.forward_steps),
+				static_cast<uint16_t>(target->getPosition().y + rotated.side_steps),
+				static_cast<uint8_t>(target->getPosition().z + rotated.dz)
+			};
 
-        Position spawnPos = 
-        {
-            static_cast<uint16_t>(target->getPosition().x + rotated.forward_steps),
-            static_cast<uint16_t>(target->getPosition().y + rotated.side_steps),
-            static_cast<uint8_t> (target->getPosition().z + rotated.dz)
-        };
+			if (TryMonsterSpawn(monster, spawnPos, DIRECTION_NORTH, CONST_ME_TELEPORT, startup, false))
+			{
+				if (entry->link_type == LinkType::Master)
+					master_creature_id = monster->getID();
+				active_creatures.insert({ monster->getID(), entry });
+				co_return;
+			}
 
-        if (TryMonsterSpawn(monster, spawnPos, DIRECTION_NORTH, CONST_ME_TELEPORT, startup, false))
-        {
-            if (entry->link_type == LinkType::Master)
-                master_creature_id = monster->getID();
-            active_creatures.insert({ monster->getID(), entry });
-            co_return;
-        }
-        else
-        {
-            co_await SleepFor { entry->interval > 0 ? entry->interval : cooldown, [handle = self] { return ZoneManager::Alive(handle); } };
-            SpawnBossRelative(entry, false);
-        }
-    }
+			// Retry after a non-zero delay: cooldown/interval == 0 would otherwise make
+			// SleepFor resolve synchronously, recursing without ever suspending.
+			const uint32_t retryDelay = std::max<uint32_t>(entry->interval > 0 ? entry->interval : cooldown, 1000u);
+			co_await SleepFor{ retryDelay, [handle = self]
+			{ return ZoneManager::Alive(handle); } };
+			if (not Active())
+				co_return;
+			startup = false;
+		}
+	}
 
     SpawnCoroTask Zone::SpawnNpcFixed(SpawnCreaturePtr entry, bool startup)
     {
@@ -2197,13 +2210,13 @@ namespace Zones
             if (zone_table["timed"].value_or(false))      zone.config.set(static_cast<size_t>(ConfigFlag::Timed));
 
             if (auto cooldownSeconds = zone_table["cooldown"].value<uint32_t>())
-                zone.cooldown = static_cast<uint16_t>(*cooldownSeconds * 1000u);
+				zone.cooldown = static_cast<uint32_t>(std::min<uint64_t>(static_cast<uint64_t>(*cooldownSeconds) * 1000ULL, std::numeric_limits<uint32_t>::max()));
 
-            if (auto triggerStr = zone_table["trigger"].value<std::string>())
-                zone.configured_trigger = ParseTriggerString(*triggerStr);
+			if (auto triggerStr = zone_table["trigger"].value<std::string>())
+				zone.configured_trigger = ParseTriggerString(*triggerStr);
 
-            if (auto behaviorStr = zone_table["minion_behavior"].value<std::string>())
-                zone.minion_behavior = ParseMinionBehavior(*behaviorStr);
+			if (auto behaviorStr = zone_table["minion_behavior"].value<std::string>())
+				zone.minion_behavior = ParseMinionBehavior(*behaviorStr);
 
             if (auto weekdaysArray = zone_table["weekdays"].as_array())
             {

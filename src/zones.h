@@ -369,9 +369,9 @@ namespace Zones
 
         std::bitset<8>  weekdays{0b00000001};
 
-        uint16_t cooldown = 5 * 1000;
-        uint8_t  spawn_multiplier = 1;
-        uint8_t  exp_multiplier = 1;
+		uint32_t	cooldown = 5 * 1000;
+		uint8_t		spawn_multiplier = 1;
+		uint8_t		exp_multiplier = 1;
         uint8_t  loot_multiplier = 1;
         uint8_t  skill_multiplier = 1;
 
