@@ -145,6 +145,11 @@ class NetworkMessage
 			info.length = newLength;
 		}
 
+		void setBasePosition(MsgSize_t newBasePosition)
+		{
+			info.basePosition = newBasePosition;
+		}
+
 		MsgSize_t getBufferPosition() const {
 			return info.position;
 		}
@@ -174,15 +179,17 @@ class NetworkMessage
 		}
 
 		uint8_t* getBodyBuffer() {
-			info.position = 2;
+			info.position = HEADER_LENGTH;
+			info.basePosition = 0;
 			return buffer + HEADER_LENGTH;
 		}
 
 	protected:
 		struct NetworkMessageInfo {
-			MsgSize_t length = 0;
-			MsgSize_t position = INITIAL_BUFFER_POSITION;
-			bool overrun = false;
+			MsgSize_t	length = 0;
+			MsgSize_t	position = INITIAL_BUFFER_POSITION;
+			MsgSize_t	basePosition = INITIAL_BUFFER_POSITION;
+			bool		overrun = false;
 		};
 
 		NetworkMessageInfo info;
@@ -194,7 +201,8 @@ class NetworkMessage
 		}
 
 		bool canRead(int32_t size) {
-			if ((info.position + size) > (info.length + 8) || size >= (NETWORKMESSAGE_MAXSIZE - info.position)) {
+			if (size < 0 or size > (NETWORKMESSAGE_MAXSIZE - info.position) or (info.position + size) > (info.basePosition + info.length))
+			{
 				info.overrun = true;
 				return false;
 			}

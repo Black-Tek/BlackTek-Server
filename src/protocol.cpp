@@ -81,6 +81,7 @@ bool XTEA_decrypt(NetworkMessage& msg, const xtea::round_keys& key)
 		return false;
 	}
 
+	msg.setBasePosition(msg.getBufferPosition());
 	msg.setLength(innerLength);
 	return true;
 }

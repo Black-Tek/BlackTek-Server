@@ -255,22 +255,21 @@ void Connection::parsePacket(const boost::system::error_code& error)
 		return;
 	}
 
-	uint32_t checksum;
-	int32_t len = msg->getLength() - msg->getBufferPosition() - NetworkMessage::CHECKSUM_LENGTH;
-
-	if (len > 0)
+	bool checksummed = false;
+	const int32_t remaining = static_cast<int32_t>(msg->getLength()) - static_cast<int32_t>(msg->getBufferPosition());
+	if (remaining > NetworkMessage::CHECKSUM_LENGTH)
 	{
-		checksum = adlerChecksum(msg->getBuffer() + msg->getBufferPosition() + NetworkMessage::CHECKSUM_LENGTH, len);
-	}
-	else
-	{
-		checksum = 0;
-	}
-
-	uint32_t recvChecksum = msg->get<uint32_t>();
-	if (recvChecksum != checksum)
-	{
-		msg->skipBytes(-NetworkMessage::CHECKSUM_LENGTH);
+		const int32_t len = remaining - NetworkMessage::CHECKSUM_LENGTH;
+		const uint32_t checksum = adlerChecksum(msg->getBuffer() + msg->getBufferPosition() + NetworkMessage::CHECKSUM_LENGTH, len);
+		const uint32_t recvChecksum = msg->get<uint32_t>();
+		if (recvChecksum == checksum)
+		{
+			checksummed = true;
+		}
+		else
+		{
+			msg->skipBytes(-NetworkMessage::CHECKSUM_LENGTH);
+		}
 	}
 
 	if (not receivedFirst)
@@ -279,7 +278,7 @@ void Connection::parsePacket(const boost::system::error_code& error)
 
 		if (not protocol)
 		{
-			protocol = service_port->make_protocol(recvChecksum == checksum, *msg, shared_from_this());
+			protocol = service_port->make_protocol(checksummed, *msg, shared_from_this());
 			if (not protocol)
 			{
 				close(FORCE_CLOSE);
@@ -296,6 +295,11 @@ void Connection::parsePacket(const boost::system::error_code& error)
 	else
 	{
 		protocol->onRecvMessage(*msg); // Send the packet to the current protocol
+	}
+
+	if (closed)
+	{
+		return;
 	}
 
 	try
