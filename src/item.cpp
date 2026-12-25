@@ -2670,17 +2670,17 @@ const bool Item::removeAugment(std::shared_ptr<BlackTek::Augment>& augment)
 	return removed;
 }
 
-const bool Item::removeAugment(std::string_view name) 
+const bool Item::removeAugment(std::string_view name)
 {
-    if (not isAugmented()) 
+	if (not isAugmented())
 	{
         return false;
     }
 
-	auto originalSize = augments->size();
-    
+	std::vector<std::shared_ptr<BlackTek::Augment>> removed;
+
 	std::erase_if(*augments,
-    [this, &name](const std::shared_ptr<BlackTek::Augment>& augment)
+		[this, &name, &removed](const std::shared_ptr<BlackTek::Augment>& augment)
 	{
         const auto match = augment->getName() == name;
         if (match)
@@ -2694,12 +2694,18 @@ const bool Item::removeAugment(std::string_view name)
 			creature_modifiers_count -= augment->creature_triggers();
 			race_modifiers_count -= augment->race_triggers();
 			named_modifiers_count -= augment->name_count();
-	        g_itemEvents->fireRemoveAugment(std::static_pointer_cast<Item>(shared_from_this()), augment);
-        }
+			removed.push_back(augment);
+		}
         return match;
-    });
-        
-	return augments->size() < originalSize;
+	});
+
+	const auto self = std::static_pointer_cast<Item>(shared_from_this());
+	for (const auto& augment : removed)
+	{
+		g_itemEvents->fireRemoveAugment(self, augment);
+	}
+
+	return not removed.empty();
 }
 
 // To-do: Move to const inline next three methods at least.

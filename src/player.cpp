@@ -6025,6 +6025,9 @@ void Player::uncacheModifier(const BlackTek::DamageModifier& modifier) noexcept
 
 const bool Player::addAugment(const std::shared_ptr<BlackTek::Augment>& augment)
 {
+	if (not augment)
+		return false;
+
 	auto& augments = getAugments();
 	if (std::ranges::find(augments, augment) == augments.end())
 	{
@@ -6083,28 +6086,29 @@ const bool Player::addAugment(const std::string_view augmentName)
 
 const bool Player::removeAugment(const std::shared_ptr<BlackTek::Augment>& augment)
 {
-	if (not augments)
+	if (not augment or not augments)
 		return false;
-	
+
 	if (const auto it = std::ranges::find(*augments, augment); it != augments->end())
 	{
+		const auto removed = *it;
 		augment_count -= 1;
-		attack_modifier_count -= augment->attack_mod_count();
-		defense_modifier_count -= augment->defense_mod_count();
-		conversion_modifier_count -= augment->conversion_count();
-		reform_modifier_count -= augment->reform_count();
-		healing_modifier_count -= augment->healing_mod_count();
-		damage_modifiers_count -= augment->damage_triggers();
-		origin_modifiers_count -= augment->origin_triggers();
-		creature_modifiers_count -= augment->creature_triggers();
-		race_modifiers_count -= augment->race_triggers();
-		named_modifiers_count -= augment->name_count();
+		attack_modifier_count -= removed->attack_mod_count();
+		defense_modifier_count -= removed->defense_mod_count();
+		conversion_modifier_count -= removed->conversion_count();
+		reform_modifier_count -= removed->reform_count();
+		healing_modifier_count -= removed->healing_mod_count();
+		damage_modifiers_count -= removed->damage_triggers();
+		origin_modifiers_count -= removed->origin_triggers();
+		creature_modifiers_count -= removed->creature_triggers();
+		race_modifiers_count -= removed->race_triggers();
+		named_modifiers_count -= removed->name_count();
 
-		for (const auto& modifier : augment->getModifiers())
+		for (const auto& modifier : removed->getModifiers())
 			uncacheModifier(modifier);
 
-		g_events->eventPlayerOnRemoveAugment(this->getPlayer(), augment);
 		augments->erase(it);
+		g_events->eventPlayerOnRemoveAugment(this->getPlayer(), removed);
 		return true;
 	}
 	return false;
@@ -6200,7 +6204,7 @@ const bool Player::removeAugment(std::string_view augmentName)
 	if (not augments)
 		return false;
 
-	const auto originalSize = augments->size();
+	std::vector<std::shared_ptr<BlackTek::Augment>> removed;
 
 	std::erase_if(*augments, [&](const std::shared_ptr<BlackTek::Augment>& augment)
 	{
@@ -6222,11 +6226,14 @@ const bool Player::removeAugment(std::string_view augmentName)
 		for (const auto& modifier : augment->getModifiers())
 			uncacheModifier(modifier);
 
-		g_events->eventPlayerOnRemoveAugment(this->getPlayer(), augment);
+		removed.push_back(augment);
 		return true;
 	});
 
-	return augments->size() < originalSize;
+	for (const auto& augment : removed)
+		g_events->eventPlayerOnRemoveAugment(this->getPlayer(), augment);
+
+	return not removed.empty();
 }
 
 

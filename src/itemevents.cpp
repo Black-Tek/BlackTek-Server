@@ -141,10 +141,14 @@ uint32_t BlackTek::ItemEvents::Defaults::AddItemField(const ItemPtr& item, const
 	if (const auto& field = item->getMagicField())
 	{
 		const auto& tile = item->getTile();
-		if (const auto& creatures = tile->getCreatures())
+		if (tile)
 		{
-			for (const auto& creature : creatures->getList())
-				field->onStepInField(creature);
+			if (const auto& creatures = tile->getCreatures())
+			{
+				const auto creatureList = creatures->getList();
+				for (const auto& creature : creatureList)
+					field->onStepInField(creature);
+			}
 		}
 		return 1;
 	}
