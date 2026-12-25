@@ -67,25 +67,32 @@ public:
 
 	~intrusive_ptr() noexcept { Drop(); }
 
+	// other may be owned, directly or transitively, by p_ (e.g. `ptr = ptr->child`).
+	// Acquire the new reference and swap it in before releasing the old pointer, so
+	// dropping p_'s last reference can't destroy `other` out from under this call.
 	intrusive_ptr& operator=(const intrusive_ptr& other) noexcept
 	{
-		if (p_ != other.p_)
-		{
-			Drop();
-			p_ = other.p_;
-			Add();
-		}
+		T* next = other.p_;
+		if (next)
+			intrusive_ptr_add_ref(next);
+		T* old = p_;
+		p_ = next;
+		if (old)
+			intrusive_ptr_release(old);
 		return *this;
 	}
 
 	intrusive_ptr& operator=(intrusive_ptr&& other) noexcept
 	{
-		if (p_ != other.p_)
-		{
-			Drop();
-			p_ = other.p_;
-			other.p_ = nullptr;
-		}
+		if (this == &other)
+			return *this;
+
+		T* next = other.p_;
+		other.p_ = nullptr;
+		T* old = p_;
+		p_ = next;
+		if (old)
+			intrusive_ptr_release(old);
 		return *this;
 	}
 
@@ -98,7 +105,13 @@ public:
 		return tmp;
 	}
 
-	void reset() noexcept { Drop(); p_ = nullptr; }
+	void reset() noexcept
+	{
+		T* old = p_;
+		p_ = nullptr;
+		if (old)
+			intrusive_ptr_release(old);
+	}
 
 	[[nodiscard]] T& operator*()  const noexcept { return *p_; }
 	[[nodiscard]] T* operator->() const noexcept { return p_; }
