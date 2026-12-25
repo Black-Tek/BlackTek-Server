@@ -220,9 +220,16 @@ namespace BlackTek
 			case Combat::BindKey::WeaponDefense:
 			{
 				if (not player)
-					return static_cast<int32_t>(creature->getArmor());
-				const auto shield = player->getWeapon(CONST_SLOT_LEFT, false);
-				return shield ? static_cast<int32_t>(shield->getArmor()) : 0;
+					return static_cast<int32_t>(creature->getDefense());
+				const auto leftHand = player->getInventoryItem(CONST_SLOT_LEFT);
+				const auto rightHand = player->getInventoryItem(CONST_SLOT_RIGHT);
+				if (leftHand and leftHand->getWeaponType() == WEAPON_SHIELD)
+					return static_cast<int32_t>(leftHand->getDefense());
+				if (rightHand and rightHand->getWeaponType() == WEAPON_SHIELD)
+					return static_cast<int32_t>(rightHand->getDefense());
+				if (rightHand)
+					return static_cast<int32_t>(rightHand->getDefense());
+				return leftHand ? static_cast<int32_t>(leftHand->getDefense()) : 0;
 			}
 
 			case Combat::BindKey::WeaponSkill:
@@ -2704,7 +2711,9 @@ namespace BlackTek
 	{
 		const bool config_has_condition = config.test(Config::HasCondition);
 
-		if constexpr (Metrics::ENABLED) metrics_cap = {};
+		[[maybe_unused]] std::optional<StrikeCaptureScope> metricsScope;
+		if constexpr (Metrics::ENABLED)
+			metricsScope.emplace();
 
 		if (damage_type == DamageType::Unknown)
 		{
@@ -2884,7 +2893,9 @@ namespace BlackTek
 	{
 		const bool config_has_condition = config.test(Config::HasCondition);
 
-		if constexpr (Metrics::ENABLED) metrics_cap = {};
+		[[maybe_unused]] std::optional<StrikeCaptureScope> metricsScope;
+		if constexpr (Metrics::ENABLED)
+			metricsScope.emplace();
 
 		if (damage_type == DamageType::Unknown)
 		{
@@ -3032,7 +3043,9 @@ namespace BlackTek
 	{
 		const bool config_has_condition = config.test(Config::HasCondition);
 
-		if constexpr (Metrics::ENABLED) metrics_cap = {};
+		[[maybe_unused]] std::optional<StrikeCaptureScope> metricsScope;
+		if constexpr (Metrics::ENABLED)
+			metricsScope.emplace();
 
 		if (damage_type == DamageType::Unknown)
 		{
@@ -3157,7 +3170,9 @@ namespace BlackTek
 	{
 		const bool config_has_condition = config.test(Config::HasCondition);
 
-		if constexpr (Metrics::ENABLED) metrics_cap = {};
+		[[maybe_unused]] std::optional<StrikeCaptureScope> metricsScope;
+		if constexpr (Metrics::ENABLED)
+			metricsScope.emplace();
 
 		if (damage_type == DamageType::Unknown)
 		{
@@ -3879,6 +3894,9 @@ namespace BlackTek
 
 	void AreaCombat::setupArea(int32_t radius)
 	{
+		if (radius < 0)
+			return;
+
 		const int32_t size = 2 * radius + 1;
 		std::vector<uint32_t> area_data(static_cast<size_t>(size * size), 0u);
 		for (int32_t y = 0; y < size; ++y)
@@ -3897,6 +3915,9 @@ namespace BlackTek
 
 	void AreaCombat::setupArea(int32_t length, int32_t spread)
 	{
+		if (length <= 0 or spread < 0)
+			return;
+
 		const int32_t cols = 2 * spread + 1;
 		std::vector<uint32_t> area_data;
 		area_data.reserve(static_cast<size_t>(length * cols));

@@ -37,15 +37,18 @@
  * in the project root for the full texts.
  */
 
+#include "spells.h"
+
 #include "otpch.h"
-#include "events.h"
+
 #include "combat.h"
 #include "configmanager.h"
+#include "events.h"
 #include "game.h"
 #include "itemevents.h"
 #include "luavariant.h"
 #include "monster.h"
-#include "spells.h"
+#include "zones.h"
 
 extern Game g_game;
 extern Spells* g_spells;
@@ -301,6 +304,11 @@ bool CombatSpell::castSpell(const CreaturePtr& creature)
 		return executeCastSpell(creature, var);
 	}
 
+	if (not combat)
+	{
+		return false;
+	}
+
 	Position pos;
 	if (needDirection) {
 		pos = Spells::getCasterPosition(creature, creature->getDirection());
@@ -314,6 +322,11 @@ bool CombatSpell::castSpell(const CreaturePtr& creature)
 
 bool CombatSpell::castSpell(const CreaturePtr& creature, const CreaturePtr& target)
 {
+	if (not combat)
+	{
+		return false;
+	}
+
 	if (scripted) {
 		LuaVariant var;
 
@@ -551,12 +564,12 @@ bool Spell::playerRuneSpellCheck(const PlayerPtr& player, const Position& toPos,
 		return false;
 	}
 
-	//ReturnValue ret = Combat::canDoCombat(player, tile, aggressive);
-	//if (ret != RETURNVALUE_NOERROR) {
-	//	player->sendCancelMessage(ret);
-	//	g_game.addMagicEffect(player->getPosition(), CONST_ME_POFF);
-	//	return false;
-	//}
+	if (aggressive and not player->hasFlag(PlayerFlag_IgnoreProtectionZone) and (Zones::ZoneManager::HasWorldFlag(playerPos, Zones::ZoneFlag::Protection) or Zones::ZoneManager::HasWorldFlag(toPos, Zones::ZoneFlag::Protection)))
+	{
+		player->sendCancelMessage(RETURNVALUE_ACTIONNOTPERMITTEDINPROTECTIONZONE);
+		g_game.addMagicEffect(player->getPosition(), CONST_ME_POFF);
+		return false;
+	}
 
 	const auto& visibleCreature = tile->getBottomVisibleCreature(player);
 	if (blockingCreature and visibleCreature)

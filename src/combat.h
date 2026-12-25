@@ -787,6 +787,13 @@ namespace BlackTek
 		uint16_t damage_type = DamageType::Unknown;
 
 		static inline Metrics::StrikeCapture metrics_cap{};
+
+		struct StrikeCaptureScope
+		{
+			Metrics::StrikeCapture previous;
+			StrikeCaptureScope() noexcept : previous(metrics_cap) { metrics_cap = {}; }
+			~StrikeCaptureScope() noexcept { metrics_cap = previous; }
+		};
 		uint8_t blockType = BlockType::NoBlock;
 		uint8_t origin = Origin::None;
 		uint8_t impactEffect = CONST_ME_NONE;
