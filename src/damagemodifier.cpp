@@ -83,6 +83,25 @@ namespace BlackTek
 		if (this == &other)
 			return *this;
 
+		// A moved-from modifier has guid == 0; mint a fresh one rather than colliding
+		// on key 0 with every other moved-from modifier in modifier_monster_names.
+		if (guid == 0)
+			guid = generateGUID();
+
+		// Copy the referenced name out before erasing/inserting below; the map lookup
+		// below returns a reference into modifier_monster_names, and mutating that same
+		// map can rehash and invalidate it before the string is actually read.
+		std::string named_copy;
+		bool has_named_copy = false;
+		if (other.filter_index & Flag::Named)
+		{
+			if (auto it = modifier_monster_names.find(other.guid); it != modifier_monster_names.end())
+			{
+				named_copy = it->second;
+				has_named_copy = true;
+			}
+		}
+
 		modifier_monster_names.erase(guid);
 		damage_type    = other.damage_type;
 		to_damage_type = other.to_damage_type;
@@ -101,10 +120,8 @@ namespace BlackTek
 
 		if (filter_index & Flag::Named)
 		{
-			auto it = modifier_monster_names.find(other.guid);
-
-			if (it != modifier_monster_names.end())
-				modifier_monster_names.insert_or_assign(guid, it->second);
+			if (has_named_copy)
+				modifier_monster_names.insert_or_assign(guid, std::move(named_copy));
 			else if (name_buf[0] != '\0')
 				modifier_monster_names.insert_or_assign(guid, std::string_view(name_buf));
 		}

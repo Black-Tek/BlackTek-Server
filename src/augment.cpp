@@ -77,9 +77,16 @@ namespace BlackTek
 	{
 		if (this == &other)
 			return *this;
+
+		// Copy the referenced strings out before mutating our own map entries below;
+		// other.getName()/getDescription() return references into these same maps,
+		// and writing to loaded_augment_names[m_guid] can rehash and invalidate them.
+		std::string name = other.getName();
+		std::string description = other.getDescription();
+
 		// Update our map entries with the new name/desc, preserving our own identity (m_guid).
-		loaded_augment_names[m_guid]    = other.getName();
-		loaded_agment_descriptions[m_guid] = other.getDescription();
+		loaded_augment_names[m_guid] = std::move(name);
+		loaded_agment_descriptions[m_guid] = std::move(description);
 		m_modifiers     = other.m_modifiers;
 		m_attack_count  = other.m_attack_count;
 		trigger_index   = other.trigger_index;

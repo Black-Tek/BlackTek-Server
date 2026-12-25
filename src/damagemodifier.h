@@ -46,21 +46,6 @@
 #include <atomic>
 #include <new>
 
-#ifndef __cpp_lib_start_lifetime_as
-// libstdc++ (GCC) has not implemented std::start_lifetime_as despite it being C++23.
-// This shim uses std::launder to approximate the same effect for trivially copyable types.
-namespace std {
-	template<class T>
-	[[nodiscard]] T* start_lifetime_as(void* p) noexcept {
-		return launder(reinterpret_cast<T*>(p));
-	}
-	template<class T>
-	[[nodiscard]] const T* start_lifetime_as(const void* p) noexcept {
-		return launder(reinterpret_cast<const T*>(p));
-	}
-}
-#endif
-
 namespace BlackTek
 {
 	struct [[nodiscard]] DamageModifier
@@ -232,21 +217,30 @@ namespace BlackTek
 			static_assert(sizeof(Layout) == sizeof(DamageModifier),
 				"DamageModifier/Layout size mismatch — update both structs together");
 
-			const Layout* raw = std::start_lifetime_as<Layout>(data.data());
 			DamageModifier mod;
-			mod.damage_type    = raw->damage_type;
-			mod.to_damage_type = raw->to_damage_type;
-			mod.value          = raw->value;
-			mod.filter_index   = raw->filter_index;
-			mod.mod_stance     = raw->mod_stance;
-			mod.mod_type       = raw->mod_type;
-			mod.factor         = raw->factor;
-			mod.chance         = raw->chance;
-			mod.origin_type    = raw->origin_type;
-			mod.creature_type  = raw->creature_type;
-			mod.race_type      = raw->race_type;
-			mod.true_leech     = raw->true_leech;
-			std::memcpy(mod.name_buf, raw->name_buf, sizeof(mod.name_buf));
+
+			if (data.size() < sizeof(Layout))
+				return mod;
+
+			// data.data() carries no alignment guarantee, so copy through a stack
+			// Layout instead of reinterpreting the bytes in place (alignment UB).
+			Layout raw;
+			std::memcpy(&raw, data.data(), sizeof(Layout));
+
+			mod.damage_type = raw.damage_type;
+			mod.to_damage_type = raw.to_damage_type;
+			mod.value = raw.value;
+			mod.filter_index = raw.filter_index;
+			mod.mod_stance = raw.mod_stance;
+			mod.mod_type = raw.mod_type;
+			mod.factor = raw.factor;
+			mod.chance = raw.chance;
+			mod.origin_type = raw.origin_type;
+			mod.creature_type = raw.creature_type;
+			mod.race_type = raw.race_type;
+			mod.true_leech = raw.true_leech;
+			std::memcpy(mod.name_buf, raw.name_buf, sizeof(mod.name_buf));
+			mod.name_buf[sizeof(mod.name_buf) - 1] = '\0';
 			if ((mod.filter_index & Flag::Named) && mod.name_buf[0] != '\0')
 				mod.setCreatureName(std::string_view(mod.name_buf));
 			return mod;
