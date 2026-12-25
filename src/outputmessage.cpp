@@ -62,15 +62,17 @@ namespace {
 const uint16_t OUTPUTMESSAGE_FREE_LIST_CAPACITY = 2048;
 const std::chrono::milliseconds OUTPUTMESSAGE_AUTOSEND_DELAY {10};
 
-void sendAll(const std::vector<Protocol_ptr>& bufferedProtocols);
-
-void scheduleSendAll(const std::vector<Protocol_ptr>& bufferedProtocols)
-{
-	static auto nextTick = std::chrono::steady_clock::now();
-	g_scheduler.addEvent(createSchedulerTask(BlackTek::NextResyncDelay(nextTick, static_cast<int32_t>(OUTPUTMESSAGE_AUTOSEND_DELAY.count())), [&]() { sendAll(bufferedProtocols); }));
 }
 
-void sendAll(const std::vector<Protocol_ptr>& bufferedProtocols)
+void OutputMessagePool::scheduleSendAll()
+{
+	static auto nextTick = std::chrono::steady_clock::now();
+	g_scheduler.addEvent(createSchedulerTask(
+		BlackTek::NextResyncDelay(nextTick, static_cast<int32_t>(OUTPUTMESSAGE_AUTOSEND_DELAY.count())),
+		[this]() { sendAll(); }));
+}
+
+void OutputMessagePool::sendAll()
 {
 	//dispatcher thread
 	for (auto& protocol : bufferedProtocols) {
@@ -80,20 +82,25 @@ void sendAll(const std::vector<Protocol_ptr>& bufferedProtocols)
 		}
 	}
 
-	if (!bufferedProtocols.empty()) {
-		scheduleSendAll(bufferedProtocols);
+	if (not bufferedProtocols.empty())
+	{
+		scheduleSendAll();
 	}
-}
-
+	else
+	{
+		sendAllScheduled = false;
+	}
 }
 
 void OutputMessagePool::addProtocolToAutosend(Protocol_ptr protocol)
 {
 	//dispatcher thread
-	if (bufferedProtocols.empty()) {
-		scheduleSendAll(bufferedProtocols);
+	bufferedProtocols.emplace_back(std::move(protocol));
+	if (not sendAllScheduled)
+	{
+		sendAllScheduled = true;
+		scheduleSendAll();
 	}
-	bufferedProtocols.emplace_back(protocol);
 }
 
 void OutputMessagePool::removeProtocolFromAutosend(const Protocol_ptr& protocol)

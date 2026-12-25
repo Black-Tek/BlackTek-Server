@@ -116,9 +116,14 @@ class OutputMessagePool
 		void removeProtocolFromAutosend(const Protocol_ptr& protocol);
 	private:
 		OutputMessagePool() = default;
+
+		void scheduleSendAll();
+		void sendAll();
+
 		//NOTE: A vector is used here because this container is mostly read
 		//and relatively rarely modified (only when a client connects/disconnects)
-		std::vector<Protocol_ptr> bufferedProtocols;
+		std::vector<Protocol_ptr>	bufferedProtocols;
+		bool						sendAllScheduled = false;
 };
 
 #endif
