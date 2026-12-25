@@ -40,23 +40,23 @@
 #ifndef FS_GAME_H
 #define FS_GAME_H
 
-#include <curl/curl.h>
-
 #include "account.h"
 #include "combat.h"
-#include "itemlocation.h"
+#include "console.h"
 #include "groups.h"
-#include "map.h"
-#include "position.h"
 #include "item.h"
 #include "itemcontainer.h"
-#include "player.h"
-#include "raids.h"
+#include "itemlocation.h"
+#include "map.h"
 #include "npc.h"
-#include "wildcardtree.h"
+#include "player.h"
+#include "position.h"
 #include "quests.h"
-#include "console.h"
+#include "raids.h"
+#include "wildcardtree.h"
 
+#include <atomic>
+#include <curl/curl.h>
 #include <gtl/phmap.hpp>
 #include <memory_resource>
 
@@ -867,8 +867,8 @@ class Game
 		uint8_t lightColor = 215;
 		int16_t worldTime = 0;
 
-		GameState_t gameState = GAME_STATE_NORMAL;
-		WorldType_t worldType = WORLD_TYPE_PVP;
+		std::atomic<GameState_t>	gameState{ GAME_STATE_NORMAL };
+		WorldType_t					worldType = WORLD_TYPE_PVP;
 
 		ServiceManager* serviceManager = nullptr;
 

@@ -137,9 +137,17 @@ Connection::~Connection()
 void Connection::accept(Protocol_ptr protocol)
 {
 	this->protocol = protocol;
-	g_dispatcher.addTask(createTask([=]() { protocol->onConnect(); }));
-
-	accept();
+	g_dispatcher.addTask(createTask([self = shared_from_this(), protocol = std::move(protocol)]()
+	{
+		protocol->onConnect();
+		boost::asio::post(self->strand, [self]()
+		{
+			if (not self->closed)
+			{
+				self->accept();
+			}
+		});
+	}));
 }
 
 void Connection::accept()

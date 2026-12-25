@@ -184,6 +184,11 @@ namespace
 void ProtocolGame::release()
 {
 	//dispatcher thread
+	acceptPackets.store(false, std::memory_order_release);
+	cachedPlayerId.store(0, std::memory_order_release);
+	cachedIsAccountManager.store(false, std::memory_order_release);
+	cachedIsPublicAccountManager.store(false, std::memory_order_release);
+
 	if (player and player->client == shared_from_this()) 
 	{
 		player->client.reset();
@@ -192,6 +197,11 @@ void ProtocolGame::release()
 
 	OutputMessagePool::getInstance().removeProtocolFromAutosend(shared_from_this());
 	Protocol::release();
+}
+
+bool ProtocolGame::canExecutePlayerTask() const
+{
+	return player and not player->isRemoved() and player->getHealth() > 0;
 }
 
 void ProtocolGame::login(uint32_t characterId, uint32_t accountId, OperatingSystem_t operatingSystem)
@@ -330,7 +340,10 @@ void ProtocolGame::login(uint32_t characterId, uint32_t accountId, OperatingSyst
 
 		player->lastIP = player->getIP();
 		player->lastLoginSaved = std::max<time_t>(time(nullptr), player->lastLoginSaved + 1);
-		acceptPackets = true;
+		cachedPlayerId.store(player->getID(), std::memory_order_release);
+		cachedIsAccountManager.store(player->isAccountManager(), std::memory_order_release);
+		cachedIsPublicAccountManager.store(player->getAccount() == 1, std::memory_order_release);
+		acceptPackets.store(true, std::memory_order_release);
 	} 
 	else
 	{
@@ -388,7 +401,10 @@ void ProtocolGame::connect(uint32_t playerId, OperatingSystem_t operatingSystem)
 	player->lastIP = player->getIP();
 	player->lastLoginSaved = std::max<time_t>(time(nullptr), player->lastLoginSaved + 1);
 	player->resetIdleTime();
-	acceptPackets = true;
+	cachedPlayerId.store(player->getID(), std::memory_order_release);
+	cachedIsAccountManager.store(player->isAccountManager(), std::memory_order_release);
+	cachedIsPublicAccountManager.store(player->getAccount() == 1, std::memory_order_release);
+	acceptPackets.store(true, std::memory_order_release);
 }
 
 void ProtocolGame::logout(bool displayEffect, bool forced)
@@ -500,7 +516,7 @@ void ProtocolGame::onRecvFirstMessage(NetworkMessage& msg)
 	uint32_t timeStamp = msg.get<uint32_t>();
 	uint8_t randNumber = msg.getByte();
 
-	if (challengeTimestamp != timeStamp or challengeRandom != randNumber)
+	if (not challengeReady.load(std::memory_order_acquire) or challengeTimestamp.load(std::memory_order_relaxed) != timeStamp or challengeRandom.load(std::memory_order_relaxed) != randNumber)
 	{
 		disconnect();
 		return;
@@ -587,11 +603,14 @@ void ProtocolGame::onConnect()
 	output->add(ServerCode::Challenge);
 
 	// Add timestamp & random number
-	challengeTimestamp = static_cast<uint32_t>(time(nullptr));
-	output->add<uint32_t>(challengeTimestamp);
+	const auto timestamp = static_cast<uint32_t>(time(nullptr));
+	const auto random = static_cast<uint8_t>(randNumber(generator));
+	challengeTimestamp.store(timestamp, std::memory_order_relaxed);
+	challengeRandom.store(random, std::memory_order_relaxed);
+	challengeReady.store(true, std::memory_order_release);
 
-	challengeRandom = randNumber(generator);
-	output->addByte(challengeRandom);
+	output->add<uint32_t>(timestamp);
+	output->addByte(random);
 
 	// Go back and write checksum
 	output->skipBytes(-12);
@@ -617,16 +636,17 @@ void ProtocolGame::writeToOutputBuffer(const NetworkMessage& msg)
 
 void ProtocolGame::parsePacket(NetworkMessage& msg)
 {
-	if (not acceptPackets or g_game.getGameState() == GAME_STATE_SHUTDOWN or msg.getLength() == 0)
+	if (not acceptPackets.load(std::memory_order_acquire) or g_game.getGameState() == GAME_STATE_SHUTDOWN or msg.getLength() == 0)
 	{
 		return;
 	}
 
 	ClientCode recvbyte = static_cast<ClientCode>(msg.getByte());
 
-	if (not player)
+	const uint32_t player_id = getCachedPlayerId();
+	if (player_id == 0)
 	{
-		if (static_cast<ClientCode>(recvbyte) == ClientCode::Exit)
+		if (recvbyte == ClientCode::Exit)
 		{
 			disconnect();
 		}
@@ -634,29 +654,25 @@ void ProtocolGame::parsePacket(NetworkMessage& msg)
 		return;
 	}
 
-	//a dead player can not performs actions
-	if (player->isRemoved() or player->getHealth() <= 0)
+	if (recvbyte == ClientCode::Exit)
 	{
-		if (static_cast<ClientCode>(recvbyte) == ClientCode::Exit)
+		g_dispatcher.addTask(createTask([thisPtr = getThis()]()
 		{
-			disconnect();
-			return;
-		}
-
-		if (static_cast<ClientCode>(recvbyte) != ClientCode::Logout)
-		{
-			return;
-		}
+			if (not thisPtr->canExecutePlayerTask())
+			{
+				thisPtr->disconnect();
+			}
+		}));
+		return;
 	}
 
-	auto player_id = player->getID();
-
 	// Account Manager
-	if (player->isAccountManager())
+	if (cachedIsAccountManager.load(std::memory_order_acquire))
 	{
 		switch (recvbyte)
 		{
-			case ClientCode::Logout: addGameTask([thisPtr = getThis()]() { thisPtr->logout(true, false); });	break;
+			case ClientCode::Logout: g_dispatcher.addTask(createTask([thisPtr = getThis()]() { thisPtr->logout(true, false); }));
+				break;
 			case ClientCode::PingBack: addGameTask([player_id]() { g_game.playerReceivePingBack(player_id); }); break;
 			case ClientCode::Ping: addGameTask([player_id]() { g_game.playerReceivePing(player_id); }); break;
 			case ClientCode::TextWindow: parseTextWindow(msg); break;
@@ -674,7 +690,8 @@ void ProtocolGame::parsePacket(NetworkMessage& msg)
 
 	switch (recvbyte)
 	{
-		case ClientCode::Logout: addGameTask([thisPtr = getThis()]() { thisPtr->logout(true, false); }); break;
+		case ClientCode::Logout: g_dispatcher.addTask(createTask([thisPtr = getThis()]() { thisPtr->logout(true, false); }));
+			break;
 		case ClientCode::PingBack: addGameTask([player_id]() { g_game.playerReceivePingBack(player_id); }); break;
 		case ClientCode::Ping: addGameTask([player_id]() { g_game.playerReceivePing(player_id); }); break;
 		case ClientCode::ExtendedOpcode: parseExtendedOpcode(msg); break; //otclient extended opcode
@@ -965,31 +982,31 @@ bool ProtocolGame::canSee(int32_t x, int32_t y, int32_t z) const
 void ProtocolGame::parseChannelInvite(NetworkMessage& msg)
 {
 	auto name = msg.getString();
-	addGameTask([playerID = player->getID(), name = std::string{ name }]() { g_game.playerChannelInvite(playerID, name); });
+	addGameTask([playerID = getCachedPlayerId(), name = std::string{ name }]() { g_game.playerChannelInvite(playerID, name); });
 }
 
 void ProtocolGame::parseChannelExclude(NetworkMessage& msg)
 {
 	auto name = msg.getString();
-	addGameTask([=, playerID = player->getID(), name = std::string{ name }]() { g_game.playerChannelExclude(playerID, name); });
+	addGameTask([=, playerID = getCachedPlayerId(), name = std::string{ name }]() { g_game.playerChannelExclude(playerID, name); });
 }
 
 void ProtocolGame::parseOpenChannel(NetworkMessage& msg)
 {
 	uint16_t channelID = msg.get<uint16_t>();
-	addGameTask([=, playerID = player->getID()]() { g_game.playerOpenChannel(playerID, channelID); });
+	addGameTask([=, playerID = getCachedPlayerId()]() { g_game.playerOpenChannel(playerID, channelID); });
 }
 
 void ProtocolGame::parseCloseChannel(NetworkMessage& msg)
 {
 	uint16_t channelID = msg.get<uint16_t>();
-	addGameTask([=, playerID = player->getID()]() { g_game.playerCloseChannel(playerID, channelID); });
+	addGameTask([=, playerID = getCachedPlayerId()]() { g_game.playerCloseChannel(playerID, channelID); });
 }
 
 void ProtocolGame::parseOpenPrivateChannel(NetworkMessage& msg)
 {
 	auto receiver = msg.getString();
-	addGameTask([playerID = player->getID(), receiver = std::string{ receiver }]() { g_game.playerOpenPrivateChannel(playerID, receiver); });
+	addGameTask([playerID = getCachedPlayerId(), receiver = std::string{ receiver }]() { g_game.playerOpenPrivateChannel(playerID, receiver); });
 }
 
 void ProtocolGame::parseAutoWalk(NetworkMessage& msg)
@@ -1026,7 +1043,7 @@ void ProtocolGame::parseAutoWalk(NetworkMessage& msg)
 		return;
 	}
 
-	addGameTask([playerID = player->getID(), path = std::move(path)]() { g_game.playerAutoWalk(playerID, path); });
+	addGameTask([playerID = getCachedPlayerId(), path = std::move(path)]() { g_game.playerAutoWalk(playerID, path); });
 }
 
 void ProtocolGame::parseSetOutfit(NetworkMessage& msg)
@@ -1039,13 +1056,13 @@ void ProtocolGame::parseSetOutfit(NetworkMessage& msg)
 	newOutfit.lookFeet = msg.getByte();
 	newOutfit.lookAddons = msg.getByte();
 	newOutfit.lookMount = msg.get<uint16_t>();
-	addGameTask([=, playerID = player->getID()]() { g_game.playerChangeOutfit(playerID, newOutfit); });
+	addGameTask([=, playerID = getCachedPlayerId()]() { g_game.playerChangeOutfit(playerID, newOutfit); });
 }
 
 void ProtocolGame::parseToggleMount(NetworkMessage& msg)
 {
 	bool mount = msg.getByte() != 0;
-	addGameTask([=, playerID = player->getID()]() { g_game.playerToggleMount(playerID, mount); });
+	addGameTask([=, playerID = getCachedPlayerId()]() { g_game.playerToggleMount(playerID, mount); });
 }
 
 void ProtocolGame::parseUseItem(NetworkMessage& msg)
@@ -1054,7 +1071,7 @@ void ProtocolGame::parseUseItem(NetworkMessage& msg)
 	uint16_t spriteId = msg.get<uint16_t>();
 	uint8_t stackpos = msg.getByte();
 	uint8_t index = msg.getByte();
-	addGameTaskTimed(DISPATCHER_TASK_EXPIRATION, [=, playerID = player->getID()]() { g_game.playerUseItem(playerID, pos, stackpos, index, spriteId); });
+	addGameTaskTimed(DISPATCHER_TASK_EXPIRATION, [=, playerID = getCachedPlayerId()]() { g_game.playerUseItem(playerID, pos, stackpos, index, spriteId); });
 }
 
 void ProtocolGame::parseUseItemEx(NetworkMessage& msg)
@@ -1065,7 +1082,7 @@ void ProtocolGame::parseUseItemEx(NetworkMessage& msg)
 	Position toPos = msg.getPosition();
 	uint16_t toSpriteId = msg.get<uint16_t>();
 	uint8_t toStackPos = msg.getByte();
-	addGameTaskTimed(DISPATCHER_TASK_EXPIRATION, [=, playerID = player->getID()]()
+	addGameTaskTimed(DISPATCHER_TASK_EXPIRATION, [=, playerID = getCachedPlayerId()]()
 	{
 		g_game.playerUseItemEx(playerID, fromPos, fromStackPos, fromSpriteId, toPos, toStackPos, toSpriteId);
 	});
@@ -1077,7 +1094,7 @@ void ProtocolGame::parseUseWithCreature(NetworkMessage& msg)
 	uint16_t spriteId = msg.get<uint16_t>();
 	uint8_t fromStackPos = msg.getByte();
 	uint32_t creatureId = msg.get<uint32_t>();
-	addGameTaskTimed(DISPATCHER_TASK_EXPIRATION, [=, playerID = player->getID()]()
+	addGameTaskTimed(DISPATCHER_TASK_EXPIRATION, [=, playerID = getCachedPlayerId()]()
 	{
 		g_game.playerUseWithCreature(playerID, fromPos, fromStackPos, creatureId, spriteId);
 	});
@@ -1086,19 +1103,19 @@ void ProtocolGame::parseUseWithCreature(NetworkMessage& msg)
 void ProtocolGame::parseCloseContainer(NetworkMessage& msg)
 {
 	uint8_t cid = msg.getByte();
-	addGameTask([=, playerID = player->getID()]() { g_game.playerCloseContainer(playerID, cid); });
+	addGameTask([=, playerID = getCachedPlayerId()]() { g_game.playerCloseContainer(playerID, cid); });
 }
 
 void ProtocolGame::parseUpArrowContainer(NetworkMessage& msg)
 {
 	uint8_t cid = msg.getByte();
-	addGameTask([=, playerID = player->getID()]() { g_game.playerMoveUpContainer(playerID, cid); });
+	addGameTask([=, playerID = getCachedPlayerId()]() { g_game.playerMoveUpContainer(playerID, cid); });
 }
 
 void ProtocolGame::parseUpdateContainer(NetworkMessage& msg)
 {
 	uint8_t cid = msg.getByte();
-	addGameTask([=, playerID = player->getID()]() { g_game.playerUpdateContainer(playerID, cid); });
+	addGameTask([=, playerID = getCachedPlayerId()]() { g_game.playerUpdateContainer(playerID, cid); });
 }
 
 void ProtocolGame::parseThrow(NetworkMessage& msg)
@@ -1111,7 +1128,7 @@ void ProtocolGame::parseThrow(NetworkMessage& msg)
 
 	if (toPos != fromPos)
 	{
-		addGameTaskTimed(DISPATCHER_TASK_EXPIRATION, [=, playerID = player->getID()]()
+		addGameTaskTimed(DISPATCHER_TASK_EXPIRATION, [=, playerID = getCachedPlayerId()]()
 		{
 			g_game.playerMoveRequest(playerID, fromPos, spriteId, fromStackpos, toPos, count);
 		});
@@ -1123,13 +1140,13 @@ void ProtocolGame::parseLookAt(NetworkMessage& msg)
 	Position pos = msg.getPosition();
 	msg.skipBytes(2); // spriteId
 	uint8_t stackpos = msg.getByte();
-	addGameTaskTimed(DISPATCHER_TASK_EXPIRATION, [=, playerID = player->getID()]() { g_game.playerLookAt(playerID, pos, stackpos); });
+	addGameTaskTimed(DISPATCHER_TASK_EXPIRATION, [=, playerID = getCachedPlayerId()]() { g_game.playerLookAt(playerID, pos, stackpos); });
 }
 
 void ProtocolGame::parseLookInBattleList(NetworkMessage& msg)
 {
 	uint32_t creatureID = msg.get<uint32_t>();
-	addGameTaskTimed(DISPATCHER_TASK_EXPIRATION, [=, playerID = player->getID()]() { g_game.playerLookInBattleList(playerID, creatureID); });
+	addGameTaskTimed(DISPATCHER_TASK_EXPIRATION, [=, playerID = getCachedPlayerId()]() { g_game.playerLookInBattleList(playerID, creatureID); });
 }
 
 void ProtocolGame::parseSay(NetworkMessage& msg)
@@ -1161,7 +1178,7 @@ void ProtocolGame::parseSay(NetworkMessage& msg)
 		return;
 	}
 
-	addGameTask([=, playerID = player->getID(), receiver = std::string{ receiver }, text = std::string{ text }]()
+	addGameTask([=, playerID = getCachedPlayerId(), receiver = std::string{ receiver }, text = std::string{ text }]()
 	{
 		g_game.playerSay(playerID, channelId, type, receiver, text);
 	});
@@ -1188,21 +1205,21 @@ void ProtocolGame::parseFightModes(NetworkMessage& msg)
 		fightMode = FIGHTMODE_DEFENSE;
 	}
 
-	addGameTask([=, playerID = player->getID()]() { g_game.playerSetFightModes(playerID, fightMode, rawChaseMode != 0, rawSecureMode != 0); });
+	addGameTask([=, playerID = getCachedPlayerId()]() { g_game.playerSetFightModes(playerID, fightMode, rawChaseMode != 0, rawSecureMode != 0); });
 }
 
 void ProtocolGame::parseAttack(NetworkMessage& msg)
 {
 	uint32_t creatureID = msg.get<uint32_t>();
 	// msg.get<uint32_t>(); creatureID (same as above)
-	addGameTask([=, playerID = player->getID()]() { g_game.playerSetAttackedCreature(playerID, creatureID); });
+	addGameTask([=, playerID = getCachedPlayerId()]() { g_game.playerSetAttackedCreature(playerID, creatureID); });
 }
 
 void ProtocolGame::parseFollow(NetworkMessage& msg)
 {
 	uint32_t creatureID = msg.get<uint32_t>();
 	// msg.get<uint32_t>(); creatureID (same as above)
-	addGameTask([=, playerID = player->getID()]() { g_game.playerFollowCreature(playerID, creatureID); });
+	addGameTask([=, playerID = getCachedPlayerId()]() { g_game.playerFollowCreature(playerID, creatureID); });
 }
 
 void ProtocolGame::parseEquipObject(NetworkMessage& msg)
@@ -1210,26 +1227,26 @@ void ProtocolGame::parseEquipObject(NetworkMessage& msg)
 	uint16_t spriteID = msg.get<uint16_t>();
 	// msg.get<uint8_t>();
 
-	addGameTaskTimed(DISPATCHER_TASK_EXPIRATION, [=, playerID = player->getID()]() { g_game.playerEquipItem(playerID, spriteID); });
+	addGameTaskTimed(DISPATCHER_TASK_EXPIRATION, [=, playerID = getCachedPlayerId()]() { g_game.playerEquipItem(playerID, spriteID); });
 }
 
 void ProtocolGame::parseTextWindow(NetworkMessage& msg)
 {
 	uint32_t windowTextID = msg.get<uint32_t>();
 	auto newText = msg.getString();
-	if (not player->isAccountManager())
+	if (not cachedIsAccountManager.load(std::memory_order_acquire))
 	{
-		addGameTask([playerID = player->getID(), windowTextID, newText = std::string{ newText }]() { g_game.playerWriteItem(playerID, windowTextID, newText); });
+		addGameTask([playerID = getCachedPlayerId(), windowTextID, newText = std::string{ newText }]() { g_game.playerWriteItem(playerID, windowTextID, newText); });
 	}
 	else
 	{
-		if (player->getAccount() == 1)
+		if (cachedIsPublicAccountManager.load(std::memory_order_acquire))
 		{
-			addGameTask([windowTextID, playerID = player->getID(), newText = std::string{ newText }]() { g_game.onAccountManagerRecieveText(playerID, windowTextID, newText); });
+			addGameTask([windowTextID, playerID = getCachedPlayerId(), newText = std::string{ newText }]() { g_game.onAccountManagerRecieveText(playerID, windowTextID, newText); });
 		} 
 		else
 		{
-			addGameTask([windowTextID, playerID = player->getID(), newText = std::string{ newText }]() { g_game.onPrivateAccountManagerRecieveText(playerID, windowTextID, newText); });
+			addGameTask([windowTextID, playerID = getCachedPlayerId(), newText = std::string{ newText }]() { g_game.onPrivateAccountManagerRecieveText(playerID, windowTextID, newText); });
 		}
 	}
 }
@@ -1239,7 +1256,7 @@ void ProtocolGame::parseHouseWindow(NetworkMessage& msg)
 	uint8_t doorId = msg.getByte();
 	uint32_t id = msg.get<uint32_t>();
 	auto text = msg.getString();
-	addGameTask([=, playerID = player->getID(), text = std::string{ text }]() { g_game.playerUpdateHouseWindow(playerID, doorId, id, text); });
+	addGameTask([=, playerID = getCachedPlayerId(), text = std::string{ text }]() { g_game.playerUpdateHouseWindow(playerID, doorId, id, text); });
 }
 
 void ProtocolGame::parseWrapItem(NetworkMessage& msg)
@@ -1247,14 +1264,14 @@ void ProtocolGame::parseWrapItem(NetworkMessage& msg)
 	Position pos = msg.getPosition();
 	uint16_t spriteId = msg.get<uint16_t>();
 	uint8_t stackpos = msg.getByte();
-	addGameTaskTimed(DISPATCHER_TASK_EXPIRATION, [=, playerID = player->getID()]() { g_game.playerWrapItem(playerID, pos, stackpos, spriteId); });
+	addGameTaskTimed(DISPATCHER_TASK_EXPIRATION, [=, playerID = getCachedPlayerId()]() { g_game.playerWrapItem(playerID, pos, stackpos, spriteId); });
 }
 
 void ProtocolGame::parseLookInShop(NetworkMessage& msg)
 {
 	uint16_t id = msg.get<uint16_t>();
 	uint8_t count = msg.getByte();
-	addGameTaskTimed(DISPATCHER_TASK_EXPIRATION, [=, playerID = player->getID()]() { g_game.playerLookInShop(playerID, id, count); });
+	addGameTaskTimed(DISPATCHER_TASK_EXPIRATION, [=, playerID = getCachedPlayerId()]() { g_game.playerLookInShop(playerID, id, count); });
 }
 
 void ProtocolGame::parsePlayerPurchase(NetworkMessage& msg)
@@ -1264,7 +1281,7 @@ void ProtocolGame::parsePlayerPurchase(NetworkMessage& msg)
 	uint8_t amount = msg.getByte();
 	bool ignoreCap = msg.getByte() != 0;
 	bool inBackpacks = msg.getByte() != 0;
-	addGameTaskTimed(DISPATCHER_TASK_EXPIRATION, [=, playerID = player->getID()]()
+	addGameTaskTimed(DISPATCHER_TASK_EXPIRATION, [=, playerID = getCachedPlayerId()]()
 	{
 		g_game.playerPurchaseItem(playerID, id, count, amount, ignoreCap, inBackpacks);
 	});
@@ -1276,7 +1293,7 @@ void ProtocolGame::parsePlayerSale(NetworkMessage& msg)
 	uint8_t count = msg.getByte();
 	uint8_t amount = msg.getByte();
 	bool ignoreEquipped = msg.getByte() != 0;
-	addGameTaskTimed(DISPATCHER_TASK_EXPIRATION, [=, playerID = player->getID()]() { g_game.playerSellItem(playerID, id, count, amount, ignoreEquipped); });
+	addGameTaskTimed(DISPATCHER_TASK_EXPIRATION, [=, playerID = getCachedPlayerId()]() { g_game.playerSellItem(playerID, id, count, amount, ignoreEquipped); });
 }
 
 void ProtocolGame::parseRequestTrade(NetworkMessage& msg)
@@ -1285,26 +1302,26 @@ void ProtocolGame::parseRequestTrade(NetworkMessage& msg)
 	uint16_t spriteId = msg.get<uint16_t>();
 	uint8_t stackpos = msg.getByte();
 	uint32_t playerId = msg.get<uint32_t>();
-	addGameTask([=, playerID = player->getID()]() { g_game.playerRequestTrade(playerID, pos, stackpos, playerId, spriteId); });
+	addGameTask([=, playerID = getCachedPlayerId()]() { g_game.playerRequestTrade(playerID, pos, stackpos, playerId, spriteId); });
 }
 
 void ProtocolGame::parseLookInTrade(NetworkMessage& msg)
 {
 	bool counterOffer = (static_cast<ClientCode>(msg.getByte()) == ClientCode::CounterOffer);
 	uint8_t index = msg.getByte();
-	addGameTaskTimed(DISPATCHER_TASK_EXPIRATION, [=, playerID = player->getID()]() { g_game.playerLookInTrade(playerID, counterOffer, index); });
+	addGameTaskTimed(DISPATCHER_TASK_EXPIRATION, [=, playerID = getCachedPlayerId()]() { g_game.playerLookInTrade(playerID, counterOffer, index); });
 }
 
 void ProtocolGame::parseAddVip(NetworkMessage& msg)
 {
 	auto name = msg.getString();
-	addGameTask([playerID = player->getID(), name = std::string{ name }]() { g_game.playerRequestAddVip(playerID, name); });
+	addGameTask([playerID = getCachedPlayerId(), name = std::string{ name }]() { g_game.playerRequestAddVip(playerID, name); });
 }
 
 void ProtocolGame::parseRemoveVip(NetworkMessage& msg)
 {
 	uint32_t guid = msg.get<uint32_t>();
-	addGameTask([=, playerID = player->getID()]() { g_game.playerRequestRemoveVip(playerID, guid); });
+	addGameTask([=, playerID = getCachedPlayerId()]() { g_game.playerRequestRemoveVip(playerID, guid); });
 }
 
 void ProtocolGame::parseEditVip(NetworkMessage& msg)
@@ -1313,7 +1330,7 @@ void ProtocolGame::parseEditVip(NetworkMessage& msg)
 	auto description = msg.getString();
 	uint32_t icon = std::min<uint32_t>(10, msg.get<uint32_t>()); // 10 is max icon in 9.63
 	bool notify = msg.getByte() != 0;
-	addGameTask([=, playerID = player->getID(), description = std::string{ description }]() { g_game.playerRequestEditVip(playerID, guid, description, icon, notify); });
+	addGameTask([=, playerID = getCachedPlayerId(), description = std::string{ description }]() { g_game.playerRequestEditVip(playerID, guid, description, icon, notify); });
 }
 
 void ProtocolGame::parseRotateItem(NetworkMessage& msg)
@@ -1321,7 +1338,7 @@ void ProtocolGame::parseRotateItem(NetworkMessage& msg)
 	Position pos = msg.getPosition();
 	uint16_t spriteId = msg.get<uint16_t>();
 	uint8_t stackpos = msg.getByte();
-	addGameTaskTimed(DISPATCHER_TASK_EXPIRATION, [=, playerID = player->getID()]() { g_game.playerRotateItem(playerID, pos, stackpos, spriteId); });
+	addGameTaskTimed(DISPATCHER_TASK_EXPIRATION, [=, playerID = getCachedPlayerId()]() { g_game.playerRotateItem(playerID, pos, stackpos, spriteId); });
 }
 
 void ProtocolGame::parseRuleViolationReport(NetworkMessage& msg)
@@ -1341,7 +1358,7 @@ void ProtocolGame::parseRuleViolationReport(NetworkMessage& msg)
 		msg.get<uint32_t>(); // statement id, used to get whatever player have said, we don't log that.
 	}
 
-	addGameTask([=, playerID = player->getID(), targetName = std::string{ targetName }, comment = std::string{ comment }, translation = std::string{ translation }]()
+	addGameTask([=, playerID = getCachedPlayerId(), targetName = std::string{ targetName }, comment = std::string{ comment }, translation = std::string{ translation }]()
 	{
 		g_game.playerReportRuleViolation(playerID, targetName, reportType, reportReason, comment, translation);
 	});
@@ -1357,7 +1374,7 @@ void ProtocolGame::parseBugReport(NetworkMessage& msg)
 		position = msg.getPosition();
 	}
 
-	addGameTask([=, playerID = player->getID(), message = std::string{ message }]() { g_game.playerReportBug(playerID, message, position, category); });
+	addGameTask([=, playerID = getCachedPlayerId(), message = std::string{ message }]() { g_game.playerReportBug(playerID, message, position, category); });
 }
 
 void ProtocolGame::parseDebugAssert(NetworkMessage& msg)
@@ -1373,7 +1390,7 @@ void ProtocolGame::parseDebugAssert(NetworkMessage& msg)
 	auto date = msg.getString();
 	auto description = msg.getString();
 	auto comment = msg.getString();
-	addGameTask([playerID = player->getID(), assertLine = std::string{ assertLine }, date = std::string{ date }, description = std::string{ description }, comment = std::string{ comment }]()
+	addGameTask([playerID = getCachedPlayerId(), assertLine = std::string{ assertLine }, date = std::string{ date }, description = std::string{ description }, comment = std::string{ comment }]()
 	{
 		g_game.playerDebugAssert(playerID, assertLine, date, description, comment);
 	});
@@ -1382,42 +1399,42 @@ void ProtocolGame::parseDebugAssert(NetworkMessage& msg)
 void ProtocolGame::parseInviteToParty(NetworkMessage& msg)
 {
 	uint32_t targetID = msg.get<uint32_t>();
-	addGameTask([=, playerID = player->getID()]() { g_game.playerInviteToParty(playerID, targetID); });
+	addGameTask([=, playerID = getCachedPlayerId()]() { g_game.playerInviteToParty(playerID, targetID); });
 }
 
 void ProtocolGame::parseJoinParty(NetworkMessage& msg)
 {
 	uint32_t targetID = msg.get<uint32_t>();
-	addGameTask([=, playerID = player->getID()]() { g_game.playerJoinParty(playerID, targetID); });
+	addGameTask([=, playerID = getCachedPlayerId()]() { g_game.playerJoinParty(playerID, targetID); });
 }
 
 void ProtocolGame::parseRevokePartyInvite(NetworkMessage& msg)
 {
 	uint32_t targetID = msg.get<uint32_t>();
-	addGameTask([=, playerID = player->getID()]() { g_game.playerRevokePartyInvitation(playerID, targetID); });
+	addGameTask([=, playerID = getCachedPlayerId()]() { g_game.playerRevokePartyInvitation(playerID, targetID); });
 }
 
 void ProtocolGame::parsePassPartyLeadership(NetworkMessage& msg)
 {
 	uint32_t targetID = msg.get<uint32_t>();
-	addGameTask([=, playerID = player->getID()]() { g_game.playerPassPartyLeadership(playerID, targetID); });
+	addGameTask([=, playerID = getCachedPlayerId()]() { g_game.playerPassPartyLeadership(playerID, targetID); });
 }
 
 void ProtocolGame::parseEnableSharedPartyExperience(NetworkMessage& msg)
 {
 	bool sharedExpActive = msg.getByte() == 1;
-	addGameTask([=, playerID = player->getID()]() { g_game.playerEnableSharedPartyExperience(playerID, sharedExpActive); });
+	addGameTask([=, playerID = getCachedPlayerId()]() { g_game.playerEnableSharedPartyExperience(playerID, sharedExpActive); });
 }
 
 void ProtocolGame::parseQuestLine(NetworkMessage& msg)
 {
 	uint16_t questID = msg.get<uint16_t>();
-	addGameTask([=, playerID = player->getID()]() { g_game.playerShowQuestLine(playerID, questID); });
+	addGameTask([=, playerID = getCachedPlayerId()]() { g_game.playerShowQuestLine(playerID, questID); });
 }
 
 void ProtocolGame::parseMarketLeave()
 {
-	addGameTask([playerID = player->getID()]() { g_game.playerLeaveMarket(playerID); });
+	addGameTask([playerID = getCachedPlayerId()]() { g_game.playerLeaveMarket(playerID); });
 }
 
 void ProtocolGame::parseMarketBrowse(NetworkMessage& msg)
@@ -1425,15 +1442,15 @@ void ProtocolGame::parseMarketBrowse(NetworkMessage& msg)
 	uint16_t browseId = msg.get<uint16_t>();
 	if (browseId == MARKETREQUEST_OWN_OFFERS)
 	{
-		g_dispatcher.addTask([playerID = player->getID()]() { g_game.playerBrowseMarketOwnOffers(playerID); });
+		addGameTask([playerID = getCachedPlayerId()]() { g_game.playerBrowseMarketOwnOffers(playerID); });
 	}
 	else if (browseId == MARKETREQUEST_OWN_HISTORY)
 	{
-		g_dispatcher.addTask([playerID = player->getID()]() { g_game.playerBrowseMarketOwnHistory(playerID); });
+		addGameTask([playerID = getCachedPlayerId()]() { g_game.playerBrowseMarketOwnHistory(playerID); });
 	}
 	else
 	{
-		g_dispatcher.addTask([=, playerID = player->getID()]() { g_game.playerBrowseMarket(playerID, browseId); });
+		addGameTask([=, playerID = getCachedPlayerId()]() { g_game.playerBrowseMarket(playerID, browseId); });
 	}
 }
 
@@ -1444,14 +1461,14 @@ void ProtocolGame::parseMarketCreateOffer(NetworkMessage& msg)
 	uint16_t amount = msg.get<uint16_t>();
 	uint32_t price = msg.get<uint32_t>();
 	bool anonymous = (msg.getByte() != 0);
-	addGameTask([=, playerID = player->getID()]() { g_game.playerCreateMarketOffer(playerID, type, spriteId, amount, price, anonymous); });
+	addGameTask([=, playerID = getCachedPlayerId()]() { g_game.playerCreateMarketOffer(playerID, type, spriteId, amount, price, anonymous); });
 }
 
 void ProtocolGame::parseMarketCancelOffer(NetworkMessage& msg)
 {
 	uint32_t timestamp = msg.get<uint32_t>();
 	uint16_t counter = msg.get<uint16_t>();
-	addGameTask([=, playerID = player->getID()]() { g_game.playerCancelMarketOffer(playerID, timestamp, counter); });
+	addGameTask([=, playerID = getCachedPlayerId()]() { g_game.playerCancelMarketOffer(playerID, timestamp, counter); });
 }
 
 void ProtocolGame::parseMarketAcceptOffer(NetworkMessage& msg)
@@ -1459,7 +1476,7 @@ void ProtocolGame::parseMarketAcceptOffer(NetworkMessage& msg)
 	uint32_t timestamp = msg.get<uint32_t>();
 	uint16_t counter = msg.get<uint16_t>();
 	uint16_t amount = msg.get<uint16_t>();
-	addGameTask([=, playerID = player->getID()]() { g_game.playerAcceptMarketOffer(playerID, timestamp, counter, amount); });
+	addGameTask([=, playerID = getCachedPlayerId()]() { g_game.playerAcceptMarketOffer(playerID, timestamp, counter, amount); });
 }
 
 void ProtocolGame::parseModalWindowAnswer(NetworkMessage& msg)
@@ -1467,19 +1484,19 @@ void ProtocolGame::parseModalWindowAnswer(NetworkMessage& msg)
 	uint32_t id = msg.get<uint32_t>();
 	uint8_t button = msg.getByte();
 	uint8_t choice = msg.getByte();
-	addGameTask([=, playerID = player->getID()]() { g_game.playerAnswerModalWindow(playerID, id, button, choice); });
+	addGameTask([=, playerID = getCachedPlayerId()]() { g_game.playerAnswerModalWindow(playerID, id, button, choice); });
 }
 
 void ProtocolGame::parseGameStoreRequest(NetworkMessage& /*msg*/)
 {
-	addGameTask([playerID = player->getID()]() { g_game.openPlayerStore(playerID); });
+	addGameTask([playerID = getCachedPlayerId()]() { g_game.openPlayerStore(playerID); });
 }
 
 void ProtocolGame::parseStoreSelectCategory(NetworkMessage& msg)
 {
 	msg.getByte(); // reserved byte
 	auto categoryName = std::string{ msg.getString() };
-	addGameTask([playerID = player->getID(), categoryName = std::move(categoryName)]()
+	addGameTask([playerID = getCachedPlayerId(), categoryName = std::move(categoryName)]()
 	{
 		g_game.playerSelectStoreCategory(playerID, categoryName);
 	});
@@ -1494,21 +1511,24 @@ void ProtocolGame::parseStoreBuyOffer(NetworkMessage& msg)
 	{
 		param = msg.getString();
 	}
-	addGameTask([=, playerID = player->getID(), paramCopy = std::string{ param }]() {
+	addGameTask([=, playerID = getCachedPlayerId(), paramCopy = std::string{ param }]()
+	{
 		g_game.playerPurchaseStoreOffer(playerID, offerId, offerType, paramCopy);
 	});
 }
 
 void ProtocolGame::parseStoreOpenHistory(NetworkMessage& /*msg*/)
 {
-	addGameTask([playerID = player->getID()]() {
+	addGameTask([playerID = getCachedPlayerId()]()
+	{
 		g_game.playerOpenStoreHistory(playerID, 0);
 	});
 }
 
 void ProtocolGame::parseStoreRequestHistory(NetworkMessage& /*msg*/)
 {
-	addGameTask([playerID = player->getID()]() {
+	addGameTask([playerID = getCachedPlayerId()]()
+	{
 		g_game.playerRequestStoreHistory(playerID, 0);
 	});
 }
@@ -1517,7 +1537,8 @@ void ProtocolGame::parseTransferCoins(NetworkMessage& msg)
 {
 	auto recipientName = std::string{ msg.getString() };
 	auto amount        = msg.get<uint16_t>();
-	addGameTask([=, playerID = player->getID()]() {
+	addGameTask([=, playerID = getCachedPlayerId()]()
+	{
 		g_game.playerTransferCoins(playerID, recipientName, amount);
 	});
 }
@@ -1525,14 +1546,14 @@ void ProtocolGame::parseTransferCoins(NetworkMessage& msg)
 void ProtocolGame::parseBrowseField(NetworkMessage& msg)
 {
 	Position pos = msg.getPosition();
-	addGameTask([=, playerID = player->getID()]() { g_game.playerBrowseField(playerID, pos); });
+	addGameTask([=, playerID = getCachedPlayerId()]() { g_game.playerBrowseField(playerID, pos); });
 }
 
 void ProtocolGame::parseSeekInContainer(NetworkMessage& msg)
 {
 	uint8_t containerId = msg.getByte();
 	uint16_t index = msg.get<uint16_t>();
-	addGameTask([=, playerID = player->getID()]() { g_game.playerSeekInContainer(playerID, containerId, index); });
+	addGameTask([=, playerID = getCachedPlayerId()]() { g_game.playerSeekInContainer(playerID, containerId, index); });
 }
 
 // Send methods
@@ -3997,7 +4018,7 @@ void ProtocolGame::parseExtendedOpcode(NetworkMessage& msg)
 	auto buffer = msg.getString();
 
 	// process additional opcodes via lua script event
-	addGameTask([=, playerID = player->getID(), buffer = std::string{ buffer }]() { g_game.parsePlayerExtendedOpcode(playerID, opcode, buffer); });
+	addGameTask([=, playerID = getCachedPlayerId(), buffer = std::string{ buffer }]() { g_game.parsePlayerExtendedOpcode(playerID, opcode, buffer); });
 }
 
 void ProtocolGame::sendOpenStore(const PlayerPtr& storePlayer)

@@ -40,12 +40,14 @@
 #ifndef FS_PROTOCOLGAME_H
 #define FS_PROTOCOLGAME_H
 
-#include "protocol.h"
 #include "chat.h"
 #include "creature.h"
-#include "tasks.h"
-#include "storewindow.h"
 #include "knowncreaturecache.h"
+#include "protocol.h"
+#include "storewindow.h"
+#include "tasks.h"
+
+#include <atomic>
 
 class NetworkMessage;
 class Player;
@@ -443,35 +445,59 @@ class ProtocolGame final : public Protocol
 
 		friend class Player;
 
+		[[nodiscard]] bool canExecutePlayerTask() const;
+		[[nodiscard]] uint32_t getCachedPlayerId() const noexcept
+		{
+			return cachedPlayerId.load(std::memory_order_acquire);
+		}
+
 		// Helpers so we don't need to bind every time
 		template <typename Callable>
 		void addGameTask(Callable&& function) {
-			g_dispatcher.addTask(createTask(std::forward<Callable>(function)));
+			g_dispatcher.addTask(createTask([thisPtr = getThis(), fn = std::forward<Callable>(function)]() mutable
+			{
+				if (not thisPtr->canExecutePlayerTask())
+				{
+					return;
+				}
+				fn();
+			}));
 		}
 
 		template <typename Callable>
 		void addGameTaskTimed(uint32_t delay, Callable&& function) {
-			g_dispatcher.addTask(createTask(delay, std::forward<Callable>(function)));
+			g_dispatcher.addTask(createTask(delay, [thisPtr = getThis(), fn = std::forward<Callable>(function)]() mutable
+			{
+				if (not thisPtr->canExecutePlayerTask())
+				{
+					return;
+				}
+				fn();
+			}));
 		}
 
 		BlackTek::Net::KnownCreatureCache<1300, 2048> knownCreatureSet;
-		ShopInfoList shopItemList;
-		PlayerPtr player = nullptr;
-		std::string account_name{};
-		std::string account_password{};
-		std::string character_name{};
-		Position spawn_position{};
-		uint32_t town_id = 0;
-		uint32_t character_choice = 0;
-		uint32_t vocation_id = 0;
-		uint32_t eventConnect = 0;
-		uint32_t challengeTimestamp = 0;
-		uint16_t version = CLIENT_VERSION_MIN;
+		ShopInfoList			shopItemList;
+		PlayerPtr				player = nullptr;
+		std::string				account_name{};
+		std::string				account_password{};
+		std::string				character_name{};
+		Position				spawn_position{};
+		uint32_t				town_id = 0;
+		uint32_t				character_choice = 0;
+		uint32_t				vocation_id = 0;
+		uint32_t				eventConnect = 0;
+		std::atomic<uint32_t>	cachedPlayerId{ 0 };
+		std::atomic<uint32_t>	challengeTimestamp{ 0 };
+		uint16_t				version = CLIENT_VERSION_MIN;
 
-		uint8_t challengeRandom = 0;
+		std::atomic<uint8_t>	challengeRandom{ 0 };
+		std::atomic<bool>		challengeReady{ false };
+		std::atomic<bool>		cachedIsAccountManager{ false };
+		std::atomic<bool>		cachedIsPublicAccountManager{ false };
 
-		bool debugAssertSent = false;
-		bool acceptPackets = false;
+		bool				debugAssertSent = false;
+		std::atomic<bool>	acceptPackets{ false };
 };
 
 #endif
