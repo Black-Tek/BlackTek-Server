@@ -6501,15 +6501,22 @@ void Game::creature_think_cycle() noexcept
 {
     auto& checkCreatureList = slots_[current_slot_];
     current_slot_ = (current_slot_ + 1) % MaxCreatureThinkSlots;
-	auto valid_creatures = checkCreatureList
-		| std::views::filter([](const auto& creature) { return creature and creature->creatureCheck; })
-		| std::views::filter([](const auto& creature) { return creature->getHealth() > 0; });
+	auto valid_creatures = checkCreatureList | std::views::filter([](const auto& creature) { return creature and creature->creatureCheck and not creature->isRemoved(); }) |
+		std::views::filter([](const auto& creature) { return creature->getHealth() > 0; });
 
-    for (auto& creature : valid_creatures)
+	for (auto& creature : valid_creatures)
     {
         creature->onThink(1000);
-        creature->onAttacking(1000);
-        creature->executeConditions(1000);
+		if (creature->isRemoved() or creature->getHealth() <= 0)
+		{
+			continue;
+		}
+		creature->onAttacking(1000);
+		if (creature->isRemoved() or creature->getHealth() <= 0)
+		{
+			continue;
+		}
+		creature->executeConditions(1000);
     }
 
     std::erase_if(checkCreatureList, [](const auto& creature) 
