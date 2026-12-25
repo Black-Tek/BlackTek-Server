@@ -2242,6 +2242,8 @@ void Player::onRemoveContainerItem(ContainerPtr container, ItemPtr item)
 	if (tradeState != TRADE_TRANSFER)
 	{
 		checkTradeState(item);
+		if (container)
+			checkTradeState(container->getOwner());
 
 		if (tradeItem)
 		{

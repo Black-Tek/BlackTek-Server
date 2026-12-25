@@ -185,6 +185,7 @@ void ItemContainer::addItem(const ItemPtr& item)
 	itemlist.push_back(item);
 	item->setContainerParent(getOwner());
 	propagateHoldingCreatureTo(item);
+	ammoCount += item->getItemCount();
 }
 
 void ItemContainer::propagateHoldingCreatureTo(const ItemPtr& item) const
@@ -884,7 +885,6 @@ void ItemContainer::addItemBack(ItemPtr& item)
 	addItem(item);
 	auto ownerItem = getOwner();
 	updateItemWeight(ownerItem, item->getWeight());
-	ammoCount += item->getItemCount();
 
 	if (isGenuinelyPlaced(ownerItem))
 		onAddContainerItem(ownerItem, item);
@@ -900,12 +900,13 @@ void ItemContainer::updateItem(const ItemPtr& item, uint16_t itemId, uint32_t co
 	if (item == nullptr)
 		return /*RETURNVALUE_NOTPOSSIBLE*/;
 
-	ammoCount += count;
-	ammoCount -= item->getItemCount();
-
+	const uint32_t oldCount = item->getItemCount();
 	const int32_t oldWeight = item->getWeight();
 	item->setID(itemId);
 	item->setSubType(count);
+	ammoCount += item->getItemCount();
+	ammoCount -= oldCount;
+
 	auto ownerItem = getOwner();
 	updateItemWeight(ownerItem, -oldWeight + item->getWeight());
 
@@ -952,7 +953,7 @@ void ItemContainer::removeItem(const ItemPtr& item, uint32_t count)
 
 	auto ownerItem = getOwner();
 
-	if (item->isStackable() and count != item->getItemCount())
+	if (item->isStackable() and count < item->getItemCount())
 	{
 		uint8_t newCount = static_cast<uint8_t>(std::max<int32_t>(0, item->getItemCount() - count));
 		const int32_t oldWeight = item->getWeight();
@@ -968,11 +969,11 @@ void ItemContainer::removeItem(const ItemPtr& item, uint32_t count)
 		updateItemWeight(ownerItem, -static_cast<int32_t>(item->getWeight()));
 		ammoCount -= item->getItemCount();
 
-		if (isGenuinelyPlaced(ownerItem))
-			onRemoveContainerItem(ownerItem, index, item);
-
 		item->clearParent();
 		itemlist.erase(itemlist.begin() + index);
+
+		if (isGenuinelyPlaced(ownerItem))
+			onRemoveContainerItem(ownerItem, index, item);
 	}
 }
 

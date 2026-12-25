@@ -1077,7 +1077,7 @@ void Tile::removeItem(const ItemPtr& item, uint32_t count, std::span<const Creat
 			return;
 		}
 
-		if (itemType.stackable and count != item->getItemCount())
+		if (itemType.stackable and count < item->getItemCount())
 		{
 			const uint8_t newCount = static_cast<uint8_t>(std::max<int32_t>(0, static_cast<int32_t>(item->getItemCount() - count)));
 			item->setItemCount(newCount);
