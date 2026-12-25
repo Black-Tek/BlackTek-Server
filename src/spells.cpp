@@ -682,18 +682,22 @@ bool InstantSpell::playerCastInstant(const PlayerPtr& player, std::string& param
 
 		if (hasParam) {
 			PlayerPtr playerTarget = nullptr;
-			ReturnValue ret = g_game.getPlayerByNameWildcard(param);
+			ReturnValue ret = g_game.getPlayerByNameWildcard(param, playerTarget);
 
-			if (playerTarget && playerTarget->isAccessPlayer() && !player->isAccessPlayer()) {
+			if (playerTarget and playerTarget->isAccessPlayer() and not player->isAccessPlayer())
+			{
 				playerTarget = nullptr;
+				ret = RETURNVALUE_PLAYERWITHTHISNAMEISNOTONLINE;
 			}
 
 			target = playerTarget;
-			if (!target || target->isRemoved() || target->isDead()) {
-				if (!casterTargetOrDirection) {
+			if (not target or target->isRemoved() or target->isDead())
+			{
+				if (not casterTargetOrDirection)
+				{
 					addCooldowns(player);
 
-					player->sendCancelMessage(ret);
+					player->sendCancelMessage(ret != RETURNVALUE_NOERROR ? ret : RETURNVALUE_PLAYERWITHTHISNAMEISNOTONLINE);
 					g_game.addMagicEffect(player->getPosition(), CONST_ME_POFF);
 					return false;
 				}
@@ -735,7 +739,7 @@ bool InstantSpell::playerCastInstant(const PlayerPtr& player, std::string& param
 	} else if (hasParam) {
 		if (getHasPlayerNameParam()) {
 			PlayerPtr playerTarget = nullptr;
-			ReturnValue ret = g_game.getPlayerByNameWildcard(param);
+			ReturnValue ret = g_game.getPlayerByNameWildcard(param, playerTarget);
 
 			if (ret != RETURNVALUE_NOERROR) {
 				addCooldowns(player);
@@ -745,7 +749,8 @@ bool InstantSpell::playerCastInstant(const PlayerPtr& player, std::string& param
 				return false;
 			}
 
-			if (playerTarget && (!playerTarget->isAccessPlayer() || player->isAccessPlayer())) {
+			if (playerTarget and (not playerTarget->isAccessPlayer() or player->isAccessPlayer()))
+			{
 				param = playerTarget->getName();
 			}
 		}

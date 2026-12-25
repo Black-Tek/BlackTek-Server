@@ -584,27 +584,29 @@ PlayerPtr Game::getPlayerByGUID(const uint32_t& guid)
 	return it->second;
 }
 
-ReturnValue Game::getPlayerByNameWildcard(const std::string& s)
+ReturnValue Game::getPlayerByNameWildcard(const std::string& s, PlayerPtr& player)
 {
-	bool found = false;
-	size_t strlen = s.length();
-	if (strlen == 0 || strlen > PLAYER_NAME_LENGTH) {
+	player = nullptr;
+	const size_t strlen = s.length();
+	if (strlen == 0 or strlen > PLAYER_NAME_LENGTH)
+	{
 		return RETURNVALUE_PLAYERWITHTHISNAMEISNOTONLINE;
 	}
 
 	if (s.back() == '~') {
-		const std::string& query = asLowerCaseString(s.substr(0, strlen - 1));
+		const std::string query = asLowerCaseString(s.substr(0, strlen - 1));
 		std::string result;
 		if (const ReturnValue ret = wildcardTree.findOne(query, result); ret != RETURNVALUE_NOERROR) {
 			return ret;
 		}
 
-		found = getPlayerByName(result) ? true : false;
+		player = getPlayerByName(result);
 	} else {
-		found = getPlayerByName(s) ? true : false;
+		player = getPlayerByName(s);
 	}
 
-	if (!found) {
+	if (not player)
+	{
 		return RETURNVALUE_PLAYERWITHTHISNAMEISNOTONLINE;
 	}
 

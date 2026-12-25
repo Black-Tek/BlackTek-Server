@@ -375,9 +375,10 @@ class Game
 		/**
 		  * Returns a player based on a string name identifier, with support for the "~" wildcard.
 		  * \param s is the name identifier, with or without wildcard
-		  * \return "RETURNVALUE_PLAYERWITHTHISNAMEISNOTONLINE" or "RETURNVALUE_NAMEISTOOAMBIGIOUS"
+		  * \param player is set to the matched player when found
+		  * \return "RETURNVALUE_NOERROR", "RETURNVALUE_PLAYERWITHTHISNAMEISNOTONLINE", or "RETURNVALUE_NAMEISTOOAMBIGIOUS"
 		  */
-		ReturnValue getPlayerByNameWildcard(const std::string& s);
+		ReturnValue getPlayerByNameWildcard(const std::string& s, PlayerPtr& player);
 
 		/**
 		  * Returns a player based on an account number identifier

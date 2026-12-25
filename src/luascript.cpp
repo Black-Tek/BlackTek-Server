@@ -11988,12 +11988,12 @@ int LuaScriptInterface::luaPlayerCreate(lua_State* L)
 			player = g_game.getPlayerByGUID(id);
 		}
 	} else if (isString(L, 2)) {
-		if (const ReturnValue ret = g_game.getPlayerByNameWildcard(getString(L, 2)); ret != RETURNVALUE_NOERROR) {
+		if (const ReturnValue ret = g_game.getPlayerByNameWildcard(getString(L, 2), player); ret != RETURNVALUE_NOERROR)
+		{
 			lua_pushnil(L);
 			lua_pushinteger(L, ret);
 			return 2;
 		}
-		player = g_game.getPlayerByName(getString(L, 2));
 	} else if (isUserdata(L, 2)) {
 		if (getUserdataType(L, 2) != LuaData_Player) {
 			lua_pushnil(L);
