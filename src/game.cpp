@@ -1485,6 +1485,12 @@ ReturnValue Game::internalMoveItem(BlackTek::ItemLocation fromLocation,
 	ContainerPtr fromContainer = fromLocation.containerItem ? fromLocation.containerItem->getContainer() : nullptr;
 	ContainerPtr toContainer = toLocation.containerItem ? toLocation.containerItem->getContainer() : nullptr;
 
+	if ((not fromContainer and not fromLocation.tile and not fromLocation.player) or
+		(not toContainer and not toLocation.tile and not toLocation.player))
+	{
+		return RETURNVALUE_NOTPOSSIBLE;
+	}
+
 	struct SwapRollbackGuard
 	{
 		ItemPtr&						swappedItem;
@@ -1727,7 +1733,7 @@ ReturnValue Game::internalMoveItem(BlackTek::ItemLocation fromLocation,
 					}
 				}
 
-				int32_t newToItemIndex;
+				int32_t newToItemIndex = -1;
 				if (fromContainer)
 				{
 					newToItemIndex = fromContainer->getItemIndex(toItem);
@@ -1736,7 +1742,7 @@ ReturnValue Game::internalMoveItem(BlackTek::ItemLocation fromLocation,
 				{
 					newToItemIndex = fromLocation.tile->getItemStackIndex(toItem);
 				}
-				else
+				else if (fromLocation.player)
 				{
 					newToItemIndex = fromLocation.player->getItemSlotIndex(toItem);
 				}
@@ -1751,7 +1757,7 @@ ReturnValue Game::internalMoveItem(BlackTek::ItemLocation fromLocation,
 					{
 						fromLocation.tile->notifyItemAdded(toItem, toLocation, newToItemIndex);
 					}
-					else
+					else if (fromLocation.player)
 					{
 						fromLocation.player->notifyItemAdded(toItem, toLocation, newToItemIndex);
 					}
@@ -1765,7 +1771,7 @@ ReturnValue Game::internalMoveItem(BlackTek::ItemLocation fromLocation,
 				{
 					ret = toLocation.tile->canAddItem(item, flags, nullptr);
 				}
-				else
+				else if (toLocation.player)
 				{
 					ret = toLocation.player->canAddItem(index, item, count, flags);
 					if (ret == RETURNVALUE_NOERROR)
@@ -2141,15 +2147,22 @@ ReturnValue Game::internalAddItem(BlackTek::ItemLocation toLocation, ItemPtr ite
 	{
 		toLocation = toLocation.player->resolveItemDestination(index, item, toItem, flags);
 	}
-	else if (auto toItemContainer = toLocation.containerItem->getContainer())
+	else if (toLocation.containerItem)
 	{
-		toLocation = toItemContainer->resolveItemDestination(index, item, toItem, flags);
+		if (auto toItemContainer = toLocation.containerItem->getContainer())
+		{
+			toLocation = toItemContainer->resolveItemDestination(index, item, toItem, flags);
+		}
 	}
 
 	ContainerPtr toContainer = toLocation.containerItem ? toLocation.containerItem->getContainer() : nullptr;
+	if (not toContainer and not toLocation.tile and not toLocation.player)
+	{
+		return RETURNVALUE_NOTPOSSIBLE;
+	}
 
 	//check if we can add this item
-	ReturnValue ret;
+	ReturnValue ret = RETURNVALUE_NOTPOSSIBLE;
 	if (toContainer)
 	{
 		ret = toContainer->canAddItem(index, item, item->getItemCount(), flags);
@@ -2158,7 +2171,7 @@ ReturnValue Game::internalAddItem(BlackTek::ItemLocation toLocation, ItemPtr ite
 	{
 		ret = toLocation.tile->canAddItem(item, flags, nullptr);
 	}
-	else
+	else if (toLocation.player)
 	{
 		ret = toLocation.player->canAddItem(index, item, item->getItemCount(), flags);
 		if (ret == RETURNVALUE_NOERROR)
@@ -2341,7 +2354,7 @@ ReturnValue Game::internalAddItem(BlackTek::ItemLocation toLocation, ItemPtr ite
 			toLocation.player->addInventoryItem(index, item);
 		}
 
-		int32_t itemIndex;
+		int32_t itemIndex = -1;
 		if (toContainer)
 		{
 			itemIndex = toContainer->getItemIndex(item);
@@ -2350,7 +2363,7 @@ ReturnValue Game::internalAddItem(BlackTek::ItemLocation toLocation, ItemPtr ite
 		{
 			itemIndex = toLocation.tile->getItemStackIndex(item);
 		}
-		else
+		else if (toLocation.player)
 		{
 			itemIndex = toLocation.player->getItemSlotIndex(item);
 		}
@@ -2365,7 +2378,7 @@ ReturnValue Game::internalAddItem(BlackTek::ItemLocation toLocation, ItemPtr ite
 			{
 				toLocation.tile->notifyItemAdded(item, {}, itemIndex, spectators_span);
 			}
-			else
+			else if (toLocation.player)
 			{
 				toLocation.player->notifyItemAdded(item, {}, itemIndex);
 			}
@@ -2419,9 +2432,13 @@ ReturnValue Game::internalRemoveItem(ItemPtr item, int32_t count /*= -1*/, bool 
 	}
 
 	ContainerPtr container = location.containerItem ? location.containerItem->getContainer() : nullptr;
+	if (not container and not location.tile and not location.player)
+	{
+		return RETURNVALUE_NOTPOSSIBLE;
+	}
 
 	//check if we can remove this item
-	ReturnValue ret;
+	ReturnValue ret = RETURNVALUE_NOTPOSSIBLE;
 	if (container)
 	{
 		ret = container->canRemoveItem(item, count, flags | FLAG_IGNORENOTMOVEABLE);
@@ -2430,7 +2447,7 @@ ReturnValue Game::internalRemoveItem(ItemPtr item, int32_t count /*= -1*/, bool 
 	{
 		ret = location.tile->canRemoveItem(item, count, flags | FLAG_IGNORENOTMOVEABLE);
 	}
-	else
+	else if (location.player)
 	{
 		ret = location.player->canRemoveItem(item, count, flags | FLAG_IGNORENOTMOVEABLE);
 	}
@@ -2447,7 +2464,7 @@ ReturnValue Game::internalRemoveItem(ItemPtr item, int32_t count /*= -1*/, bool 
 
 	if (not test)
 	{
-		int32_t index;
+		int32_t index = -1;
 		if (container)
 		{
 			index = container->getItemIndex(item);
@@ -2456,7 +2473,7 @@ ReturnValue Game::internalRemoveItem(ItemPtr item, int32_t count /*= -1*/, bool 
 		{
 			index = location.tile->getItemStackIndex(item);
 		}
-		else
+		else if (location.player)
 		{
 			index = location.player->getItemSlotIndex(item);
 		}
@@ -2470,7 +2487,7 @@ ReturnValue Game::internalRemoveItem(ItemPtr item, int32_t count /*= -1*/, bool 
 		{
 			location.tile->removeItem(item, count);
 		}
-		else
+		else if (location.player)
 		{
 			location.player->removeInventoryItem(item, count);
 		}
@@ -2498,7 +2515,7 @@ ReturnValue Game::internalRemoveItem(ItemPtr item, int32_t count /*= -1*/, bool 
 		{
 			location.tile->notifyItemRemoved(item, {}, index);
 		}
-		else
+		else if (location.player)
 		{
 			location.player->notifyItemRemoved(item, {}, index);
 		}
@@ -2836,8 +2853,12 @@ ItemPtr Game::transformItem(const ItemPtr& item, const uint16_t newId, const int
 	}
 
 	ContainerPtr container = location.containerItem ? location.containerItem->getContainer() : nullptr;
+	if (not container and not location.tile and not location.player)
+	{
+		return item;
+	}
 
-	int32_t itemIndex;
+	int32_t itemIndex = -1;
 	if (container)
 	{
 		itemIndex = container->getItemIndex(item);
@@ -2846,7 +2867,7 @@ ItemPtr Game::transformItem(const ItemPtr& item, const uint16_t newId, const int
 	{
 		itemIndex = location.tile->getItemStackIndex(item);
 	}
-	else
+	else if (location.player)
 	{
 		itemIndex = location.player->getItemSlotIndex(item);
 	}
