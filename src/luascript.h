@@ -467,11 +467,12 @@ class LuaScriptInterface
 			return static_cast<T>(num);
 		}
 
-		template<typename T>
-		static T getNumber(lua_State *L, int32_t arg, T defaultValue)
+		template <typename T>
+		static T getNumber(lua_State* L, int32_t arg, T defaultValue)
 		{
 			const auto parameters = lua_gettop(L);
-			if (parameters == 0 || arg > parameters) {
+			if (parameters == 0 or arg > parameters or lua_isnoneornil(L, arg) or not lua_isnumber(L, arg))
+			{
 				return defaultValue;
 			}
 			return getNumber<T>(L, arg);

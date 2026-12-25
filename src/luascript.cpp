@@ -5110,26 +5110,63 @@ int LuaScriptInterface::luaUserdataCompare(lua_State* L)
 int LuaScriptInterface::luaIsType(lua_State* L)
 {
 	// isType(derived, base)
-	lua_getmetatable(L, -2);
-	lua_getmetatable(L, -2);
-
-	lua_rawgeti(L, -2, 'p');
-	uint_fast8_t parentsB = getNumber<uint_fast8_t>(L, 1);
-
-	lua_rawgeti(L, -3, 'h');
-	size_t hashB = getNumber<size_t>(L, 1);
-
-	lua_rawgeti(L, -3, 'p');
-	uint_fast8_t parentsA = getNumber<uint_fast8_t>(L, 1);
-	for (uint_fast8_t i = parentsA; i < parentsB; ++i) {
-		lua_getfield(L, -3, "__index");
-		lua_replace(L, -4);
+	if (lua_gettop(L) < 2)
+	{
+		pushBoolean(L, false);
+		return 1;
 	}
 
-	lua_rawgeti(L, -4, 'h');
-	size_t hashA = getNumber<size_t>(L, 1);
+	if (not lua_getmetatable(L, 1))
+	{
+		pushBoolean(L, false);
+		return 1;
+	}
+	const int mtDerived = lua_gettop(L);
 
-	pushBoolean(L, hashA == hashB);
+	if (not lua_getmetatable(L, 2))
+	{
+		lua_pop(L, 1);
+		pushBoolean(L, false);
+		return 1;
+	}
+	const int mtBase = lua_gettop(L);
+
+	lua_rawgeti(L, mtDerived, 'p');
+	const auto parentsDerived = getNumber<uint_fast8_t>(L, -1);
+	lua_pop(L, 1);
+
+	lua_rawgeti(L, mtBase, 'p');
+	const auto parentsBase = getNumber<uint_fast8_t>(L, -1);
+	lua_pop(L, 1);
+
+	lua_rawgeti(L, mtBase, 'h');
+	const auto hashBase = getNumber<size_t>(L, -1);
+	lua_pop(L, 1);
+
+	if (parentsDerived < parentsBase)
+	{
+		lua_pop(L, 2);
+		pushBoolean(L, false);
+		return 1;
+	}
+
+	for (uint_fast8_t i = parentsBase; i < parentsDerived; ++i)
+	{
+		lua_getfield(L, mtDerived, "__index");
+		if (not lua_istable(L, -1))
+		{
+			lua_pop(L, 3);
+			pushBoolean(L, false);
+			return 1;
+		}
+		lua_replace(L, mtDerived);
+	}
+
+	lua_rawgeti(L, mtDerived, 'h');
+	const auto hashDerived = getNumber<size_t>(L, -1);
+	lua_pop(L, 3);
+
+	pushBoolean(L, hashDerived != 0 and hashDerived == hashBase);
 	return 1;
 }
 
