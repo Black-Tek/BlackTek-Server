@@ -1018,13 +1018,14 @@ bool Map::getPathMatching(CreaturePtr& creature, std::vector<Direction>& dirList
         }
         else
         {
-            direction_count = 8;
-            neighbors = *allNeighbors;
+			direction_count = fpp.allowDiagonal ? 8 : 4;
+			neighbors = *allNeighbors;
         }
 
         const int_fast32_t parent_g_score = node->g_score;
+		bool searchExhausted = false;
 
-        for (uint_fast32_t i = 0; i < direction_count; ++i)
+		for (uint_fast32_t i = 0; i < direction_count; ++i)
         {
             position.x = x + *neighbors++;
             position.y = y + *neighbors++;
@@ -1075,14 +1076,20 @@ bool Map::getPathMatching(CreaturePtr& creature, std::vector<Direction>& dirList
                 {
                     if (found)
                     {
-                        break;
+						searchExhausted = true;
+						break;
                     }
                     return false;
                 }
             }
         }
 
-        nodes.CloseNode(node);
+		if (searchExhausted)
+		{
+			break;
+		}
+
+		nodes.CloseNode(node);
     }
 
     if (not found)
