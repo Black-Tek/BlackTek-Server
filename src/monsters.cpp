@@ -166,8 +166,15 @@ MonsterType* Monsters::getMonsterType(const std::string& name, bool loadFromFile
 bool Monsters::reload()
 {
 	loaded = false;
+	for (auto& [key, mType] : monsters)
+	{
+		mType.info.attackSpells.clear();
+		mType.info.defenseSpells.clear();
+	}
 	BeginReload();
-	return g_scripts->loadScripts("monster", false, true);
+	const bool result = g_scripts->loadScripts("monster", false, true);
+	loaded = result;
+	return result;
 }
 
 static RaceType_t parseRaceType(std::string_view str)

@@ -941,8 +941,11 @@ bool Creature::setAttackedCreature(const CreaturePtr& creature)
 		}
 
 		attackedCreature = creature;
-		onAttackedCreature(getAttackedCreature());
-		getAttackedCreature()->onAttacked();
+		onAttackedCreature(creature);
+		if (const auto& currentTarget = getAttackedCreature())
+		{
+			currentTarget->onAttacked();
+		}
 
 		if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getPosition()))
 			spawnOverlay->Trigger(getCreature(), Zones::SpawnTrigger::EnterBattle);

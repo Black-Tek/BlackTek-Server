@@ -74,11 +74,18 @@ std::optional<std::shared_ptr<CustomSkill>> Npcs::getNpcSkill(std::string_view s
 // and assigning it later down the line of execution perhaps?
 SkillRegistry Npcs::getRegisteredSkills(std::string npc_name)
 {
+	SkillRegistry cloned;
 	if (auto it = npc_skills.find(npc_name); it != npc_skills.end())
 	{
-		return it->second;
+		for (const auto& [skillName, skill] : it->second)
+		{
+			if (skill)
+			{
+				cloned.try_emplace(skillName, std::make_shared<CustomSkill>(*skill));
+			}
+		}
 	}
-	return SkillRegistry();
+	return cloned;
 }
 
 void Npcs::reload()
@@ -103,7 +110,19 @@ NpcPtr Npc::createNpc(const std::string& name)
 		return nullptr;
 	}
 
-	npc->setCustomSkills(Npcs::getRegisteredSkills(name));
+	for (auto& [skillName, skill] : Npcs::getRegisteredSkills(npc->getName()))
+	{
+		npc->giveCustomSkill(skillName, std::move(skill));
+	}
+
+	if (npc->getName() != name)
+	{
+		for (auto& [skillName, skill] : Npcs::getRegisteredSkills(name))
+		{
+			npc->giveCustomSkill(skillName, std::move(skill));
+		}
+	}
+
 	return npc;
 }
 
@@ -335,7 +354,11 @@ bool Npc::loadFromXml()
 			}
 
 			auto npc_skill = Components::Skills::CustomSkill::make_skill(level, formula, max, multiplier, threshold, difficulty);
-			Npcs::addNpcSkill(name, skill_name, npc_skill);
+			if (npc_skill)
+			{
+				Npcs::addNpcSkill(name, skill_name, std::make_shared<CustomSkill>(*npc_skill));
+				giveCustomSkill(skill_name, std::move(npc_skill));
+			}
 		}
 	}
 
