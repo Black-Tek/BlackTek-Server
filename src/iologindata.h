@@ -87,18 +87,18 @@ class IOLoginData
 	private:
 		using ItemMap = std::map<uint32_t, std::pair<ItemPtr, uint32_t>>;
 
-		static void loadItems(ItemMap& itemMap, const DBResult_ptr& result);
-		static bool saveItems(const PlayerConstPtr& player, const ItemBlockList& itemList, DBInsert& query_insert, PropWriteStream& propWriteStream);
-		static bool saveAugments(const PlayerConstPtr& player, DBInsert& query_insert, PropWriteStream& augmentStream);
-		static void loadPlayerAugments(std::vector<std::shared_ptr<BlackTek::Augment>>& augmentList, const DBResult_ptr& result);
-		static void serializeCustomSkills(const PlayerConstPtr player, DBInsert query, PropWriteStream& binary_stream);
-		static void serializeCustomStats(PlayerPtr player, DBInsert query, PropWriteStream& binary_stream);
-		static void serializeCustomStats(ItemPtr item, DBInsert query, PropWriteStream& binary_stream);
-		static void serializeCustomSkills(const ItemConstPtr item, DBInsert query, PropWriteStream& binary_stream);
-		static SkillRegistry deserializeCustomSkills(PropStream binary_stream);
-		static StatRegistry deserializeCustomStats(PropStream binary_stream);
-		static bool savePlayerCustomSkills(const PlayerConstPtr& player, DBInsert& query_insert, PropWriteStream& binary_stream);
-		static bool savePlayerCustomStats(const PlayerPtr& player, DBInsert& query_insert, PropWriteStream& binary_stream);
+		static void				loadItems(ItemMap& itemMap, const DBResult_ptr& result);
+		static bool				saveItems(const PlayerConstPtr& player, const ItemBlockList& itemList, DBInsert& query_insert, PropWriteStream& propWriteStream);
+		static bool				saveAugments(const PlayerConstPtr& player, DBInsert& query_insert, PropWriteStream& augmentStream);
+		static void				loadPlayerAugments(std::vector<std::shared_ptr<BlackTek::Augment>>& augmentList, const DBResult_ptr& result);
+		static void				serializeCustomSkills(const PlayerConstPtr& player, PropWriteStream& binary_stream);
+		static void				serializeCustomStats(const PlayerPtr& player, PropWriteStream& binary_stream);
+		static void				serializeCustomStats(const ItemPtr& item, PropWriteStream& binary_stream);
+		static void				serializeCustomSkills(const ItemConstPtr& item, PropWriteStream& binary_stream);
+		static SkillRegistry	deserializeCustomSkills(PropStream binary_stream);
+		static StatRegistry		deserializeCustomStats(PropStream binary_stream);
+		static bool				savePlayerCustomSkills(const PlayerConstPtr& player, DBInsert& query_insert, PropWriteStream& binary_stream);
+		static bool				savePlayerCustomStats(const PlayerPtr& player, DBInsert& query_insert, PropWriteStream& binary_stream);
 };
 
 #endif

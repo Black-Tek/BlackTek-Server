@@ -166,8 +166,8 @@ namespace Components {
                 return _formula;
             }
 
-            bool addPoints(uint32_t points) noexcept
-            {
+			bool addPoints(uint64_t points) noexcept
+			{
                 [[unlikely]]
                 if (not points) 
                 {
@@ -196,7 +196,7 @@ namespace Components {
 					uint64_t excess_points = (points_required > temp_current_points) ? (points_required - temp_current_points) : 0;
 					if (points >= excess_points)
                     {
-						points -= static_cast<uint32_t>(excess_points);
+						points -= excess_points;
 						temp_level++;
                         temp_current_points = 0;
                     }

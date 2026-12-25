@@ -230,7 +230,7 @@ void IOLoginData::loadPlayerAugments(std::vector<std::shared_ptr<BlackTek::Augme
 	}
 }
 
-void IOLoginData::serializeCustomSkills(const PlayerConstPtr player, DBInsert query, PropWriteStream& binary_stream)
+void IOLoginData::serializeCustomSkills(const PlayerConstPtr& player, PropWriteStream& binary_stream)
 {
 	binary_stream.write<uint32_t>(player->getCustomSkills().size());
 	for (const auto& [name, skill] : player->getCustomSkills())
@@ -247,7 +247,7 @@ void IOLoginData::serializeCustomSkills(const PlayerConstPtr player, DBInsert qu
 	}
 }
 
-void IOLoginData::serializeCustomStats(PlayerPtr player, DBInsert query, PropWriteStream& binary_stream)
+void IOLoginData::serializeCustomStats(const PlayerPtr& player, PropWriteStream& binary_stream)
 {
 	binary_stream.write<uint32_t>(player->getCustomStats().size());
 	for (const auto& [id, stat] : player->getCustomStats())
@@ -268,7 +268,7 @@ void IOLoginData::serializeCustomStats(PlayerPtr player, DBInsert query, PropWri
 	}
 }
 
-void IOLoginData::serializeCustomStats(ItemPtr item, DBInsert query, PropWriteStream& binary_stream)
+void IOLoginData::serializeCustomStats(const ItemPtr& item, PropWriteStream& binary_stream)
 {
 	binary_stream.write<uint32_t>(item->getCustomStats().size());
 	for (const auto& [id, stat] : item->getCustomStats())
@@ -289,7 +289,7 @@ void IOLoginData::serializeCustomStats(ItemPtr item, DBInsert query, PropWriteSt
 	}
 }
 
-void IOLoginData::serializeCustomSkills(const ItemConstPtr item, DBInsert query, PropWriteStream& binary_stream)
+void IOLoginData::serializeCustomSkills(const ItemConstPtr& item, PropWriteStream& binary_stream)
 {
 	binary_stream.write<uint32_t>(item->getCustomSkills().size());
 	for (const auto& [name, skill] : item->getCustomSkills())
@@ -447,7 +447,7 @@ bool IOLoginData::savePlayerCustomSkills(const PlayerConstPtr& player, DBInsert&
 	const uint32_t skill_count = skills.size();
 	binary_stream.clear();
 
-	IOLoginData::serializeCustomSkills(player, query_insert, binary_stream);
+	IOLoginData::serializeCustomSkills(player, binary_stream);
 
 	auto skills_blob = binary_stream.getStream();
 
@@ -466,7 +466,7 @@ bool IOLoginData::savePlayerCustomStats(const PlayerPtr& player, DBInsert& query
 	const uint32_t stat_count = stats.size();
 	binary_stream.clear();
 
-	IOLoginData::serializeCustomStats(player, query_insert, binary_stream);
+	IOLoginData::serializeCustomStats(player, binary_stream);
 
 	auto stats_blob = binary_stream.getStream();
 
@@ -1116,13 +1116,13 @@ bool IOLoginData::saveItems(const PlayerConstPtr& player, const ItemBlockList& i
 
 		auto skill_stream = PropWriteStream();
 
-		IOLoginData::serializeCustomSkills(item, query_insert, skill_stream);
+		IOLoginData::serializeCustomSkills(item, skill_stream);
 
 		const auto& skill_data = skill_stream.getStream();
 
 		auto stat_stream = PropWriteStream();
 
-		IOLoginData::serializeCustomStats(item, query_insert, stat_stream);
+		IOLoginData::serializeCustomStats(item, stat_stream);
 
 		const auto& stat_data = stat_stream.getStream();
 
@@ -1176,13 +1176,13 @@ bool IOLoginData::saveItems(const PlayerConstPtr& player, const ItemBlockList& i
 
 			auto skill_stream = PropWriteStream();
 
-			IOLoginData::serializeCustomSkills(item, query_insert, skill_stream);
+			IOLoginData::serializeCustomSkills(item, skill_stream);
 
 			const auto& skill_data = skill_stream.getStream();
 
 			auto stat_stream = PropWriteStream();
 
-			IOLoginData::serializeCustomStats(item, query_insert, stat_stream);
+			IOLoginData::serializeCustomStats(item, stat_stream);
 
 			const auto& stat_data = stat_stream.getStream();
 
@@ -1301,27 +1301,28 @@ bool IOLoginData::addRewardItems(uint32_t playerID, const ItemBlockList& itemLis
 		const auto augmentsData = augmentStream.getStream();
 		auto skill_stream = PropWriteStream();
 		const auto& skills = item->getCustomSkills();
-		IOLoginData::serializeCustomSkills(item, query_insert, skill_stream);
+		IOLoginData::serializeCustomSkills(item, skill_stream);
 		const auto& skill_data = skill_stream.getStream();
 
 				auto stat_stream = PropWriteStream();
 
-		IOLoginData::serializeCustomStats(item, query_insert, stat_stream);
+				IOLoginData::serializeCustomStats(item, stat_stream);
 
-		const auto& stat_data = stat_stream.getStream();
+				const auto& stat_data = stat_stream.getStream();
 
-		if (!query_insert.addRow(fmt::format("{:d}, {:d}, {:d}, {:d}, {:d}, {:s}, {:s}, {:s}, {:s}",
-			playerID,
-			pid,
-			runningId,
-			item->getID(),
-			item->getSubType(),
-			db.escapeString(attributesData),
-			db.escapeString(augmentsData),
-			db.escapeString(skill_data),
-			db.escapeString(stat_data)))) {
-			return false;
-		}
+				if (not query_insert.addRow(fmt::format("{:d}, {:d}, {:d}, {:d}, {:d}, {:s}, {:s}, {:s}, {:s}",
+						playerID,
+						pid,
+						runningId,
+						item->getID(),
+						item->getSubType(),
+						db.escapeString(attributesData),
+						db.escapeString(augmentsData),
+						db.escapeString(skill_data),
+						db.escapeString(stat_data))))
+				{
+					return false;
+				}
 
 		if (auto container = item->getContainer()) {
 			containers.emplace_back(container, runningId);
@@ -1358,13 +1359,13 @@ bool IOLoginData::addRewardItems(uint32_t playerID, const ItemBlockList& itemLis
 			auto skill_stream = PropWriteStream();
 			const auto& skills = item->getCustomSkills();
 
-			IOLoginData::serializeCustomSkills(item, query_insert, skill_stream);
+			IOLoginData::serializeCustomSkills(item, skill_stream);
 
 			const auto& skill_data = skill_stream.getStream();
 
 			auto stat_stream = PropWriteStream();
 
-			IOLoginData::serializeCustomStats(item, query_insert, stat_stream);
+			IOLoginData::serializeCustomStats(item, stat_stream);
 
 			const auto& stat_data = stat_stream.getStream();
 
