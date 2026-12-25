@@ -40,6 +40,8 @@
 #ifndef FS_SIGNALHANDLINGTHREAD_H
 #define FS_SIGNALHANDLINGTHREAD_H
 
+#include "otpch.h"
+
 #include <boost/asio.hpp>
 
 class Signals

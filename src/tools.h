@@ -40,9 +40,11 @@
 #ifndef FS_TOOLS_H
 #define FS_TOOLS_H
 
-#include "position.h"
+#include "otpch.h"
+
 #include "const.h"
 #include "enums.h"
+#include "position.h"
 
 #include <random>
 #include <string_view>

@@ -40,11 +40,13 @@
 #ifndef FS_MONSTER_H
 #define FS_MONSTER_H
 
-#include <bitset>
+#include "otpch.h"
 
-#include "tile.h"
 #include "map.h"
 #include "monsters.h"
+#include "tile.h"
+
+#include <bitset>
 #include <gtl/phmap.hpp>
 
 class Creature;
