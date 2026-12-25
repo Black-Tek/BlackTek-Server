@@ -37,11 +37,15 @@
  * in the project root for the full texts.
  */
 
-#include <toml++/toml.hpp>
-#include "otpch.h"
 #include "groups.h"
+
+#include "otpch.h"
+
+#include "console.h"
 #include "pugicast.h"
 #include "tools.h"
+
+#include <toml++/toml.hpp>
 
 const gtl::flat_hash_map<std::string, PlayerFlags> ParsePlayerFlagMap = {
 	{"cannotusecombat", PlayerFlag_CannotUseCombat},
@@ -125,7 +129,8 @@ bool Groups::load()
 		}
 		// todo - trade out exceptions for parse errors to remove overheard of try-catch.
 	} catch (const std::exception& e) {
-		std::cerr << "Failed to load groups.toml - " << e.what() << std::endl;
+		BlackTek::Console::Error("Failed to load groups.toml - {}", e.what());
+		return false;
 	}
 	return true;
 }

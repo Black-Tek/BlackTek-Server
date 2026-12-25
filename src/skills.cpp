@@ -54,20 +54,17 @@ namespace Components {
         [[nodiscard]]
         FormulaType const ParseFormula(std::string_view modName) noexcept
         {
-            const std::array<std::pair<std::string_view, FormulaType>, 11> static_map
-            { {
-                {"default",             FormulaType::EXPONENTIAL},
-                {"cubic",               FormulaType::CUBIC},
-                {"exponential",         FormulaType::EXPONENTIAL},
-                {"inverse",             FormulaType::INVERSE},
-                {"linear",              FormulaType::LINEAR},
-                {"logarithmic",         FormulaType::LOGARITHMIC},
-                {"quadratic",           FormulaType::QUADRATIC},
-                {"root",                FormulaType::ROOT},
-                {"step",                FormulaType::STEP}
-            } };
+			static constexpr auto static_map = std::to_array<std::pair<std::string_view, FormulaType>>({ { "default", FormulaType::EXPONENTIAL },
+				{ "cubic", FormulaType::CUBIC },
+				{ "exponential", FormulaType::EXPONENTIAL },
+				{ "inverse", FormulaType::INVERSE },
+				{ "linear", FormulaType::LINEAR },
+				{ "logarithmic", FormulaType::LOGARITHMIC },
+				{ "quadratic", FormulaType::QUADRATIC },
+				{ "root", FormulaType::ROOT },
+				{ "step", FormulaType::STEP } });
 
-            for (const auto& [key, value] : static_map)
+			for (const auto& [key, value] : static_map)
             {
                 if (key == modName)
                 {

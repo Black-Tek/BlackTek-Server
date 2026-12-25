@@ -105,7 +105,8 @@ bool Outfits::load()
 	}
 	catch (const std::exception& e) 
 	{
-		std::cerr << "Failed to load outfits.toml - " << e.what() << std::endl;
+		BlackTek::Console::Error("Failed to load outfits.toml - {}", e.what());
+		return false;
 	}
 	return true;
 }
