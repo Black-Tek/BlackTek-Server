@@ -73,14 +73,13 @@ namespace BlackTek
 	// so they must remain alive for the full lifetime of the registry.
 	// new_delete_resource() avoids any dependency on the registry allocator.
 	std::array<SituationFormulas, SituationFormulas::Total> g_default_situation_formulas = {};
-	// Defined before g_combat_registry so it outlives the registry (destructors reference it).
+	// Defined before g_combat_registry so they outlive the registry (destructors reference them).
 	std::unordered_map<int64_t, std::unique_ptr<CombatFormulaCache>> combat_formula_cache_map;
+	std::pmr::unordered_map<int64_t, CombatAreaPair> combat_area_pair_map{ std::pmr::new_delete_resource() };
 
 	static int64_t lua_formula_id_counter_{ -2 };
 
     CombatRegistry g_combat_registry;
-
-	std::pmr::unordered_map<int64_t, CombatAreaPair> combat_area_pair_map{ BlackTek::g_combat_registry.Allocator() };
 
 	void intrusive_ptr_release(const Combat* p) noexcept
 	{
@@ -129,6 +128,7 @@ namespace BlackTek
 			return;
 
 		combat_formula_cache_map.erase(combat_id);
+		combat_area_pair_map.erase(combat_id);
 	}
 
 	int64_t Combat::ensureFormulaId() noexcept
@@ -1062,7 +1062,7 @@ namespace BlackTek
 
 		if (hasCard or hasExtended)
 		{
-			auto& pair = combat_area_pair_map[combat_id];
+			auto& pair = combat_area_pair_map[ensureFormulaId()];
 			if (hasCard)     pair.area          = std::move(cardinal);
 			if (hasExtended) pair.extended_area  = std::move(extended);
 			cached_areas = &pair;
