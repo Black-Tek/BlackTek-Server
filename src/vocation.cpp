@@ -212,33 +212,33 @@ bool Vocations::loadFromToml() {
 									auto& r = *prop.as_table();
 									if (auto hp = r["hp"].as_table()) 
 									{
-										vocation.gainHealthAmount = hp->at("amount").value_or(1);
-										vocation.gainHealthTicks = hp->at("interval").value_or(6);
+										vocation.gainHealthAmount = (*hp)["amount"].value_or(1);
+										vocation.gainHealthTicks = (*hp)["interval"].value_or(6);
 									}
 									if (auto mana = r["mana"].as_table()) 
 									{
-										vocation.gainManaAmount = mana->at("amount").value_or(1);
-										vocation.gainManaTicks = mana->at("interval").value_or(6);
+										vocation.gainManaAmount = (*mana)["amount"].value_or(1);
+										vocation.gainManaTicks = (*mana)["interval"].value_or(6);
 									}
 									if (auto soul = r["soul"].as_table())
 									{
-										vocation.gainSoulAmount = soul->at("amount").value_or(1);
-										vocation.gainSoulTicks = soul->at("interval").value_or(120);
+										vocation.gainSoulAmount = (*soul)["amount"].value_or(1);
+										vocation.gainSoulTicks = (*soul)["interval"].value_or(120);
 									}
 									if (auto defense = r["defense"].as_table())
 									{
-										vocation.defenseChargeInterval = defense->at("charge_interval").value_or(0);
+										vocation.defenseChargeInterval = (*defense)["charge_interval"].value_or(0);
 									}
 									if (auto dc = r["defense_charges"].as_table())
 									{
-										vocation.defenseChargesCap            = dc->at("defense_cap").value_or(0);
-										vocation.armorChargesCap              = dc->at("armor_cap").value_or(0);
-										vocation.defModifierChargesCap        = dc->at("def_modifier_cap").value_or(0);
-										vocation.atkModifierChargesCap        = dc->at("atk_modifier_cap").value_or(0);
-										vocation.defenseChargeCostMultiplier  = dc->at("defense_cost_multiplier").value_or(1.0f);
-										vocation.armorChargeCostMultiplier    = dc->at("armor_cost_multiplier").value_or(1.0f);
-										vocation.defModifierChargeCostMultiplier = dc->at("def_modifier_cost_multiplier").value_or(1.0f);
-										vocation.atkModifierChargeCostMultiplier = dc->at("atk_modifier_cost_multiplier").value_or(1.0f);
+										vocation.defenseChargesCap = (*dc)["defense_cap"].value_or(0);
+										vocation.armorChargesCap = (*dc)["armor_cap"].value_or(0);
+										vocation.defModifierChargesCap = (*dc)["def_modifier_cap"].value_or(0);
+										vocation.atkModifierChargesCap = (*dc)["atk_modifier_cap"].value_or(0);
+										vocation.defenseChargeCostMultiplier = (*dc)["defense_cost_multiplier"].value_or(1.0f);
+										vocation.armorChargeCostMultiplier = (*dc)["armor_cost_multiplier"].value_or(1.0f);
+										vocation.defModifierChargeCostMultiplier = (*dc)["def_modifier_cost_multiplier"].value_or(1.0f);
+										vocation.atkModifierChargeCostMultiplier = (*dc)["atk_modifier_cost_multiplier"].value_or(1.0f);
 									}
 								}
 							}

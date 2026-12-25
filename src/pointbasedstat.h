@@ -196,17 +196,17 @@ namespace Components
                 switch (modifier.getType())
                 {
                 case StatModifierType::Multiply:
-                    total_multiplier_ += modifier.getValue();
-                    break;
+					saturatingAdd(total_multiplier_, modifier.getValue());
+					break;
                 case StatModifierType::Divide:
-                    total_divider_ += modifier.getValue();
-                    break;
+					saturatingAdd(total_divider_, modifier.getValue());
+					break;
                 case StatModifierType::Add:
-                    total_additive_ += modifier.getValue();
-                    break;
+					saturatingAdd(total_additive_, modifier.getValue());
+					break;
                 case StatModifierType::Subtract:
-                    total_subtractive_ += modifier.getValue();
-                    break;
+					saturatingAdd(total_subtractive_, modifier.getValue());
+					break;
                 }
 
                 recalculateValues();
@@ -242,16 +242,16 @@ namespace Components
 				switch (modifier.getType())
 				{
 					case StatModifierType::Multiply:
-						total_multiplier_ += modifier.getValue();
+						saturatingAdd(total_multiplier_, modifier.getValue());
 						break;
 					case StatModifierType::Divide:
-						total_divider_ += modifier.getValue();
+						saturatingAdd(total_divider_, modifier.getValue());
 						break;
 					case StatModifierType::Add:
-						total_additive_ += modifier.getValue();
+						saturatingAdd(total_additive_, modifier.getValue());
 						break;
 					case StatModifierType::Subtract:
-						total_subtractive_ += modifier.getValue();
+						saturatingAdd(total_subtractive_, modifier.getValue());
 						break;
 				}
 
@@ -393,9 +393,10 @@ namespace Components
                     return false;
                 }
 
-                double ratio = static_cast<double>(current_) / max_;
+				const NumberType old_max = max_;
+				const NumberType old_current = current_;
 
-                modifiers_.clear();
+				modifiers_.clear();
                 total_multiplier_ = 0;  // Reset to "no multipliers"
                 total_divider_ = 0;     // Reset to "no dividers"
                 total_additive_ = 0;
@@ -403,18 +404,18 @@ namespace Components
 
                 recalculateValues();
 
-                if (getProportionalScaling())
-                {
-                    current_ = static_cast<NumberType>(ratio * max_);
+				if (getProportionalScaling() and old_max > 0)
+				{
+					const double ratio = static_cast<double>(old_current) / old_max;
+					current_ = static_cast<NumberType>(ratio * max_);
+				}
 
-                    // Ensure current doesn't exceed max
-                    if (current_ > max_)
-                    {
-                        current_ = max_;
-                    }
-                }
+				if (current_ > max_)
+				{
+					current_ = max_;
+				}
 
-                return true;
+				return true;
             }
 
             bool add(NumberType points)
@@ -477,33 +478,41 @@ namespace Components
 
             bool decreaseMax(NumberType points, bool scale_points = true)
             {
-                [[unlikely]]
-                if (points > base_max_)
-                    return false;
+				[[unlikely]]
+				if (points >= base_max_)
+					return false;
 
-                NumberType new_base = base_max_ - points;
                 base_max_ -= points;
-                if (proportional_scaling_ and not scale_points) scale_points = true;
+				if (proportional_scaling_ and not scale_points)
+					scale_points = true;
 
-                if (new_base < current_ and not scale_points)
-                {
-                    current_ = new_base;
-                    recalculateValues();
-                    return true;
-                }
+				recalculateValues();
 
-                if (scale_points)
-					current_ = points > current_ ? NumberType{0} : static_cast<NumberType>(current_ - points);
+				if (scale_points)
+					current_ = points > current_ ? NumberType{ 0 } : static_cast<NumberType>(current_ - points);
 
-                recalculateValues();
-                return true;
+				if (current_ > max_)
+					current_ = max_;
+
+				return true;
             }
 
             bool getProportionalScaling() const { return proportional_scaling_; }
 
         private:
+			static void saturatingAdd(NumberType& target, NumberType delta) noexcept
+			{
+				if (delta > std::numeric_limits<NumberType>::max() - target)
+				{
+					target = std::numeric_limits<NumberType>::max();
+				}
+				else
+				{
+					target += delta;
+				}
+			}
 
-            // Recalculate max and current values based on accumulated modifiers
+			// Recalculate max and current values based on accumulated modifiers
             void recalculateValues()
             {
                 // Start with base max
