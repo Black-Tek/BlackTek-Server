@@ -3680,9 +3680,13 @@ namespace BlackTek
 		if (distanceEffect != CONST_ANI_NONE)
 			addDistanceEffect(caster, caster_position, center, distanceEffect, spectators_span);
 
-		apply_effects(spectators, caster, valid_tile_list);
-
+		std::vector<TilePtr> valid_tiles = std::move(area_valid_tile_buffer);
 		std::vector<CreaturePtr> toDamageCreatures = std::move(area_creature_buffer);
+		area_valid_tile_buffer.clear();
+		area_creature_buffer.clear();
+
+		apply_effects(spectators, caster, valid_tiles);
+
 		const size_t strike_n = toDamageCreatures.size();
 
 		// Activate SIMD batch damage computation for qualifying AoE hits
