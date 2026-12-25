@@ -134,13 +134,12 @@ bool Loader::getProps(const Node& node, PropStream& props)
         return false;
     }
 
-    if (static_cast<ptrdiff_t>(propBuffer.capacity()) < size)
-    {
-        propBuffer.reserve(static_cast<size_t>(size));
-    }
+	if (static_cast<ptrdiff_t>(propBuffer.size()) < size)
+	{
+		propBuffer.resize(static_cast<size_t>(size));
+	}
 
-    propBuffer.clear();
-    auto* dst = propBuffer.data();
+	auto* dst = propBuffer.data();
 
     while (src < srcEnd)
     {
