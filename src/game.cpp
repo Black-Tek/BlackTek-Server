@@ -5019,10 +5019,15 @@ ModalWindow Game::CreatePrivateAccountManagerWindow(const uint32_t modalWindowId
 		{
 			window.message = "Ahhh, yes. A good fit for ye indeed!\n\nNow choose where to begin:";
 
-			for (const auto& town_id : character_options[optionId].town_list)
+			if (optionId < character_options.size())
 			{
-				const auto& town = map.towns.getTown(town_id);
-				window.choices.emplace_back(town->getName(), town_id);
+				for (const auto& town_id : character_options[optionId].town_list)
+				{
+					if (const auto* town = map.towns.getTown(town_id))
+					{
+						window.choices.emplace_back(town->getName(), town_id);
+					}
+				}
 			}
 
 			window.buttons.emplace_back("Select", ButtonID::PRIMARY);
@@ -5305,7 +5310,7 @@ void Game::onPrivateAccountManagerInput(const PlayerPtr& player, const uint32_t 
 			}
 			if (button == ButtonID::SECONDARY)
 			{
-				player->sendModalWindow(CreatePrivateAccountManagerWindow(AccountManager::PRIVATE_CHARACTER_TOWN, player->getTempVocation()));
+				player->sendModalWindow(CreatePrivateAccountManagerWindow(AccountManager::PRIVATE_CHARACTER_TOWN, player->getTempCharacterChoice()));
 				break;
 			}
 			if (button == ButtonID::TERTIARY)
@@ -8006,17 +8011,20 @@ void Game::playerAnswerModalWindow(const uint32_t playerId, const uint32_t modal
 		return;
 	}
 
+	player->onModalWindowHandled(modalWindowId);
+
 	if (player->isAccountManager()) 
 	{
 		if (player->getAccount() == 1) 
 		{
 			g_game.onAccountManagerInput(player, modalWindowId, button, choice);
 		}
-		g_game.onPrivateAccountManagerInput(player, modalWindowId, button, choice);
+		else
+		{
+			g_game.onPrivateAccountManagerInput(player, modalWindowId, button, choice);
+		}
 		return;
 	}
-
-	player->onModalWindowHandled(modalWindowId);
 
 	// offline training, hard-coded
 	if (modalWindowId == std::numeric_limits<uint32_t>::max()) {

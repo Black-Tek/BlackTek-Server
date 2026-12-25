@@ -47,19 +47,24 @@ struct CharacterOption {
     std::string name = "";
     int32_t vocation = 0;
     bool sex = false;
-    uint32_t level;
-    uint32_t baseHealth;
-    uint32_t baseMana;
-    uint32_t baseCapacity;
-    bool premium = false;
+	uint32_t	level = 0;
+	uint32_t	baseHealth = 0;
+	uint32_t	baseMana = 0;
+	uint32_t	baseCapacity = 0;
+	bool		premium = false;
     bool showPremiumOption = false;
     bool allowTowns = true;
     bool needsPosition = true;
     std::vector<int32_t> town_list;
     // this struct needs the data types updated with the size of the map
-    struct { int32_t x; int32_t y; int32_t z; } startingPos; // alternative to towns
-    // using magic number here, do this a better way
-    int32_t outfit[8] = { 0,0,0,0,0,0,0 };
+	struct
+	{
+		int32_t x = 0;
+		int32_t y = 0;
+		int32_t z = 0;
+	} startingPos{}; // alternative to towns
+	// using magic number here, do this a better way
+	int32_t outfit[8] = { 0,0,0,0,0,0,0 };
     int32_t skills[7] = { 1,1,1,1,1,1,1 };
     uint32_t magiclevel = 0;
     // todo : add support for configuring starting items 
