@@ -3,6 +3,7 @@ local combat = Combat(HealingCombats.CureBurning)
 local spell = Spell(SPELL_INSTANT)
 
 function spell.onCastSpell(creature, variant)
+	creature:removeCondition(CONDITION_FIRE)
 	return combat:execute(creature, variant)
 end
 

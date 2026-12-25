@@ -3,6 +3,11 @@ local combat = Combat(SupportCombats.CancelInvisibility)
 local spell = Spell(SPELL_INSTANT)
 
 function spell.onCastSpell(creature, variant)
+	for _, target in ipairs(combat:getTargets(creature, variant)) do
+		if target ~= creature then
+			target:removeCondition(CONDITION_INVISIBLE)
+		end
+	end
 	return combat:execute(creature, variant)
 end
 

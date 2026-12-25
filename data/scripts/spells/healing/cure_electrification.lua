@@ -3,6 +3,7 @@ local combat = Combat(HealingCombats.CureElectrification)
 local spell = Spell(SPELL_INSTANT)
 
 function spell.onCastSpell(creature, variant)
+	creature:removeCondition(CONDITION_ENERGY)
 	return combat:execute(creature, variant)
 end
 

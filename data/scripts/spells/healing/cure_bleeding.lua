@@ -3,6 +3,7 @@ local combat = Combat(HealingCombats.CureBleeding)
 local spell = Spell(SPELL_INSTANT)
 
 function spell.onCastSpell(creature, variant)
+	creature:removeCondition(CONDITION_BLEEDING)
 	return combat:execute(creature, variant)
 end
 

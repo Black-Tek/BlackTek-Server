@@ -3,6 +3,7 @@ local combat = Combat(HealingCombats.CureCurse)
 local spell = Spell(SPELL_INSTANT)
 
 function spell.onCastSpell(creature, variant)
+	creature:removeCondition(CONDITION_CURSED)
 	return combat:execute(creature, variant)
 end
 
