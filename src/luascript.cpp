@@ -25441,22 +25441,23 @@ void LuaEnvironment::executeTimerEvent(uint32_t eventIndex)
 	LuaTimerEventDesc timerEventDesc = std::move(it->second);
 	timerEvents.erase(it);
 
-	//push function
-	lua_rawgeti(luaState, LUA_REGISTRYINDEX, timerEventDesc.function);
-
-	//push parameters
-	for (auto parameter : boost::adaptors::reverse(timerEventDesc.parameters)) {
-		lua_rawgeti(luaState, LUA_REGISTRYINDEX, parameter);
-	}
-
 	//call the function
 	if (reserveScriptEnv()) {
+		//push function
+		lua_rawgeti(luaState, LUA_REGISTRYINDEX, timerEventDesc.function);
+
+		//push parameters
+		for (auto parameter : boost::adaptors::reverse(timerEventDesc.parameters))
+		{
+			lua_rawgeti(luaState, LUA_REGISTRYINDEX, parameter);
+		}
+
 		ScriptEnvironment* env = getScriptEnv();
 		env->setTimerEvent();
 		env->setScriptId(timerEventDesc.scriptId, this);
 		callFunction(timerEventDesc.parameters.size());
 	} else {
-		std::cout << "[Error - LuaScriptInterface::executeTimerEvent] Call stack overflow" << std::endl;
+		BlackTek::Console::Script::Error("[LuaScriptInterface::executeTimerEvent] Call stack overflow");
 	}
 
 	//free resources

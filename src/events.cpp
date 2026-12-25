@@ -1103,7 +1103,14 @@ void Events::eventPlayerOnGainExperience(const PlayerPtr& player, const Creature
 	if (scriptInterface.protectedCall(L, 4, 1) != 0) {
 		LuaScriptInterface::reportError(nullptr, LuaScriptInterface::popString(L));
 	} else {
-		exp = LuaScriptInterface::getNumber<uint64_t>(L, -1);
+		if (lua_isnumber(L, -1))
+		{
+			const double returned = lua_tonumber(L, -1);
+			if (std::isfinite(returned) and returned >= 0.0)
+			{
+				exp = LuaScriptInterface::getNumber<uint64_t>(L, -1);
+			}
+		}
 		lua_pop(L, 1);
 	}
 
@@ -1136,7 +1143,14 @@ void Events::eventPlayerOnLoseExperience(const PlayerPtr& player, uint64_t& exp)
 	if (scriptInterface.protectedCall(L, 2, 1) != 0) {
 		LuaScriptInterface::reportError(nullptr, LuaScriptInterface::popString(L));
 	} else {
-		exp = LuaScriptInterface::getNumber<uint64_t>(L, -1);
+		if (lua_isnumber(L, -1))
+		{
+			const double returned = lua_tonumber(L, -1);
+			if (std::isfinite(returned) and returned >= 0.0)
+			{
+				exp = LuaScriptInterface::getNumber<uint64_t>(L, -1);
+			}
+		}
 		lua_pop(L, 1);
 	}
 
@@ -1170,7 +1184,14 @@ void Events::eventPlayerOnGainSkillTries(const PlayerPtr& player, skills_t skill
 	if (scriptInterface.protectedCall(L, 3, 1) != 0) {
 		LuaScriptInterface::reportError(nullptr, LuaScriptInterface::popString(L));
 	} else {
-		tries = LuaScriptInterface::getNumber<uint64_t>(L, -1);
+		if (lua_isnumber(L, -1))
+		{
+			const double returned = lua_tonumber(L, -1);
+			if (std::isfinite(returned) and returned >= 0.0)
+			{
+				tries = LuaScriptInterface::getNumber<uint64_t>(L, -1);
+			}
+		}
 		lua_pop(L, 1);
 	}
 

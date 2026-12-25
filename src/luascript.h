@@ -440,28 +440,61 @@ class LuaScriptInterface
 		static typename std::enable_if<std::is_enum<T>::value, T>::type
 			getNumber(lua_State* L, int32_t arg)
 		{
-			return static_cast<T>(static_cast<int64_t>(lua_tonumber(L, arg)));
+			const double num = lua_tonumber(L, arg);
+			if (not std::isfinite(num))
+			{
+				return static_cast<T>(0);
+			}
+			return static_cast<T>(static_cast<int64_t>(num));
 		}
 
 		template<typename T>
 		static typename std::enable_if<std::is_integral<T>::value && std::is_unsigned<T>::value, T>::type
 			getNumber(lua_State* L, int32_t arg)
 		{
-			double num = lua_tonumber(L, arg);
-			if (num < static_cast<double>(std::numeric_limits<T>::lowest()) || num > static_cast<double>(std::numeric_limits<T>::max())) {
+			const double num = lua_tonumber(L, arg);
+			if (std::isnan(num) or num < static_cast<double>(std::numeric_limits<T>::lowest()))
+			{
 				reportErrorFunc(L, fmt::format("Argument {} has out-of-range value for {}: {}", arg, typeid(T).name(), num));
+				return 0;
+			}
+			if (num >= static_cast<double>(std::numeric_limits<T>::max()))
+			{
+				if (num > static_cast<double>(std::numeric_limits<T>::max()))
+				{
+					reportErrorFunc(L, fmt::format("Argument {} has out-of-range value for {}: {}", arg, typeid(T).name(), num));
+				}
+				return std::numeric_limits<T>::max();
 			}
 
 			return static_cast<T>(num);
 		}
 
-		template<typename T>
-		static typename std::enable_if<(std::is_integral<T>::value && (std::is_signed<T>::value) || std::is_floating_point<T>::value), T>::type
-			getNumber(lua_State* L, int32_t arg)
+		template <typename T>
+		static typename std::enable_if<(std::is_integral<T>::value and std::is_signed<T>::value) or std::is_floating_point<T>::value, T>::type
+		getNumber(lua_State* L, int32_t arg)
 		{
-			double num = lua_tonumber(L, arg);
-			if (num < static_cast<double>(std::numeric_limits<T>::lowest()) || num > static_cast<double>(std::numeric_limits<T>::max())) {
-				reportErrorFunc(L, fmt::format("Argument {} has out-of-range value for {}: {}", arg, typeid(T).name(), num));
+			const double num = lua_tonumber(L, arg);
+			if constexpr (std::is_integral<T>::value)
+			{
+				if (std::isnan(num))
+				{
+					reportErrorFunc(L, fmt::format("Argument {} has out-of-range value for {}: {}", arg, typeid(T).name(), num));
+					return 0;
+				}
+				if (num < static_cast<double>(std::numeric_limits<T>::lowest()))
+				{
+					reportErrorFunc(L, fmt::format("Argument {} has out-of-range value for {}: {}", arg, typeid(T).name(), num));
+					return std::numeric_limits<T>::lowest();
+				}
+				if (num >= static_cast<double>(std::numeric_limits<T>::max()))
+				{
+					if (num > static_cast<double>(std::numeric_limits<T>::max()))
+					{
+						reportErrorFunc(L, fmt::format("Argument {} has out-of-range value for {}: {}", arg, typeid(T).name(), num));
+					}
+					return std::numeric_limits<T>::max();
+				}
 			}
 
 			return static_cast<T>(num);
