@@ -1130,7 +1130,13 @@ void Creature::onEndCondition(ConditionType_t)
 
 void Creature::onTickCondition(ConditionType_t type, bool& bRemove)
 {
-	const auto field = getTile()->getFieldItem();
+	const auto currentTile = getTile();
+	if (not currentTile)
+	{
+		return;
+	}
+
+	const auto field = currentTile->getFieldItem();
 	if (!field) {
 		return;
 	}
@@ -1542,18 +1548,25 @@ int64_t Creature::getStepDuration() const
 		calculatedStepSpeed = 1;
 	}
 
-	if (auto ground = tile.lock()->getGround())
+	if (const auto currentTile = getTile())
 	{
-		if (ground) {
+		if (auto ground = currentTile->getGround())
+		{
 			groundSpeed = Item::items[ground->getID()].speed;
 			if (groundSpeed == 0) {
 				groundSpeed = 150;
 			}
 		}
-	}  else {
+		else
+		{
+			groundSpeed = 150;
+		}
+	}
+	else
+	{
 		groundSpeed = 150;
 	}
-	
+
 	double duration = std::floor(1000 * groundSpeed / calculatedStepSpeed);
 	int64_t stepDuration = std::ceil(duration / 50) * 50;
 
