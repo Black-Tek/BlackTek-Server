@@ -3826,7 +3826,7 @@ void Game::playerWriteItem(const uint32_t playerId, const uint32_t windowTextId,
 		return;
 	}
 
-	if (const auto& owner = writeItem->getLocation().player; owner and owner != player)
+	if (const auto& owner = writeItem->getHoldingPlayer(); owner and owner != player)
 	{
 		player->sendCancelMessage(RETURNVALUE_NOTPOSSIBLE);
 		return;
