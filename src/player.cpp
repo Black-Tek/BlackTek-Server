@@ -5926,11 +5926,14 @@ void Player::cacheModifier(const BlackTek::DamageModifier& modifier) noexcept
 		return;
 	}
 
+	const bool isProbabilistic = modifier.getChance() > 0 and modifier.getChance() < 100;
+
 	if (filter & BlackTek::DamageModifier::Flag::HealBoost)
 	{
 		if (filter & BlackTek::DamageModifier::Flag::Named)
 			cache.named_healing.push(modifier);
-		else if (filter & MODIFIER_CONDITIONAL_MASK)
+
+		else if ((filter & MODIFIER_CONDITIONAL_MASK) or isProbabilistic)
 			cache.filtered_healing.push(modifier);
 		else
 		{
@@ -5950,7 +5953,7 @@ void Player::cacheModifier(const BlackTek::DamageModifier& modifier) noexcept
 			post ? cache.post_named_attack.push(modifier)
 				 : cache.during_named_attack.push(modifier);
 		}
-		else if (filter & MODIFIER_CONDITIONAL_MASK)
+		else if ((filter & MODIFIER_CONDITIONAL_MASK) or isProbabilistic)
 		{
 			post ? cache.post_filtered_attack.push(modifier)
 				 : cache.during_filtered_attack.push(modifier);
@@ -5977,7 +5980,7 @@ void Player::cacheModifier(const BlackTek::DamageModifier& modifier) noexcept
 		{
 			cache.named_defense.push(modifier);
 		}
-		else if (filter & MODIFIER_CONDITIONAL_MASK)
+		else if ((filter & MODIFIER_CONDITIONAL_MASK) or isProbabilistic)
 		{
 			cache.filted_defense.push(modifier);
 		}
@@ -6009,11 +6012,14 @@ void Player::uncacheModifier(const BlackTek::DamageModifier& modifier) noexcept
 		return;
 	}
 
+	const bool isProbabilistic = modifier.getChance() > 0 and modifier.getChance() < 100;
+
 	if (filter & BlackTek::DamageModifier::Flag::HealBoost)
 	{
 		if (filter & BlackTek::DamageModifier::Flag::Named)
 			cache.named_healing.eraseBySourceGuid(guid);
-		else if (filter & MODIFIER_CONDITIONAL_MASK)
+
+		else if ((filter & MODIFIER_CONDITIONAL_MASK) or isProbabilistic)
 			cache.filtered_healing.eraseBySourceGuid(guid);
 		else
 		{
@@ -6033,7 +6039,7 @@ void Player::uncacheModifier(const BlackTek::DamageModifier& modifier) noexcept
 			auto& bucket = post ? cache.post_named_attack : cache.during_named_attack;
 			bucket.eraseBySourceGuid(guid);
 		}
-		else if (filter & MODIFIER_CONDITIONAL_MASK)
+		else if ((filter & MODIFIER_CONDITIONAL_MASK) or isProbabilistic)
 		{
 			auto& bucket = post ? cache.post_filtered_attack : cache.during_filtered_attack;
 			bucket.eraseBySourceGuid(guid);
@@ -6060,7 +6066,7 @@ void Player::uncacheModifier(const BlackTek::DamageModifier& modifier) noexcept
 		{
 			cache.named_defense.eraseBySourceGuid(guid);
 		}
-		else if (filter & MODIFIER_CONDITIONAL_MASK)
+		else if ((filter & MODIFIER_CONDITIONAL_MASK) or isProbabilistic)
 		{
 			cache.filted_defense.eraseBySourceGuid(guid);
 		}

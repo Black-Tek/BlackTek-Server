@@ -1682,7 +1682,13 @@ namespace BlackTek
 		return handle;
 	}
 
-	uint32_t Combat::applyCrit(uint32_t currentDamage, const uint32_t percent, const uint32_t flat) noexcept
+	static bool rollModifierChance(const DamageModifier& modifier) noexcept
+	{
+		const uint8_t chance = modifier.getChance();
+		return chance == 0 or chance >= 100 or static_cast<uint8_t>(uniform_random(1, 100)) <= chance;
+	}
+
+	uint32_t Combat::applyCrit(uint32_t currentDamage, const uint32_t percent, const uint32_t flat, bool& isCritical) const noexcept
 	{
 		if (percent > 0)
 			currentDamage += currentDamage * percent / 100u;
@@ -1691,7 +1697,7 @@ namespace BlackTek
 			currentDamage += flat;
 
 		if (percent or flat)
-			config.set(Combat::Config::Critical);
+			isCritical = true;
 
 		return currentDamage;
 	}
@@ -1835,7 +1841,7 @@ namespace BlackTek
 		return currentDamage;
 	}
 
-	void Combat::post_damage(const PlayerPtr& caster, const CreaturePtr& victim, uint32_t currentDamage, LeechData&& leech, const std::optional<std::span<const CreaturePtr>> spectators) noexcept
+	void Combat::post_damage(const PlayerPtr& caster, const CreaturePtr& victim, uint32_t currentDamage, LeechData&& leech, bool isCritical, const std::optional<std::span<const CreaturePtr>> spectators) noexcept
 	{
 		if (impactEffect != CONST_ME_NONE)
 		{
@@ -1845,7 +1851,7 @@ namespace BlackTek
 				g_game.addMagicEffect(victim->getPosition(), impactEffect);
 		}
 
-		if (config.test(Config::Critical))
+		if (isCritical or config.test(Config::Critical))
 		{
 			if ((config.test(Config::AttackModified) and g_config.GetBoolean(ConfigManager::AUGMENT_CRITICAL_ANIMATION)) or not config.test(Config::AttackModified))
 			{
@@ -2012,7 +2018,7 @@ namespace BlackTek
 
 		auto applied = [&](const auto& modifier)
 		{
-			return modifier.applies(damage_type, attacker_type, origin, attacker_race, attacker_name);
+			return modifier.applies(damage_type, attacker_type, origin, attacker_race, attacker_name) and rollModifierChance(modifier);
 		};
 
 		uint32_t to_amounts[DamageType::DamageTypes] = {};
@@ -2196,7 +2202,7 @@ namespace BlackTek
 
 		auto applied = [&](const auto& modifier)
 		{
-			return modifier.applies(damage_type, attacker_type, origin, attacker_race, attacker_name);
+			return modifier.applies(damage_type, attacker_type, origin, attacker_race, attacker_name) and rollModifierChance(modifier);
 		};
 
 		const auto& main_sums = victim->getMainDefenseModSums();
@@ -2414,7 +2420,7 @@ namespace BlackTek
 	}
 
 	template <typename VictimT>
-	void Combat::accumulate_attack_mods(const PlayerPtr& caster, const VictimT& victim, uint32_t& currentDamage, LeechData& leech_data, LeechData& steal_data, const std::optional<std::span<const CreaturePtr>>& spectators) noexcept
+	void Combat::accumulate_attack_mods(const PlayerPtr& caster, const VictimT& victim, uint32_t& currentDamage, LeechData& leech_data, LeechData& steal_data, bool& isCritical, const std::optional<std::span<const CreaturePtr>>& spectators) noexcept
 	{
 		auto emitAttackMod = [&](DamageModifier::AttackType type, uint32_t before, uint32_t after)
 		{
@@ -2457,7 +2463,7 @@ namespace BlackTek
 
 		auto applied = [&](const auto& modifier)
 		{
-			return modifier.applies(damage_type, victim->getType(), origin, victim_race, victim_name);
+			return modifier.applies(damage_type, victim->getType(), origin, victim_race, victim_name) and rollModifierChance(modifier);
 		};
 
 		if (conversion_count > 0)
@@ -2578,14 +2584,14 @@ namespace BlackTek
 		if (percent_crit or flat_crit)
 		{
 			const uint32_t before = currentDamage;
-			currentDamage = applyCrit(currentDamage, percent_crit, flat_crit);
+			currentDamage = applyCrit(currentDamage, percent_crit, flat_crit, isCritical);
 			if constexpr (Metrics::ENABLED and Metrics::CAPTURE_MODIFIERS)
 				emitAttackMod(DamageModifier::AttackType::Critical, before, currentDamage);
 		}
 	}
 
-	template void Combat::accumulate_attack_mods<PlayerPtr>(const PlayerPtr&, const PlayerPtr&, uint32_t&, LeechData&, LeechData&, const std::optional<std::span<const CreaturePtr>>&);
-	template void Combat::accumulate_attack_mods<MonsterPtr>(const PlayerPtr&, const MonsterPtr&, uint32_t&, LeechData&, LeechData&, const std::optional<std::span<const CreaturePtr>>&);
+	template void Combat::accumulate_attack_mods<PlayerPtr>(const PlayerPtr&, const PlayerPtr&, uint32_t&, LeechData&, LeechData&, bool&, const std::optional<std::span<const CreaturePtr>>&);
+	template void Combat::accumulate_attack_mods<MonsterPtr>(const PlayerPtr&, const MonsterPtr&, uint32_t&, LeechData&, LeechData&, bool&, const std::optional<std::span<const CreaturePtr>>&);
 
 	bool Combat::HasLeechEffect(const LeechData& data) noexcept
 	{
@@ -2599,7 +2605,7 @@ namespace BlackTek
 			or data.flat_soul != 0;
 	}
 
-	void Combat::FireItemCombatHooks(bool isAttack, const PlayerPtr& holder, const CreaturePtr& other, uint32_t currentDamage, bool leechedDamage) const noexcept
+	void Combat::FireItemCombatHooks(bool isAttack, const PlayerPtr& holder, const CreaturePtr& other, uint32_t currentDamage, bool leechedDamage, bool isCritical) const noexcept
 	{
 		const auto attackHook = isAttack ? BlackTek::ItemEvents::HookType::OnAttack : BlackTek::ItemEvents::HookType::OnDefend;
 		const auto modifierHook = isAttack ? BlackTek::ItemEvents::HookType::OnAttackMod : BlackTek::ItemEvents::HookType::OnDefenseMod;
@@ -2637,10 +2643,11 @@ namespace BlackTek
 
 			if (wantsAttackHook and (slotMask & attackBit))
 			{
+				const bool strikeCritical = isCritical or config.test(Config::Critical);
 				if (isAttack)
-					g_itemEvents->fireAttack(item, holder, other, blockTypeT, combatTypeT, originT, config.test(Config::Critical), leechedDamage);
+					g_itemEvents->fireAttack(item, holder, other, blockTypeT, combatTypeT, originT, strikeCritical, leechedDamage);
 				else
-					g_itemEvents->fireDefend(item, holder, other, blockTypeT, combatTypeT, originT, config.test(Config::Critical), leechedDamage);
+					g_itemEvents->fireDefend(item, holder, other, blockTypeT, combatTypeT, originT, strikeCritical, leechedDamage);
 			}
 
 			if (wantsModifierHook and (slotMask & modBit) and item->isAugmented())
@@ -2751,8 +2758,9 @@ namespace BlackTek
 
 		LeechData leech_data {};
 		LeechData steal_data {};
+		bool isCritical = config.test(Config::Critical);
 
-		accumulate_attack_mods(caster, victim, currentDamage, leech_data, steal_data, spectators);
+		accumulate_attack_mods(caster, victim, currentDamage, leech_data, steal_data, isCritical, spectators);
 		if (currentDamage == 0 or victim->isRemoved() or victim->getHealth() <= 0)
 		{
 			if constexpr (Metrics::ENABLED) CommitStrike(caster, victim, 0, false);
@@ -2786,7 +2794,7 @@ namespace BlackTek
 			return;
 		}
 
-		FireItemCombatHooks(true, caster, victim, currentDamage, HasLeechEffect(leech_data) or HasLeechEffect(steal_data));
+		FireItemCombatHooks(true, caster, victim, currentDamage, HasLeechEffect(leech_data) or HasLeechEffect(steal_data), isCritical);
 		if (victim->isRemoved() or victim->getHealth() <= 0)
 		{
 			if constexpr (Metrics::ENABLED)
@@ -2794,7 +2802,7 @@ namespace BlackTek
 			return;
 		}
 
-		FireItemCombatHooks(false, victim, caster, currentDamage, HasLeechEffect(leech_data) or HasLeechEffect(steal_data));
+		FireItemCombatHooks(false, victim, caster, currentDamage, HasLeechEffect(leech_data) or HasLeechEffect(steal_data), isCritical);
 		if (victim->isRemoved() or victim->getHealth() <= 0)
 		{
 			if constexpr (Metrics::ENABLED)
@@ -2819,7 +2827,7 @@ namespace BlackTek
 		}
 		else
 		{
-			post_damage(caster, victim, currentDamage, std::move(leech_data), spectators);
+			post_damage(caster, victim, currentDamage, std::move(leech_data), isCritical, spectators);
 			if constexpr (Metrics::ENABLED) CommitStrike(caster, victim, damageDealt, victim->getHealth() <= 0);
 		}
 
@@ -2933,15 +2941,16 @@ namespace BlackTek
 
 		LeechData leech_data {};
 		LeechData steal_data {};
+		bool isCritical = config.test(Config::Critical);
 
-		accumulate_attack_mods(caster, victim, currentDamage, leech_data, steal_data, spectators);
+		accumulate_attack_mods(caster, victim, currentDamage, leech_data, steal_data, isCritical, spectators);
 		if (currentDamage == 0 or victim->isRemoved() or victim->getHealth() <= 0)
 		{
 			if constexpr (Metrics::ENABLED) CommitStrike(caster, victim, 0, false);
 			return;
 		}
 
-		FireItemCombatHooks(true, caster, victim, currentDamage, HasLeechEffect(leech_data) or HasLeechEffect(steal_data));
+		FireItemCombatHooks(true, caster, victim, currentDamage, HasLeechEffect(leech_data) or HasLeechEffect(steal_data), isCritical);
 		if (victim->isRemoved() or victim->getHealth() <= 0)
 		{
 			if constexpr (Metrics::ENABLED)
@@ -2966,7 +2975,7 @@ namespace BlackTek
 		}
 		else
 		{
-			post_damage(caster, victim, currentDamage, std::move(leech_data), spectators);
+			post_damage(caster, victim, currentDamage, std::move(leech_data), isCritical, spectators);
 			if constexpr (Metrics::ENABLED) CommitStrike(caster, victim, damageDealt, victim->getHealth() <= 0);
 		}
 
@@ -3271,8 +3280,7 @@ namespace BlackTek
 
 		auto applied = [&](const auto& modifier)
 		{
-			return modifier.getType() == type_val
-				and modifier.applies(damage_type, target_type, origin, target_race, target_name);
+			return modifier.getType() == type_val and modifier.applies(damage_type, target_type, origin, target_race, target_name) and rollModifierChance(modifier);
 		};
 
 		auto percent_boost = main_sum.percent;
