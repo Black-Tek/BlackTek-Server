@@ -1610,6 +1610,11 @@ void Tile::setTileFlags(const ItemConstPtr& item)
 		setFlag(TILESTATE_NOFIELDBLOCKPATH);
 	}
 
+	if (item->hasProperty(CONST_PROP_IMMOVABLEBLOCKPATH))
+	{
+		setFlag(TILESTATE_IMMOVABLEBLOCKPATH);
+	}
+
 	if (item->hasProperty(CONST_PROP_IMMOVABLENOFIELDBLOCKPATH)) {
 		setFlag(TILESTATE_IMMOVABLENOFIELDBLOCKPATH);
 	}
