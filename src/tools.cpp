@@ -37,19 +37,20 @@
  * in the project root for the full texts.
  */
 
+#include "tools.h"
+
 #include "otpch.h"
 
-#include "tools.h"
 #include "configmanager.h"
 
 #include <array>
+#include <charconv>
 #include <cryptopp/hmac.h>
 #include <cryptopp/sha.h>
 #include <fmt/chrono.h>
 #include <gtl/phmap.hpp>
-#include <zlib.h>
-
 #include <regex>
+#include <zlib.h>
 
 extern ConfigManager g_config;
 
@@ -319,8 +320,16 @@ std::vector<std::string_view> explodeString(std::string_view inString, const std
 IntegerVector vectorAtoi(const std::vector<std::string_view>& stringVector)
 {
 	IntegerVector returnVector;
-	for (const auto& string : stringVector) {
-		returnVector.push_back(std::stoi(string.data()));
+	returnVector.reserve(stringVector.size());
+	for (const auto& str : stringVector)
+	{
+		int32_t value = 0;
+		const auto [ptr, ec] = std::from_chars(str.data(), str.data() + str.size(), value);
+		if (ec != std::errc{} or ptr != str.data() + str.size())
+		{
+			return {};
+		}
+		returnVector.push_back(value);
 	}
 	return returnVector;
 }

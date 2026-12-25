@@ -1186,6 +1186,11 @@ void Player::updateInventoryWeight()
 
 void Player::addSkillAdvance(skills_t skill, uint64_t count)
 {
+	if (static_cast<size_t>(skill) > SKILL_LAST)
+	{
+		return;
+	}
+
 	uint64_t currReqTries = vocation->getReqSkillTries(skill, skills[skill].level);
 	uint64_t nextReqTries = vocation->getReqSkillTries(skill, skills[skill].level + 1);
 	if (currReqTries >= nextReqTries) {
@@ -1239,6 +1244,11 @@ void Player::addSkillAdvance(skills_t skill, uint64_t count)
 
 void Player::removeSkillTries(const skills_t skill, uint64_t count, const bool notify/* = false*/)
 {
+	if (static_cast<size_t>(skill) > SKILL_LAST)
+	{
+		return;
+	}
+
 	uint16_t oldLevel = skills[skill].level;
 	uint8_t oldPercent = skills[skill].percent;
 

@@ -12507,12 +12507,16 @@ int LuaScriptInterface::luaPlayerGetSkillTries(lua_State* L)
 int LuaScriptInterface::luaPlayerAddSkillTries(lua_State* L)
 {
 	// player:addSkillTries(skillType, tries)
-	if (const auto player = getSharedPtr<Player>(L, 1)) {
-		const auto skillType = getNumber<skills_t>(L, 2);
+	const auto player = getSharedPtr<Player>(L, 1);
+	const auto skillType = getNumber<skills_t>(L, 2);
+	if (player and static_cast<size_t>(skillType) <= SKILL_LAST)
+	{
 		const auto tries = getNumber<uint64_t>(L, 3);
 		player->addSkillAdvance(skillType, tries);
 		pushBoolean(L, true);
-	} else {
+	}
+	else
+	{
 		lua_pushnil(L);
 	}
 	return 1;
@@ -12521,12 +12525,16 @@ int LuaScriptInterface::luaPlayerAddSkillTries(lua_State* L)
 int LuaScriptInterface::luaPlayerRemoveSkillTries(lua_State* L)
 {
 	// player:removeSkillTries(skillType, tries[, notify = true])
-	if (const auto player = getSharedPtr<Player>(L, 1)) {
-		const auto skillType = getNumber<skills_t>(L, 2);
+	const auto player = getSharedPtr<Player>(L, 1);
+	const auto skillType = getNumber<skills_t>(L, 2);
+	if (player and static_cast<size_t>(skillType) <= SKILL_LAST)
+	{
 		const uint64_t tries = getNumber<uint64_t>(L, 3);
 		player->removeSkillTries(skillType, tries, getBoolean(L, 4, true));
 		pushBoolean(L, true);
-	} else {
+	}
+	else
+	{
 		lua_pushnil(L);
 	}
 	return 1;
@@ -13660,9 +13668,16 @@ int LuaScriptInterface::luaPlayerSetPremiumEndsAt(lua_State* L)
 int LuaScriptInterface::luaPlayerHasBlessing(lua_State* L)
 {
 	// player:hasBlessing(blessing)
-	const uint8_t blessing = getNumber<uint8_t>(L, 2) - 1;
+	const auto rawBlessing = getNumber<uint8_t>(L, 2);
 	if (const auto player = getSharedPtr<Player>(L, 1)) {
-		pushBoolean(L, player->hasBlessing(blessing));
+		if (rawBlessing == 0 or rawBlessing > 6)
+		{
+			pushBoolean(L, false);
+		}
+		else
+		{
+			pushBoolean(L, player->hasBlessing(rawBlessing - 1));
+		}
 	} else {
 		lua_pushnil(L);
 	}
@@ -13673,12 +13688,20 @@ int LuaScriptInterface::luaPlayerAddBlessing(lua_State* L)
 {
 	// player:addBlessing(blessing)
 	const auto player = getSharedPtr<Player>(L, 1);
-	if (!player) {
+	if (not player)
+	{
 		lua_pushnil(L);
 		return 1;
 	}
 
-	const auto blessing = getNumber<uint8_t>(L, 2) - 1;
+	const auto rawBlessing = getNumber<uint8_t>(L, 2);
+	if (rawBlessing == 0 or rawBlessing > 6)
+	{
+		pushBoolean(L, false);
+		return 1;
+	}
+
+	const uint8_t blessing = rawBlessing - 1;
 	if (player->hasBlessing(blessing)) {
 		pushBoolean(L, false);
 		return 1;
@@ -13693,13 +13716,22 @@ int LuaScriptInterface::luaPlayerRemoveBlessing(lua_State* L)
 {
 	// player:removeBlessing(blessing)
 	const auto player = getSharedPtr<Player>(L, 1);
-	if (!player) {
+	if (not player)
+	{
 		lua_pushnil(L);
 		return 1;
 	}
 
-	const auto blessing = getNumber<uint8_t>(L, 2) - 1;
-	if (!player->hasBlessing(blessing)) {
+	const auto rawBlessing = getNumber<uint8_t>(L, 2);
+	if (rawBlessing == 0 or rawBlessing > 6)
+	{
+		pushBoolean(L, false);
+		return 1;
+	}
+
+	const uint8_t blessing = rawBlessing - 1;
+	if (not player->hasBlessing(blessing))
+	{
 		pushBoolean(L, false);
 		return 1;
 	}
@@ -18924,10 +18956,16 @@ int LuaScriptInterface::luaFormulaNodeBindSkill(lua_State* L)
 	const auto source  = getNumber<BlackTek::Combat::BindSource>(L, 1);
 	const auto skillId = getNumber<uint8_t>(L, 2);
 
+	if (skillId > SKILL_LAST)
+	{
+		pushFormulaNode(L, [](const BlackTek::FormulaContext&) -> double { return 0.0; });
+		return 1;
+	}
+
 	pushFormulaNode(L, [source, skillId](const BlackTek::FormulaContext& ctx) -> double
 	{
 		const CreaturePtr& creature = (source == BlackTek::Combat::BindSource::Caster) ? ctx.caster : ctx.target;
-		if (!creature or !creature->is_player())
+		if (not creature or not creature->is_player())
 			return 0.0;
 		return static_cast<double>(creature->getPlayer()->getSkillLevel(skillId));
 	});
@@ -23207,6 +23245,12 @@ int LuaScriptInterface::luaGlobalEventTime(lua_State* L)
 	if (globalevent) {
 		std::string timer = getString(L, 2);
 		std::vector<int32_t> params = vectorAtoi(explodeString(timer, ":"));
+		if (params.empty())
+		{
+			BlackTek::Console::Error("[GlobalEvent::configureEvent] Invalid time \"{}\" for globalevent with name: {}", timer, globalevent->getName());
+			pushBoolean(L, false);
+			return 1;
+		}
 
 		int32_t hour = params.front();
 		if (hour < 0 || hour > 23) {

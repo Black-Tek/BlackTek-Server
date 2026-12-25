@@ -377,9 +377,9 @@ class Player final : public Creature
 
 		uint16_t getStaminaMinutes() const				{ return staminaMinutes; }
 		uint16_t getVocationId() const					{ return vocation->getId(); }
-		uint16_t getSpecialSkill(uint8_t skill) const	{ return std::max<int32_t>(0, varSpecialSkills[skill]); }
-		uint16_t getSkillLevel(uint8_t skill) const		{ return std::max<int32_t>(0, skills[skill].level + varSkills[skill]); }
-		uint16_t getBaseSkill(uint8_t skill) const		{ return skills[skill].level; }
+		uint16_t getSpecialSkill(uint8_t skill) const	{ return skill <= SPECIALSKILL_LAST ? std::max<int32_t>(0, varSpecialSkills[skill]) : 0; }
+		uint16_t getSkillLevel(uint8_t skill) const		{ return skill <= SKILL_LAST ? std::max<int32_t>(0, skills[skill].level + varSkills[skill]) : 0; }
+		uint16_t getBaseSkill(uint8_t skill) const		{ return skill <= SKILL_LAST ? skills[skill].level : 0; }
 
 		uint16_t getProtocolVersion() const
 		{
@@ -390,11 +390,11 @@ class Player final : public Creature
 		}
 
 		uint8_t getCurrentMount() const;
-		uint8_t	getLevelPercent() const					{ return levelPercent; }
-		uint8_t	getMagicLevelPercent() const			{ return magLevelPercent; }
-		uint8_t	getSoul() const							{ return soul; }
-		uint8_t	getSkillPercent(uint8_t skill) const	{ return skills[skill].percent; }
-		uint8_t	getAccountManagerLastState()			{ return accountManagerState; }
+		uint8_t getLevelPercent() const					{ return levelPercent; }
+		uint8_t getMagicLevelPercent() const			{ return magLevelPercent; }
+		uint8_t getSoul() const							{ return soul; }
+		uint8_t getSkillPercent(uint8_t skill) const	{ return skill <= SKILL_LAST ? skills[skill].percent : 0; }
+		uint8_t getAccountManagerLastState()			{ return accountManagerState; }
 
 		int8_t getContainerID(const ContainerConstPtr& container) const;
 
@@ -574,7 +574,7 @@ class Player final : public Creature
 		bool				canSeeInvisibility() const override			{ return hasFlag(PlayerFlag_CanSenseInvisibility) or group->access; }
 		bool				hasSecureMode() const						{ return secureMode; }
 		bool				hasFlag(PlayerFlags value) const			{ return (group->flags & value) != 0; }
-		bool				hasBlessing(uint8_t blessing) const			{ return blessings.test(blessing); }
+		bool				hasBlessing(uint8_t blessing) const			{ return blessing < blessings.size() and blessings.test(blessing); }
 		bool				isOffline() const							{ return (getID() == 0); }
 		bool				isInMarket() const							{ return inMarket; }
 		bool				isInGhostMode() const override				{ return ghostMode; }
@@ -750,8 +750,16 @@ class Player final : public Creature
 		void switchGhostMode()												{ ghostMode = not ghostMode; }
 		void setTown(Town* town)											{ this->town = town; }
 		void setItemAbility(slots_t slot, bool enabled)						{ inventoryAbilities[slot] = enabled; }
-		void setVarSkill(skills_t skill, int32_t modifier)					{ varSkills[skill] += modifier; }
-		void setVarSpecialSkill(SpecialSkills_t skill, int32_t modifier)	{ varSpecialSkills[skill] += modifier; }
+		void setVarSkill(skills_t skill, int32_t modifier)
+		{
+			if (static_cast<size_t>(skill) <= SKILL_LAST)
+				varSkills[skill] += modifier;
+		}
+		void setVarSpecialSkill(SpecialSkills_t skill, int32_t modifier)
+		{
+			if (static_cast<size_t>(skill) <= SPECIALSKILL_LAST)
+				varSpecialSkills[skill] += modifier;
+		}
 		void setNextAction(int64_t time)									{ if (time > nextAction) nextAction = time; }
 		void setAccountManagerLastState(uint8_t state)						{ accountManagerState = state; }
 		void setTempAccountName(std::string name)
@@ -790,8 +798,16 @@ class Player final : public Creature
 		void setParty(uint32_t party_id)									{ party = party_id; }
 		void setParty(Party& pt)											{ party = pt.getId(); }
 		void setBedItem(const BedItemPtr& b)								{ bedItem = b; }
-		void addBlessing(uint8_t blessing)									{ blessings.set(blessing); }
-		void removeBlessing(uint8_t blessing)								{ blessings.reset(blessing); }
+		void addBlessing(uint8_t blessing)
+		{
+			if (blessing < blessings.size())
+				blessings.set(blessing);
+		}
+		void removeBlessing(uint8_t blessing)
+		{
+			if (blessing < blessings.size())
+				blessings.reset(blessing);
+		}
 		void setTradeState(tradestate_t state)								{ tradeState = state; }
 
 		void setShopOwner(const NpcPtr& owner, int32_t onBuy, int32_t onSell)
