@@ -63,7 +63,14 @@ bool Raids::loadFromToml()
 		return true;
 	}
 
-	for (const auto& file : std::filesystem::recursive_directory_iterator(folder))
+	std::error_code ec;
+	if (not std::filesystem::exists(folder, ec) or not std::filesystem::is_directory(folder, ec))
+	{
+		BlackTek::Console::Warn("[Raids::loadFromToml] Raids directory '{}' not found", folder);
+		return false;
+	}
+
+	for (const auto& file : std::filesystem::recursive_directory_iterator(folder, ec))
 	{
 		if (not file.is_regular_file() or file.path().extension() != ".toml")
 		{

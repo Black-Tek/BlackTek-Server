@@ -1065,6 +1065,11 @@ bool Monster::canUseSpell(const Position& pos, const Position& targetPos,
 			return false;
 		}
 	} else {
+		if (sb.speed == 0)
+		{
+			return false;
+		}
+
 		if (sb.speed > attackTicks) {
 			resetTicks = false;
 			return false;
@@ -1139,6 +1144,9 @@ void Monster::onThinkDefense(const uint32_t interval)
 
 	for (const spellBlock_t& spellBlock : mType->info.defenseSpells)
 	{
+		if (spellBlock.speed == 0)
+			continue;
+
 		if (spellBlock.speed > defenseTicks)
 		{
 			resetTicks = false;
@@ -1161,6 +1169,9 @@ void Monster::onThinkDefense(const uint32_t interval)
 	{
 		for (const summonBlock_t& summonBlock : mType->info.summons)
 		{
+			if (summonBlock.speed == 0)
+				continue;
+
 			if (summonBlock.speed > defenseTicks)
 			{
 				resetTicks = false;

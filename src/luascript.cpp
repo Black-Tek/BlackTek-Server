@@ -20702,7 +20702,8 @@ int LuaScriptInterface::luaMonsterTypeAddSummon(lua_State* L)
 	if (monsterType) {
 		summonBlock_t summon;
 		summon.name = getString(L, 2);
-		summon.speed = getNumber<int32_t>(L, 3);
+		const int32_t rawSpeed = getNumber<int32_t>(L, 3);
+		summon.speed = static_cast<uint32_t>(rawSpeed > 0 ? rawSpeed : 1000);
 		summon.chance = getNumber<int32_t>(L, 4);
 		summon.max = getNumber<int32_t>(L, 5, -1);
 		summon.effect = getNumber<MagicEffectClasses>(L, 6, CONST_ME_TELEPORT);

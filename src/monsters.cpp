@@ -229,7 +229,15 @@ ConditionHandle Monsters::getDamageCondition(ConditionType_t conditionType,
 
 bool Monsters::deserializeSpell(MonsterSpell* spell, spellBlock_t& sb, const std::string& description)
 {
-	sb.speed           = spell->interval;
+	if (spell->interval == 0)
+	{
+		BlackTek::Console::Warn("[Monsters::deserializeSpell] Spell interval is 0 for '{}', clamping to 1000ms", description);
+		sb.speed = 1000;
+	}
+	else
+	{
+		sb.speed = spell->interval;
+	}
 	sb.chance          = spell->chance;
 	sb.range           = spell->range;
 	sb.minCombatValue  = spell->minCombatValue;
