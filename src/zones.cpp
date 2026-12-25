@@ -80,11 +80,11 @@ namespace Zones
     {
         switch (dir)
         {
-            case DIRECTION_NORTH: return {  o.side_steps,   o.forward_steps, o.dz };
-            case DIRECTION_EAST:  return {  o.forward_steps, -o.side_steps,  o.dz };
-            case DIRECTION_SOUTH: return { -o.side_steps,   o.forward_steps, o.dz };
-            case DIRECTION_WEST:  return { -o.forward_steps, -o.side_steps,  o.dz };
-            default:              return o;
+			case DIRECTION_NORTH:	return { o.side_steps, -o.forward_steps, o.dz };
+			case DIRECTION_EAST:	return { o.forward_steps, -o.side_steps, o.dz };
+			case DIRECTION_SOUTH:	return { -o.side_steps, o.forward_steps, o.dz };
+			case DIRECTION_WEST:	return { -o.forward_steps, o.side_steps, o.dz };
+			default:              return o;
         }
     }
 
@@ -175,33 +175,41 @@ namespace Zones
 
     SpawnTrigger ZoneManager::ParseTriggerString(const std::string& s)
     {
-        static const std::unordered_map<std::string, SpawnTrigger> table =
-        {
-            { "Spawn",       SpawnTrigger::Spawn       },
-            { "Enter",       SpawnTrigger::Enter       },
-            { "Leave",       SpawnTrigger::Leave       },
-            { "Death",       SpawnTrigger::Death       },
-            { "Despawn",     SpawnTrigger::Despawn     },
-            { "Login",       SpawnTrigger::Login       },
-            { "Logout",      SpawnTrigger::Logout      },
-            { "Use",         SpawnTrigger::Use         },
-            { "Remove",      SpawnTrigger::Remove      },
-            { "Transform",   SpawnTrigger::Transform   },
-            { "Speak",       SpawnTrigger::Speak       },
-            { "Look",        SpawnTrigger::Look        },
-            { "Summon",      SpawnTrigger::Summon      },
-            { "Equip",       SpawnTrigger::Equip       },
-            { "DeEquip",     SpawnTrigger::DeEquip     },
-            { "Attack",      SpawnTrigger::Attack      },
-            { "Defend",      SpawnTrigger::Defend      },
-            { "Idle",        SpawnTrigger::Idle        },
-            { "GainSkull",   SpawnTrigger::GainSkull   },
-            { "LoseSkull",   SpawnTrigger::LoseSkull   },
-            { "Kill",        SpawnTrigger::Kill        },
-            { "EnterBattle", SpawnTrigger::EnterBattle },
-            { "LeaveBattle", SpawnTrigger::LeaveBattle },
-        };
-        auto it = table.find(s);
+		static const std::unordered_map<std::string, SpawnTrigger> table =
+		{
+			{ "Spawn", SpawnTrigger::Spawn },
+			{ "Enter", SpawnTrigger::Enter },
+			{ "Leave", SpawnTrigger::Leave },
+			{ "Death", SpawnTrigger::Death },
+			{ "Despawn", SpawnTrigger::Despawn },
+			{ "Login", SpawnTrigger::Login },
+			{ "Logout", SpawnTrigger::Logout },
+			{ "Use", SpawnTrigger::Use },
+			{ "Remove", SpawnTrigger::Remove },
+			{ "Transform", SpawnTrigger::Transform },
+			{ "Speak", SpawnTrigger::Speak },
+			{ "Look", SpawnTrigger::Look },
+			{ "Summon", SpawnTrigger::Summon },
+			{ "Equip", SpawnTrigger::Equip },
+			{ "DeEquip", SpawnTrigger::DeEquip },
+			{ "Attack", SpawnTrigger::Attack },
+			{ "Defend", SpawnTrigger::Defend },
+			{ "Idle", SpawnTrigger::Idle },
+			{ "GainCondition", SpawnTrigger::GainCondition },
+			{ "LoseCondition", SpawnTrigger::LoseCondition },
+			{ "Kill", SpawnTrigger::Kill },
+			{ "HealthChange", SpawnTrigger::HealthChange },
+			{ "ManaChange", SpawnTrigger::ManaChange },
+			{ "SoulChange", SpawnTrigger::SoulChange },
+			{ "StaminaChange", SpawnTrigger::StaminaChange },
+			{ "GainSkull", SpawnTrigger::GainSkull },
+			{ "LoseSkull", SpawnTrigger::LoseSkull },
+			{ "EnterBattle", SpawnTrigger::EnterBattle },
+			{ "LeaveBattle", SpawnTrigger::LeaveBattle },
+			{ "GainPzLock", SpawnTrigger::GainPzLock },
+			{ "LosePzLock", SpawnTrigger::LosePzLock },
+		};
+		auto it = table.find(s);
         return (it != table.end()) ? it->second : SpawnTrigger::None;
     }
 
@@ -507,8 +515,11 @@ namespace Zones
 
     SpawnCoroTask Zone::DelaySpawn(uint32_t milliseconds, SpawnCreaturePtr entry, bool startup)
     {
-        co_await SleepFor { milliseconds, [handle = self] { return ZoneManager::Alive(handle); } };
-        Spawn(entry, startup);
+		const uint64_t generation = cycle_generation;
+		co_await SleepFor { milliseconds, [handle = self] { return ZoneManager::Alive(handle); } };
+		if (generation != cycle_generation)
+			co_return;
+		Spawn(entry, startup);
     }
 
     SpawnCoroTask Zone::Run()
@@ -595,10 +606,11 @@ namespace Zones
 
     SpawnCoroTask Zone::SpawnMonsterFixed(SpawnCreaturePtr entry, bool startup)
     {
-        auto sleepCount = 0;
+		const uint64_t generation = cycle_generation;
+		auto sleepCount = 0;
 
-        while (not Paused())
-        {
+		while (not Paused() and generation == cycle_generation)
+		{
             auto monsterData = SelectMonster(entry->creatures);
             if (not monsterData)
                 co_return;
@@ -627,7 +639,9 @@ namespace Zones
                 else
                 {
                     co_await SleepFor { entry->interval > 0 ? entry->interval : cooldown, [handle = self] { return ZoneManager::Alive(handle); } };
-                }
+					if (generation != cycle_generation)
+						co_return;
+				}
             }
 
             if (normal_random(1, 100) <= static_cast<int32_t>(entry->chance))
@@ -655,7 +669,9 @@ namespace Zones
                     while (sleepCount < 5)
                     {
                         co_await SleepFor { cooldown, [handle = self] { return ZoneManager::Alive(handle); } };
-                        ++sleepCount;
+						if (generation != cycle_generation)
+							co_return;
+						++sleepCount;
                     }
                 }
                 else if (Passive() and not Forced() and not players.empty())
@@ -674,22 +690,28 @@ namespace Zones
                 else
                 {
                     co_await SleepFor { entry->interval > 0 ? entry->interval : cooldown, [handle = self] { return ZoneManager::Alive(handle); } };
-                }
+					if (generation != cycle_generation)
+						co_return;
+				}
             }
             else
             {
                 co_await SleepFor { entry->interval > 0 ? entry->interval : cooldown, [handle = self] { return ZoneManager::Alive(handle); } };
-            }
+				if (generation != cycle_generation)
+					co_return;
+			}
         }
 
-        creature_list.push_back(entry);
-    }
+		if (generation == cycle_generation)
+			creature_list.push_back(entry);
+	}
 
     SpawnCoroTask Zone::SpawnMonsterRelative(SpawnCreaturePtr entry)
     {
+		const uint64_t generation = cycle_generation;
 
-        while (not Paused())
-        {
+		while (not Paused() and generation == cycle_generation)
+		{
             if (players.empty())
             {
                 creature_list.push_back(entry);
@@ -732,16 +754,21 @@ namespace Zones
                 else
                 {
                     co_await SleepFor { entry->interval > 0 ? entry->interval : cooldown, [handle = self] { return ZoneManager::Alive(handle); } };
-                }
+					if (generation != cycle_generation)
+						co_return;
+				}
             }
             else
             {
                 co_await SleepFor { entry->interval > 0 ? entry->interval : cooldown, [handle = self] { return ZoneManager::Alive(handle); } };
-            }
+				if (generation != cycle_generation)
+					co_return;
+			}
         }
 
-        creature_list.push_back(entry);
-    }
+		if (generation == cycle_generation)
+			creature_list.push_back(entry);
+	}
 
     SpawnCoroTask Zone::SpawnMonsterSimple(SpawnCreaturePtr entry, bool startup)
     {
@@ -956,7 +983,10 @@ namespace Zones
 
             case MinionBehavior::IndependentRespawn:
             {
-                active_creatures.clear();
+				for (const auto& [minionId, minionEntry] : active_creatures)
+					creature_list.push_back(minionEntry);
+
+				active_creatures.clear();
                 break;
             }
 
@@ -1019,12 +1049,14 @@ namespace Zones
                                     else if (not Forced())
                                     {
                                         Pause();
-                                        players.push_back(player);
-                                    }
+										if (std::find(players.begin(), players.end(), player) == players.end())
+											players.push_back(player);
+									}
                                     else
                                     {
-                                        players.push_back(player);
-                                    }
+										if (std::find(players.begin(), players.end(), player) == players.end())
+											players.push_back(player);
+									}
                                     break;
                                 }
 
@@ -1186,7 +1218,8 @@ namespace Zones
                                         {
                                             if (Rebootable())
                                             {
-                                                current_wave = 1;
+												++cycle_generation;
+												current_wave = 1;
                                                 active_creatures.clear();
                                             }
 
@@ -1215,7 +1248,8 @@ namespace Zones
                                     {
                                         if (Rebootable())
                                         {
-                                            active_creatures.clear();
+											++cycle_generation;
+											active_creatures.clear();
                                             creature_list.clear();
                                             current_wave = 1;
                                         }
@@ -1225,7 +1259,8 @@ namespace Zones
                                         }
                                         else
                                         {
-                                            active_creatures.clear();
+											++cycle_generation;
+											active_creatures.clear();
                                             creature_list.clear();
                                             current_wave = 1;
                                         }
@@ -1984,7 +2019,13 @@ namespace Zones
 
 	std::optional<ZoneHandle> ZoneManager::RegisterZone(Zone&& zone)
     {
-        if (not zone.name.empty() and name_registry.contains(zone.name))
+		if (zone.id < 0)
+		{
+			BlackTek::Console::Warn("[ZoneManager::RegisterZone] Invalid negative zone id {}", zone.id);
+			return std::nullopt;
+		}
+
+		if (not zone.name.empty() and name_registry.contains(zone.name))
         {
             BlackTek::Console::Warn("[ZoneManager::RegisterZone] Duplicate zone name '{}'", zone.name);
             return std::nullopt;
@@ -2106,7 +2147,13 @@ namespace Zones
 
     Zone& ZoneManager::CreateZone(int id, std::vector<Position> positions)
     {
-        if (id < static_cast<int>(zone_registry.size()) and zone_registry[id].IsValid())
+		if (id <= 0)
+		{
+			BlackTek::Console::Warn("[ZoneManager::CreateZone] Non-positive zone id {}, assigning generated id", id);
+			id = static_cast<int>(++zone_id_counter);
+		}
+
+		if (id < static_cast<int>(zone_registry.size()) and zone_registry[id].IsValid())
         {
             if (Zone* existing = zone_pool.TryGetMutable(zone_registry[id]))
                 return *existing;

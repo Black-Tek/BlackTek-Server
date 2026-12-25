@@ -379,7 +379,8 @@ namespace Zones
         uint32_t       master_creature_id = 0;
 
         uint8_t  current_wave = 1;
-        std::unordered_map<uint8_t, std::vector<SpawnCreaturePtr>> waves;
+		uint64_t													cycle_generation = 0;
+		std::unordered_map<uint8_t, std::vector<SpawnCreaturePtr>>	waves;
 
         SpawnTrigger configured_trigger = SpawnTrigger::None;
 
