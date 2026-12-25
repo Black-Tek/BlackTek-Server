@@ -1358,6 +1358,20 @@ void ProtocolGame::parseRuleViolationReport(NetworkMessage& msg)
 		msg.get<uint32_t>(); // statement id, used to get whatever player have said, we don't log that.
 	}
 
+	if (targetName.empty() or targetName.size() > 64)
+	{
+		return;
+	}
+
+	for (const char ch : targetName)
+	{
+		const auto uch = static_cast<unsigned char>(ch);
+		if (not std::isalnum(uch) and ch != ' ' and ch != '_' and ch != '\'' and ch != '-')
+		{
+			return;
+		}
+	}
+
 	addGameTask([=, playerID = getCachedPlayerId(), targetName = std::string{ targetName }, comment = std::string{ comment }, translation = std::string{ translation }]()
 	{
 		g_game.playerReportRuleViolation(playerID, targetName, reportType, reportReason, comment, translation);
