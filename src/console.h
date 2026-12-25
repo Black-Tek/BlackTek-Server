@@ -436,12 +436,66 @@ namespace BlackTek::Console
         }
     }
 
-    inline void PushAndNotify(Message&& msg)
-    {
-        while (not queue.Push(std::move(msg)))
-            std::this_thread::yield();
+	inline void PrintMessageDirectly(const Message& msg)
+	{
+		switch (msg.msg_type)
+		{
+			case MessageType::Print:
+			case MessageType::LogAndPrint:
+			case MessageType::DebugPrint:
+			case MessageType::DebugLogAndPrint:
+				if (msg.styled)
+				{
+					if (msg.secondary_style.has_value())
+						fmt::print(msg.primary_style, "{}", fmt::styled(msg.text, msg.secondary_style.value()));
 
-        notifyCounter.fetch_add(1, std::memory_order_release);
+					else
+						fmt::print(msg.primary_style, "{}", msg.text);
+
+					if (msg.linebreak)
+						std::println();
+				}
+				else
+				{
+					std::println("{}", msg.text);
+				}
+				break;
+
+			case MessageType::StyledPrint:
+			case MessageType::LogAndStyledPrint:
+				if (msg.secondary_style.has_value())
+					fmt::print(msg.primary_style, "{}", fmt::styled(msg.text, msg.secondary_style.value()));
+
+				else
+					fmt::print(msg.primary_style, "{}", msg.text);
+
+				if (msg.linebreak)
+					std::println();
+				break;
+
+			default:
+				break;
+		}
+	}
+
+	inline void PushAndNotify(Message&& msg)
+    {
+		if (not running.load(std::memory_order_acquire))
+		{
+			PrintMessageDirectly(msg);
+			return;
+		}
+
+		while (not queue.Push(std::move(msg)))
+		{
+			if (not running.load(std::memory_order_acquire))
+			{
+				return;
+			}
+			std::this_thread::yield();
+		}
+
+		notifyCounter.fetch_add(1, std::memory_order_release);
         notifyCounter.notify_one();
     }
 
@@ -844,9 +898,22 @@ namespace BlackTek::Console
         notifyCounter.notify_one();
         worker.join();
 
-        for (auto& channel : channels)
-            channel.Close();
-    }
+		{
+			std::lock_guard<std::mutex> lock(file_mutex);
+			for (auto& channel : channels)
+				channel.Close();
+		}
+
+		{
+			std::lock_guard<std::mutex> lock(metrics_mutex);
+			for (size_t i = 0; i < METRICS_CHANNEL_COUNT; ++i)
+			{
+				auto& file = GetMetricsChannelFile(i);
+				if (file.is_open())
+					file.close();
+			}
+		}
+	}
 
     struct ChannelStats
     {

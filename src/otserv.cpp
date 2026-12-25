@@ -328,6 +328,11 @@ int main(int argc, char* argv[])
 		g_dispatcher.shutdown();
 		g_utility_boss.shutdown();
 
+		g_scheduler.join();
+		g_databaseTasks.join();
+		g_dispatcher.join();
+		g_utility_boss.join();
+
 		BlackTek::Console::Shutdown();
 
 		// A console window opened by double-clicking the exe closes the instant main()
@@ -342,6 +347,7 @@ int main(int argc, char* argv[])
 	g_databaseTasks.join();
 	g_dispatcher.join();
 	g_utility_boss.join();
+	BlackTek::Console::Shutdown();
 	Signals::notifyShutdownComplete();
 
 	return 0;

@@ -6961,8 +6961,6 @@ void Game::shutdown()
 
 	ConnectionManager::getInstance().closeAll();
 
-	BlackTek::Console::Shutdown();
-
 	std::cout << " done!" << std::endl;
 }
 
