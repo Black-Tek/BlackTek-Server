@@ -422,18 +422,25 @@ void Tile::onUpdateTileItem(const ItemPtr& oldItem, const ItemType& oldType, con
 		if (const auto browseContainer = g_game.GetBrowseContainer(getTile()))
 		{
 			browseContainer->removeItem(oldItem, oldItem->getItemCount());
-			auto oldItemLocation = oldItem->getLocation();
-			if (oldItemLocation.tile)
+			if (oldItem == newItem)
 			{
-				oldItem->setTileParent(oldItemLocation.tile);
-			}
-			else if (oldItemLocation.player)
-			{
-				oldItem->setInventoryOwner(oldItemLocation.player);
+				oldItem->setTileParent(getTile());
 			}
 			else
 			{
-				oldItem->clearParent();
+				auto oldItemLocation = oldItem->getLocation();
+				if (oldItemLocation.tile)
+				{
+					oldItem->setTileParent(oldItemLocation.tile);
+				}
+				else if (oldItemLocation.player)
+				{
+					oldItem->setInventoryOwner(oldItemLocation.player);
+				}
+				else
+				{
+					oldItem->clearParent();
+				}
 			}
 		}
 	}
