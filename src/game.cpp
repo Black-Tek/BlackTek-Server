@@ -2602,6 +2602,21 @@ ItemPtr Game::findItemOfType(const BlackTek::ItemLocation& location, uint16_t it
 			inspectItem(item);
 		}
 	}
+	else if (const auto& containerItem = location.containerItem)
+	{
+		if (const auto container = containerItem->getContainer())
+		{
+			for (const auto& item : container->getItemList())
+			{
+				if (matchesType(item))
+				{
+					return item;
+				}
+
+				inspectItem(item);
+			}
+		}
+	}
 
 	size_t i = 0;
 	while (i < containers.size())
@@ -2684,6 +2699,13 @@ bool Game::removeMoney(const BlackTek::ItemLocation& location, uint64_t money, u
 			{
 				collectCurrency(item);
 			}
+		}
+	}
+	else if (const auto& containerItem = location.containerItem)
+	{
+		if (const auto container = containerItem->getContainer())
+		{
+			containers.push_back(container);
 		}
 	}
 
