@@ -888,11 +888,29 @@ Outfit_t LuaScriptInterface::getOutfit(lua_State* L, int32_t arg)
 Outfit LuaScriptInterface::getOutfitClass(lua_State* L, int32_t arg)
 {
 	uint16_t lookType = getField<uint16_t>(L, arg, "lookType");
-	const std::string& name = getFieldString(L, arg, "name");
-	bool premium = getField<uint8_t>(L, arg, "premium") == 1;
-	bool unlocked = getField<uint8_t>(L, arg, "unlocked") == 1;
+	std::string name = getFieldString(L, arg, "name");
+
+	lua_getfield(L, arg, "premium");
+	const bool premium = getBoolean(L, -1, false);
+
+	lua_getfield(L, arg, "locked");
+	bool locked = false;
+	if (not lua_isnil(L, -1))
+	{
+		locked = getBoolean(L, -1, false);
+	}
+	else
+	{
+		lua_getfield(L, arg, "unlocked");
+		if (not lua_isnil(L, -1))
+		{
+			locked = not getBoolean(L, -1, true);
+		}
+		lua_pop(L, 1);
+	}
+
 	lua_pop(L, 4);
-	return Outfit(name, lookType, premium, unlocked);
+	return Outfit(std::move(name), lookType, premium, locked);
 }
 
 static LuaVariant getVariant(lua_State* L, int32_t arg)
@@ -4478,6 +4496,7 @@ int LuaScriptInterface::luaDoTargetCombat(lua_State* L)
 		static_cast<uint32_t>(std::abs(normal_random(minDmg, maxDmg)))
 	);
 	strike->SetImpactEffect(effect);
+	strike->setOrigin(getNumber<BlackTek::Combat::Origin>(L, 7, BlackTek::Combat::Origin::Spell));
 	using DamageType = BlackTek::Combat::DamageType;
 	const bool isUtility = combatType == DamageType::Unknown or combatType == DamageType::Healing;
 	strike->SetConfig(BlackTek::Combat::Config::Aggressive, not isUtility);

@@ -121,7 +121,7 @@ class GlobalEvent final : public Event
 		}
 	
 		void setInterval(uint32_t eventInterval) {
-			interval |= eventInterval;
+			interval = eventInterval;
 		}
 
 		int64_t getNextExecution() const {

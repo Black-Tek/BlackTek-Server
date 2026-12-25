@@ -36,7 +36,7 @@ local function onDeath(player, corpse, killer, mostDamageKiller, lastHitUnjustif
 	end
 
 	if not player:getSlotItem(CONST_SLOT_BACKPACK) then
-		player:addItem(ITEM_BAG, 1, false, CONST_SLOT_BACKPACK)
+		player:addItem(ITEM_BAG, 1, false, 1, CONST_SLOT_BACKPACK)
 	end
 	return true
 end
