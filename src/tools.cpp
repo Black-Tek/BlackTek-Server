@@ -389,14 +389,38 @@ std::string convertIPToString(uint32_t ip)
 	return buffer;
 }
 
+namespace
+{
+
+	bool safeLocalTime(time_t time, std::tm& out) noexcept
+	{
+#ifdef _WIN32
+		return localtime_s(&out, &time) == 0;
+#else
+		return localtime_r(&time, &out) != nullptr;
+#endif
+	}
+
+} // namespace
+
 std::string formatDate(time_t time)
 {
-    return fmt::format("{:%d/%m/%Y %H:%M:%S}", *std::localtime(&time));
+	std::tm localTm{};
+	if (not safeLocalTime(time, localTm))
+	{
+		return {};
+	}
+	return fmt::format("{:%d/%m/%Y %H:%M:%S}", localTm);
 }
 
 std::string formatDateShort(time_t time)
 {
-    return fmt::format("{:%d %b %Y}", *std::localtime(&time));
+	std::tm localTm{};
+	if (not safeLocalTime(time, localTm))
+	{
+		return {};
+	}
+	return fmt::format("{:%d %b %Y}", localTm);
 }
 
 Direction getDirection(const std::string& string)

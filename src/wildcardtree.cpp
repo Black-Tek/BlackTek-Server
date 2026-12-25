@@ -78,6 +78,11 @@ WildcardTreeNode* WildcardTreeNode::addChild(char ch, bool breakpoint)
 
 void WildcardTreeNode::insert(const std::string& str)
 {
+	if (str.empty())
+	{
+		return;
+	}
+
 	WildcardTreeNode* cur = this;
 
 	size_t length = str.length() - 1;

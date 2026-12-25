@@ -122,17 +122,27 @@ Config::Config()
     }
 
     const auto mb = tbl["arena"]["game_buffer_mb"].value_or(int64_t{512});
-    game_buffer_size = static_cast<size_t>(mb) * 1024 * 1024;
+	if (mb > 0)
+	{
+		game_buffer_size = static_cast<size_t>(mb) * 1024 * 1024;
+	}
 
-    auto loadPool = [&tbl](const char* key, PoolParams& p)
-    {
-        p.max_chunks = static_cast<size_t>(
-            tbl["pool"][key]["max_chunks"].value_or(static_cast<int64_t>(p.max_chunks)));
-        p.block_size = static_cast<size_t>(
-            tbl["pool"][key]["block_size"].value_or(static_cast<int64_t>(p.block_size)));
-    };
+	auto loadPool = [&tbl](const char* key, PoolParams& p)
+	{
+		const auto maxChunks = tbl["pool"][key]["max_chunks"].value_or(static_cast<int64_t>(p.max_chunks));
+		if (maxChunks > 0)
+		{
+			p.max_chunks = static_cast<size_t>(maxChunks);
+		}
 
-    loadPool("player",         player);
+		const auto blockSize = tbl["pool"][key]["block_size"].value_or(static_cast<int64_t>(p.block_size));
+		if (blockSize > 0)
+		{
+			p.block_size = static_cast<size_t>(blockSize);
+		}
+	};
+
+	loadPool("player",         player);
     loadPool("monster",        monster);
     loadPool("npc",            npc);
     loadPool("creature_nodes", creature_nodes);

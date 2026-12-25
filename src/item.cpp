@@ -1035,7 +1035,8 @@ void Item::wakeUp(const PlayerPtr& player)
 
 void Item::regeneratePlayer(const PlayerPtr& player) const
 {
-	const uint32_t sleptTime = time(nullptr) - sleepStart;
+	const int64_t elapsed = std::max<int64_t>(0, static_cast<int64_t>(time(nullptr)) - static_cast<int64_t>(sleepStart));
+	const uint32_t sleptTime = static_cast<uint32_t>(std::min<int64_t>(elapsed, std::numeric_limits<uint32_t>::max()));
 	auto condition = player->getCondition(CONDITION_REGENERATION, CONDITIONID_DEFAULT);
 
 	if (condition)
@@ -1154,9 +1155,9 @@ void Item::setID(uint16_t newid)
 	auto fake_proxy = Expirable(getItem(), 0, 0);
     if (auto it = g_game.decaying_eq.find(fake_proxy); it != g_game.decaying_eq.end() and getDecaying()) {
         const int64_t now = Expirable::Now();
-        const int64_t diff = it->expiration - now;
+		const int64_t diff = std::max<int64_t>(0, it->expiration - now);
 		setDecaying(DECAYING_FALSE);
-        setDuration(static_cast<int32_t>(diff));
+		setDuration(static_cast<int32_t>(std::min<int64_t>(diff, std::numeric_limits<int32_t>::max())));
 		g_game.decaying_eq.erase(it);
     }
 
@@ -1747,12 +1748,17 @@ bool Item::unserializeAugments(PropStream& propStream)
 	{
         return false;
     }
-    
-    if (not isAugmented() and augmentCount > 0)
+
+	if (augmentCount > propStream.size())
+	{
+		return false;
+	}
+
+	if (not isAugmented() and augmentCount > 0)
     {
         augments = std::make_unique<std::vector<std::shared_ptr<BlackTek::Augment>>>();
-        augments->reserve(augmentCount);
-    }
+		augments->reserve(std::min<size_t>(augmentCount, 64));
+	}
     
     for (uint32_t i = 0; i < augmentCount; ++i) 
     {
@@ -2187,7 +2193,7 @@ std::string Item::getDescription(const ItemType& it, int32_t lookDistance,
 			// classes using the same method... this was extremely lazy.. the better alternative is to write all the
 			// methods I used here, with const versions for those missing it, so that I can reimplement the const
 			// but we also need to handle checking if this item is actually equipped, a better way than this loop.
-			uint32_t duration = item->getDuration() / 1000;
+			uint32_t duration = static_cast<uint32_t>(std::max<int32_t>(0, item->getDuration()) / 1000);
 			if (const auto& player = item->getLocation().player)
 			{
 				const auto slot = item->getEquipSlot();
@@ -2199,8 +2205,8 @@ std::string Item::getDescription(const ItemType& it, int32_t lookDistance,
 						auto fake_proxy = Expirable(item->getItem(), 0, 0);
 						if (auto it = g_game.decaying_eq.find(fake_proxy); it != g_game.decaying_eq.end() and item->getDecaying()) {
 							const int64_t now = Expirable::Now();
-							const int64_t diff = it->expiration - now;
-							duration = (static_cast<int32_t>(diff) / 1000);
+							const int64_t diff = std::max<int64_t>(0, it->expiration - now);
+							duration = static_cast<uint32_t>(std::min<int64_t>(diff / 1000, std::numeric_limits<uint32_t>::max()));
 							break;
 						}
 					}
