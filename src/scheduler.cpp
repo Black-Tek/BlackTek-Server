@@ -45,32 +45,56 @@
 
 uint32_t Scheduler::addEvent(SchedulerTask* task)
 {
+	if (not task)
+	{
+		return 0;
+	}
+
+	if (getState() == THREAD_STATE_TERMINATED)
+	{
+		std::unique_ptr<SchedulerTask> discarded(task);
+		return 0;
+	}
+
 	// check if the event has a valid id
-	if (task->getEventId() == 0) {
-		task->setEventId(++lastEventId);
+	if (task->getEventId() == 0)
+	{
+		uint32_t nextId = ++lastEventId;
+		if (nextId == 0)
+		{
+			nextId = ++lastEventId;
+		}
+		task->setEventId(nextId);
 	}
 
 	const uint32_t eventId = task->getEventId();
+	auto ownedTask = std::make_shared<std::unique_ptr<SchedulerTask>>(task);
 
-	boost::asio::post(io_context, [this, task, eventId]()
+	boost::asio::post(io_context, [this, ownedTask = std::move(ownedTask), eventId]() mutable
 	{
+		if (getState() == THREAD_STATE_TERMINATED)
+		{
+			ownedTask->reset();
+			return;
+		}
+
 		// insert the event id in the list of active events
 		auto it = eventIdTimerMap.emplace(eventId, boost::asio::steady_timer{ io_context });
 		auto& timer = it.first->second;
 
-		timer.expires_after(std::chrono::milliseconds(task->getDelay()));
-		timer.async_wait([this, task, eventId](const boost::system::error_code& error)
+		timer.expires_after(std::chrono::milliseconds((*ownedTask)->getDelay()));
+		timer.async_wait([this, ownedTask = std::move(ownedTask), eventId](const boost::system::error_code& error) mutable
 		{
 			eventIdTimerMap.erase(eventId);
 
 			if (error == boost::asio::error::operation_aborted or getState() == THREAD_STATE_TERMINATED)
 			{
 				// the timer has been manually canceled(timer->cancel()) or Scheduler::shutdown has been called
-				delete task;
+				ownedTask->reset();
 				return;
 			}
 
-			g_dispatcher.addTask(task);
+			g_dispatcher.addTask(ownedTask->release());
 		});
 	});
 
@@ -95,13 +119,15 @@ void Scheduler::stopEvent(uint32_t eventId)
 void Scheduler::shutdown()
 {
 	setState(THREAD_STATE_TERMINATED);
-	boost::asio::post(io_context, [this]() {
-		// cancel all active timers
-		for (auto& it : eventIdTimerMap) {
+	boost::asio::post(io_context, [this]()
+	{
+		// cancel all active timers so their handlers free pending tasks cleanly
+		for (auto& it : eventIdTimerMap)
+		{
 			it.second.cancel();
 		}
 
-		io_context.stop();
+		work.reset();
 	});
 }
 
