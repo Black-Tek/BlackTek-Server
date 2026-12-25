@@ -87,11 +87,13 @@ bool Database::connect()
 
 bool Database::beginTransaction()
 {
-	if (!executeQuery("BEGIN")) {
+	databaseLock.lock();
+	if (not executeQuery("BEGIN"))
+	{
+		databaseLock.unlock();
 		return false;
 	}
 
-	databaseLock.lock();
 	return true;
 }
 
@@ -121,22 +123,25 @@ bool Database::commit()
 
 bool Database::executeQuery(const std::string& query)
 {
+	static constexpr int MAX_RETRIES = 10;
 	bool success = true;
 
 	// executes the query
 	databaseLock.lock();
 
+	int retries = 0;
 	while (mysql_real_query(handle, query.c_str(), query.length()) != 0) {
-		std::cout << "[Error - mysql_real_query] Query: " << query.substr(0, 256) << std::endl << "Message: " << mysql_error(handle) << std::endl;
+		BlackTek::Console::Database::Error("[mysql_real_query] Query: {}\nMessage: {}", query.substr(0, 256), mysql_error(handle));
 		auto error = mysql_errno(handle);
-		if (error != CR_SERVER_LOST && error != CR_SERVER_GONE_ERROR && error != CR_CONN_HOST_ERROR && error != 1053/*ER_SERVER_SHUTDOWN*/ && error != CR_CONNECTION_ERROR) {
+		if ((error != CR_SERVER_LOST and error != CR_SERVER_GONE_ERROR and error != CR_CONN_HOST_ERROR and error != 1053 /*ER_SERVER_SHUTDOWN*/ and error != CR_CONNECTION_ERROR) or ++retries >= MAX_RETRIES)
+		{
 			success = false;
 			break;
 		}
 		std::this_thread::sleep_for(std::chrono::seconds(1));
 	}
 
-	MYSQL_RES* m_res = mysql_store_result(handle);
+	MYSQL_RES* m_res = success ? mysql_store_result(handle) : nullptr;
 	databaseLock.unlock();
 
 	if (m_res) {
@@ -148,36 +153,57 @@ bool Database::executeQuery(const std::string& query)
 
 DBResult_ptr Database::storeQuery(const std::string& query)
 {
+	static constexpr int MAX_RETRIES = 10;
+	auto isRetryableError = [](unsigned int error) noexcept
+	{
+		return error == CR_SERVER_LOST or error == CR_SERVER_GONE_ERROR or error == CR_CONN_HOST_ERROR or error == 1053/*ER_SERVER_SHUTDOWN*/
+			or error == CR_CONNECTION_ERROR;
+	};
+
 	databaseLock.lock();
 
-	while (mysql_real_query(handle, query.c_str(), query.length()) != 0) {
-		std::cout << "[Error - mysql_real_query] Query: " << query << std::endl << "Message: " << mysql_error(handle) << std::endl;
-		auto error = mysql_errno(handle);
-		if (error != CR_SERVER_LOST && error != CR_SERVER_GONE_ERROR && error != CR_CONN_HOST_ERROR && error != 1053/*ER_SERVER_SHUTDOWN*/ && error != CR_CONNECTION_ERROR) {
-			databaseLock.unlock();
-			return nullptr;
+	MYSQL_RES* res = nullptr;
+	for (int attempt = 0; attempt < MAX_RETRIES; ++attempt)
+	{
+		if (mysql_real_query(handle, query.c_str(), query.length()) != 0)
+		{
+			BlackTek::Console::Database::Error("[mysql_real_query] Query: {}\nMessage: {}", query.substr(0, 256), mysql_error(handle));
+			if (not isRetryableError(mysql_errno(handle)) or attempt + 1 >= MAX_RETRIES)
+			{
+				databaseLock.unlock();
+				return nullptr;
+			}
+			std::this_thread::sleep_for(std::chrono::seconds(1));
+			continue;
 		}
-		std::this_thread::sleep_for(std::chrono::seconds(1));
-	}
 
-	// we should call that every time as someone would call executeQuery('SELECT...')
-	// as it is described in MySQL manual: "it doesn't hurt" :P
-	MYSQL_RES* res = mysql_store_result(handle);
-	if (res == nullptr) {
-		std::cout << "[Error - mysql_store_result] Query: " << query << std::endl << "Message: " << mysql_error(handle) << std::endl;
-		auto error = mysql_errno(handle);
-		if (error != CR_SERVER_LOST && error != CR_SERVER_GONE_ERROR && error != CR_CONN_HOST_ERROR && error != 1053/*ER_SERVER_SHUTDOWN*/ && error != CR_CONNECTION_ERROR) {
+		res = mysql_store_result(handle);
+		if (res != nullptr)
+		{
+			break;
+		}
+
+		const auto error = mysql_errno(handle);
+		if (error == 0)
+		{
+			databaseLock.unlock();
+			return nullptr;
+		}
+
+		BlackTek::Console::Database::Error("[mysql_store_result] Query: {}\nMessage: {}", query.substr(0, 256), mysql_error(handle));
+		if (not isRetryableError(error) or attempt + 1 >= MAX_RETRIES)
+		{
 			databaseLock.unlock();
 			return nullptr;
 		}
 		std::this_thread::sleep_for(std::chrono::seconds(1));
-		res = mysql_store_result(handle);
-		if (res == nullptr) {
-			databaseLock.unlock();
-			return nullptr;
-		}
 	}
 	databaseLock.unlock();
+
+	if (res == nullptr)
+	{
+		return nullptr;
+	}
 
 	// retrieving results of query
 	DBResult_ptr result = std::make_shared<DBResult>(res);
@@ -267,9 +293,13 @@ bool DBInsert::addRow(const std::string& row)
 {
 	// adds new row to buffer
 	const size_t rowLength = row.length();
-	length += rowLength;
-	if (length > Database::getInstance().getMaxPacketSize() && !execute()) {
-		return false;
+	const size_t addedLength = rowLength + (values.empty() ? 2 : 3);
+	if (not values.empty() and (length + addedLength) > Database::getInstance().getMaxPacketSize())
+	{
+		if (not execute())
+		{
+			return false;
+		}
 	}
 
 	if (values.empty()) {
@@ -277,12 +307,14 @@ bool DBInsert::addRow(const std::string& row)
 		values.push_back('(');
 		values.append(row);
 		values.push_back(')');
+		length += rowLength + 2;
 	} else {
 		values.reserve(values.length() + rowLength + 3);
 		values.push_back(',');
 		values.push_back('(');
 		values.append(row);
 		values.push_back(')');
+		length += rowLength + 3;
 	}
 	return true;
 }

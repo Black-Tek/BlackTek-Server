@@ -234,6 +234,9 @@ class DBTransaction
 
 		bool begin()
 		{
+			if (state != STATE_NO_START)
+				return false;
+
 			if (not Database::getInstance().beginTransaction())
 				return false;
 
