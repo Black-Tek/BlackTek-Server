@@ -44,30 +44,56 @@
 
 extern Dispatcher g_dispatcher;
 
-void DatabaseTasks::start()
+bool DatabaseTasks::start()
 {
-	db.connect();
+	if (not db.connect())
+	{
+		return false;
+	}
+	{
+		std::lock_guard<std::mutex> guard{ taskLock };
+		workerActive = true;
+	}
 	ThreadHolder::start();
+	return true;
 }
 
 void DatabaseTasks::threadMain()
 {
-	std::unique_lock<std::mutex> taskLockUnique(taskLock, std::defer_lock);
-	while (getState() != THREAD_STATE_TERMINATED) {
-		taskLockUnique.lock();
-		if (tasks.empty()) {
-			taskSignal.wait(taskLockUnique);
+	std::unique_lock<std::mutex> taskLockUnique(taskLock);
+	while (true)
+	{
+		taskSignal.wait(taskLockUnique, [this]()
+		{
+			return not tasks.empty() or getState() == THREAD_STATE_TERMINATED;
+		});
+
+		if (tasks.empty())
+		{
+			if (getState() == THREAD_STATE_TERMINATED)
+			{
+				break;
+			}
+			continue;
 		}
 
-		if (!tasks.empty()) {
-			DatabaseTask task = std::move(tasks.front());
-			tasks.pop_front();
-			taskLockUnique.unlock();
-			runTask(task);
-		} else {
-			taskLockUnique.unlock();
+		DatabaseTask task = std::move(tasks.front());
+		tasks.pop_front();
+		runningTask = true;
+		taskLockUnique.unlock();
+
+		runTask(task);
+
+		taskLockUnique.lock();
+		runningTask = false;
+		if (tasks.empty())
+		{
+			flushSignal.notify_all();
 		}
 	}
+
+	workerActive = false;
+	flushSignal.notify_all();
 }
 
 void DatabaseTasks::addTask(std::string query, std::function<void(DBResult_ptr, bool)> callback/* = nullptr*/, bool store/* = false*/)
@@ -105,7 +131,17 @@ void DatabaseTasks::runTask(const DatabaseTask& task)
 void DatabaseTasks::flush()
 {
 	std::unique_lock<std::mutex> guard{ taskLock };
-	while (!tasks.empty()) {
+	if (workerActive)
+	{
+		taskSignal.notify_one();
+		flushSignal.wait(guard, [this]()
+		{
+			return (tasks.empty() and not runningTask) or not workerActive;
+		});
+	}
+
+	while (not tasks.empty())
+	{
 		auto task = std::move(tasks.front());
 		tasks.pop_front();
 		guard.unlock();
@@ -116,9 +152,10 @@ void DatabaseTasks::flush()
 
 void DatabaseTasks::shutdown()
 {
-	taskLock.lock();
-	setState(THREAD_STATE_TERMINATED);
-	taskLock.unlock();
-	flush();
+	{
+		std::lock_guard<std::mutex> guard{ taskLock };
+		setState(THREAD_STATE_TERMINATED);
+	}
 	taskSignal.notify_one();
+	flush();
 }

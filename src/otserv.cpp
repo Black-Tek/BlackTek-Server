@@ -452,7 +452,11 @@ void mainLoader(int, char*[], ServiceManager* services)
 		startupErrorMessage("The database you have specified in config.lua is empty, please import the schema.sql to your database.");
 		return;
 	}
-	g_databaseTasks.start();
+	if (not g_databaseTasks.start())
+	{
+		startupErrorMessage("Failed to connect to database for background database tasks.");
+		return;
+	}
 	DatabaseManager::updateDatabase();
 
 	if (g_config.GetBoolean(ConfigManager::OPTIMIZE_DATABASE) and not DatabaseManager::optimizeTables())

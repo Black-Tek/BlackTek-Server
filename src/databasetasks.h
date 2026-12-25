@@ -59,9 +59,9 @@ class DatabaseTasks : public ThreadHolder<DatabaseTasks>
 {
 	public:
 		DatabaseTasks() = default;
-		void start();
-		void flush();
-		void shutdown();
+		[[nodiscard]] bool	start();
+		void				flush();
+		void				shutdown();
 
 		void addTask(std::string query, std::function<void(DBResult_ptr, bool)> callback = nullptr, bool store = false);
 
@@ -69,11 +69,14 @@ class DatabaseTasks : public ThreadHolder<DatabaseTasks>
 	private:
 		void runTask(const DatabaseTask& task);
 
-		Database db;
-		std::thread thread;
-		std::deque<DatabaseTask> tasks;
-		std::mutex taskLock;
-		std::condition_variable taskSignal;
+		Database					db;
+		std::thread					thread;
+		std::deque<DatabaseTask>	tasks;
+		std::mutex					taskLock;
+		std::condition_variable		taskSignal;
+		std::condition_variable		flushSignal;
+		bool						runningTask = false;
+		bool						workerActive = false;
 };
 
 extern DatabaseTasks g_databaseTasks;
