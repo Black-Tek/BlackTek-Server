@@ -351,7 +351,7 @@ void ItemContainer::removeInbox(const ItemPtr& inbox)
 	itemlist.erase(cit);
 }
 
-void ItemContainer::onAddContainerItem(const ItemPtr& ownerItem, ItemPtr& item)
+void ItemContainer::onAddContainerItem(const ItemPtr& ownerItem, const ItemPtr& item)
 {
 	if (not ownerItem)
 		return;
@@ -362,7 +362,7 @@ void ItemContainer::onAddContainerItem(const ItemPtr& ownerItem, ItemPtr& item)
 	onAddContainerItem(ownerItem, item, std::span<const CreaturePtr>(spectators.begin(), spectators.size()));
 }
 
-void ItemContainer::onAddContainerItem(const ItemPtr& ownerItem, ItemPtr& item, std::span<const CreaturePtr> spectators)
+void ItemContainer::onAddContainerItem(const ItemPtr& ownerItem, const ItemPtr& item, std::span<const CreaturePtr> spectators)
 {
 	if (not ownerItem)
 		return;

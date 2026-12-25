@@ -700,7 +700,7 @@ class Player final : public Creature
 		}
 		[[nodiscard]] uint32_t getStoreCoins() const noexcept				{ return store_coins; }
 		[[nodiscard]] uint32_t getStoreTransferableCoins() const noexcept	{ return store_transferable_coins; }
-		void sendAddContainerItem(const ContainerConstPtr& container, ItemPtr& item) const;
+		void sendAddContainerItem(const ContainerConstPtr& container, const ItemPtr& item) const;
 		void sendUpdateContainerItem(const ContainerConstPtr& container, uint16_t slot, const ItemConstPtr& newItem) const;
 		void sendRemoveContainerItem(const ContainerConstPtr& container, uint16_t slot);
 		void onAddContainerItem(ItemPtr item);

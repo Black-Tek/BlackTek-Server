@@ -157,8 +157,8 @@ class ItemContainer final
 		bool unlocked;
 		bool pagination;
 
-		void onAddContainerItem(const ItemPtr& ownerItem, ItemPtr& item);
-		void onAddContainerItem(const ItemPtr& ownerItem, ItemPtr& item, std::span<const CreaturePtr> spectators);
+		void onAddContainerItem(const ItemPtr& ownerItem, const ItemPtr& item);
+		void onAddContainerItem(const ItemPtr& ownerItem, const ItemPtr& item, std::span<const CreaturePtr> spectators);
 		void onUpdateContainerItem(const ItemPtr& ownerItem, uint32_t index, const ItemPtr& oldItem, const ItemPtr& newItem);
 		void onRemoveContainerItem(const ItemPtr& ownerItem, uint32_t index, const ItemPtr& item);
 

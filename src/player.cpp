@@ -1792,7 +1792,7 @@ void Player::sendHouseWindow(House* house, uint32_t listId) const
 }
 
 //container
-void Player::sendAddContainerItem(const ContainerConstPtr& container, ItemPtr& item) const
+void Player::sendAddContainerItem(const ContainerConstPtr& container, const ItemPtr& item) const
 {
 	if (not client)
 		return;
@@ -1807,17 +1807,21 @@ void Player::sendAddContainerItem(const ContainerConstPtr& container, ItemPtr& i
 		if (openContainer.container != container)
 			continue;
 
+		ItemPtr displayItem = item;
 		uint16_t slot = openContainer.index;
 
 		if (container->getOwner()->getID() == ITEM_BROWSEFIELD)
 		{
+			if (container->empty())
+				continue;
+
 			uint16_t containerSize = container->size() - 1;
 			uint16_t pageEnd = openContainer.index + container->capacity() - 1;
 
 			if (containerSize > pageEnd)
 			{
 				slot = pageEnd;
-				item = container->getItemByIndex(pageEnd);
+				displayItem = container->getItemByIndex(pageEnd);
 			}
 			else
 			{
@@ -1826,12 +1830,12 @@ void Player::sendAddContainerItem(const ContainerConstPtr& container, ItemPtr& i
 		}
 		else if (openContainer.index >= container->capacity())
 		{
-			item = container->getItemByIndex(openContainer.index);
+			displayItem = container->getItemByIndex(openContainer.index);
 		}
 
-		if (item)
+		if (displayItem)
 		{
-			client->sendAddContainerItem(it.first, slot, item);
+			client->sendAddContainerItem(it.first, slot, displayItem);
 		}
 	}
 }
@@ -2302,7 +2306,7 @@ void Player::onRemoveInventoryItem(ItemPtr item)
 
 void Player::checkTradeState(const ItemPtr& item)
 {
-	if (not tradeItem or tradeState == TRADE_TRANSFER)
+	if (not item or not tradeItem or tradeState == TRADE_TRANSFER)
 		return;
 
 	if (tradeItem == item)
