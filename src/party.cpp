@@ -37,15 +37,18 @@
  * in the project root for the full texts.
  */
 
+#include "party.h"
+
 #include "otpch.h"
 
-#include "party.h"
-#include "game.h"
+#include "chat.h"
 #include "configmanager.h"
 #include "events.h"
+#include "game.h"
 
 #include <fmt/format.h>
 
+extern Chat* g_chat;
 extern Game g_game;
 extern ConfigManager g_config;
 extern Events* g_events;
@@ -121,7 +124,11 @@ void Party::disband()
 		g_game.updatePlayerHelpers(member);
 	}
 
-	
+	if (g_chat)
+	{
+		g_chat->deleteChannel(leader, CHANNEL_PARTY);
+	}
+
 	leader->setParty(0);
 	leader->sendClosePrivate(CHANNEL_PARTY);
 	g_game.updatePlayerShield(leader);
@@ -141,7 +148,13 @@ void Party::DiscardIfEmpty()
 		return;
 	const auto self = shared_from_this();
 	if (leader and leader->getPartyId() == id)
+	{
+		if (g_chat)
+		{
+			g_chat->deleteChannel(leader, CHANNEL_PARTY);
+		}
 		leader->setParty(0);
+	}
 	leader.reset();
 	disbanding = true;
 	_game_parties.erase(id);
@@ -187,6 +200,7 @@ bool Party::leaveParty(const PlayerPtr player, bool forceRemove /* = false */)
 	if (const auto it = std::ranges::find(memberList, player); it != memberList.end())
 		memberList.erase(it);
 
+	clearPlayerPoints(player);
 	player->setParty(0);
 	player->sendClosePrivate(CHANNEL_PARTY);
 	g_game.updatePlayerShield(player);
@@ -206,8 +220,6 @@ bool Party::leaveParty(const PlayerPtr player, bool forceRemove /* = false */)
 	player->sendTextMessage(MESSAGE_INFO_DESCR, "You have left the party.");
 
 	updateSharedExperience();
-
-	clearPlayerPoints(player);
 
 	broadcastPartyMessage(MESSAGE_INFO_DESCR, fmt::format("{:s} has left the party.", player->getName()));
 
@@ -375,6 +387,7 @@ bool Party::invitePlayer(const PlayerPtr& player)
 		party and party->id != 0)
 	{
 		leader->sendTextMessage(MESSAGE_INFO_DESCR, fmt::format("{:s} is already in a party.", player->getName()));
+		return false;
 	}
 
 	if (isPlayerInvited(player))
@@ -435,6 +448,11 @@ bool Party::isPlayerInvited(const PlayerConstPtr& player) const
 
 void Party::updateAllPartyIcons()
 {
+	if (not leader)
+	{
+		return;
+	}
+
 	for (const auto& member : memberList)
 	{
 		for (const auto& otherMember : memberList)
@@ -455,7 +473,10 @@ void Party::broadcastPartyMessage(MessageClasses msgClass, const std::string& ms
 		member->sendTextMessage(msgClass, msg);
 	}
 
-	leader->sendTextMessage(msgClass, msg);
+	if (leader)
+	{
+		leader->sendTextMessage(msgClass, msg);
+	}
 
 	if (sendToInvitations)
 	{
@@ -517,6 +538,7 @@ bool Party::setSharedExperience(const PlayerPtr& player, bool sharedExpActive)
 		this->sharedExpEnabled = sharedExpStatus == SHAREDEXP_OK;
 		leader->sendTextMessage(MESSAGE_INFO_DESCR, getSharedExpReturnMessage(sharedExpStatus));
 	} else {
+		this->sharedExpEnabled = false;
 		leader->sendTextMessage(MESSAGE_INFO_DESCR, "Shared Experience has been deactivated.");
 	}
 
@@ -554,7 +576,7 @@ bool Party::canUseSharedExperience(const PlayerConstPtr& player) const
 
 SharedExpStatus_t Party::getMemberSharedExperienceStatus(const PlayerConstPtr& player) const
 {
-	if (memberList.empty())
+	if (not leader or not player or memberList.empty())
 		return SHAREDEXP_EMPTYPARTY;
 
 	uint32_t highestLevel = leader->getLevel();
@@ -640,6 +662,8 @@ void Party::clearPlayerPoints(const PlayerPtr& player)
 
 bool Party::canOpenCorpse(const uint32_t ownerId) const
 {
+	if (not leader)
+		return false;
 
 	if (const auto& player = g_game.getPlayerByID(ownerId))
 	{
