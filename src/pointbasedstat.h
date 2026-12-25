@@ -236,7 +236,35 @@ namespace Components
                 addModifier(stat);
             }
 
-            bool removeModifier(const value_type modifier)
+			void addModifierWithoutScaling(StatModifierType mod_type, NumberType amount)
+			{
+				const value_type modifier(mod_type, amount);
+				switch (modifier.getType())
+				{
+					case StatModifierType::Multiply:
+						total_multiplier_ += modifier.getValue();
+						break;
+					case StatModifierType::Divide:
+						total_divider_ += modifier.getValue();
+						break;
+					case StatModifierType::Add:
+						total_additive_ += modifier.getValue();
+						break;
+					case StatModifierType::Subtract:
+						total_subtractive_ += modifier.getValue();
+						break;
+				}
+
+				recalculateValues();
+				modifiers_.push_back(modifier);
+			}
+
+			void restoreCurrentValue(NumberType saved_current) noexcept
+			{
+				current_ = std::min(saved_current, max_);
+			}
+
+			bool removeModifier(const value_type modifier)
             {
                 auto it = std::find_if(modifiers_.begin(), modifiers_.end(), [modifier](const auto& elem) 
                      {

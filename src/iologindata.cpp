@@ -252,7 +252,7 @@ void IOLoginData::serializeCustomStats(PlayerPtr player, DBInsert query, PropWri
 	binary_stream.write<uint32_t>(player->getCustomStats().size());
 	for (const auto& [id, stat] : player->getCustomStats())
 	{
-		binary_stream.write<uint16_t>(id);
+		binary_stream.write<uint32_t>(id);
 		binary_stream.write<uint32_t>(stat->value());
 		binary_stream.write<uint32_t>(stat->max());
 		binary_stream.write<uint32_t>(stat->baseMax());
@@ -273,7 +273,7 @@ void IOLoginData::serializeCustomStats(ItemPtr item, DBInsert query, PropWriteSt
 	binary_stream.write<uint32_t>(item->getCustomStats().size());
 	for (const auto& [id, stat] : item->getCustomStats())
 	{
-		binary_stream.write<uint16_t>(id);
+		binary_stream.write<uint32_t>(id);
 		binary_stream.write<uint32_t>(stat->value());
 		binary_stream.write<uint32_t>(stat->max());
 		binary_stream.write<uint32_t>(stat->baseMax());
@@ -367,7 +367,7 @@ StatRegistry IOLoginData::deserializeCustomStats(PropStream binary_stream)
 {
 	StatRegistry stat_set{};
 	uint32_t stat_count = 0;
-	uint16_t id = 0;
+	uint32_t id = 0;
 	uint32_t current_points = 0;
 	uint32_t max_points = 0;
 	uint32_t base_max = 0;
@@ -385,39 +385,56 @@ StatRegistry IOLoginData::deserializeCustomStats(PropStream binary_stream)
 
 	for (uint32_t i = 0; i < stat_count; i++)
 	{
-		if (not binary_stream.read<uint16_t>(id)
-			or not binary_stream.read<uint32_t>(current_points)
-			or not binary_stream.read<uint32_t>(max_points)
-			or not binary_stream.read<uint32_t>(base_max))
+		if (not binary_stream.read<uint32_t>(id) or not binary_stream.read<uint32_t>(current_points) or not binary_stream.read<uint32_t>(max_points) or not binary_stream.read<uint32_t>(base_max))
 		{
 			BlackTek::Console::Database::Error("IOLoginData::deserializeCustomStats: failed to read stat data at index {}", i);
 			return stat_set;
 		}
 
-		const auto& stat = std::make_shared<Components::Stats::StandardStat>(id, current_points, base_max);
-		
 		uint32_t modifier_count = 0;
-		if (binary_stream.read<uint32_t>(modifier_count))
+		const bool has_modifier_count = binary_stream.read<uint32_t>(modifier_count);
+
+		if (base_max == 0)
+		{
+			BlackTek::Console::Database::Error("IOLoginData::deserializeCustomStats: invalid base_max 0 for stat id {}", id);
+			if (has_modifier_count)
+			{
+				for (uint32_t j = 0; j < modifier_count; j++)
+				{
+					uint8_t modifier_type = 0;
+					uint32_t modifier_value = 0;
+					if (not binary_stream.read<uint8_t>(modifier_type) or not binary_stream.read<uint32_t>(modifier_value))
+					{
+						return stat_set;
+					}
+				}
+			}
+			continue;
+		}
+
+		const auto stat = std::make_shared<Components::Stats::StandardStat>(id, 0u, base_max);
+
+		if (has_modifier_count)
 		{
 			for (uint32_t j = 0; j < modifier_count; j++)
 			{
 				uint8_t modifier_type = 0;
 				uint32_t modifier_value = 0;
-				
+
 				if (not binary_stream.read<uint8_t>(modifier_type)
 					or not binary_stream.read<uint32_t>(modifier_value))
 				{
 					BlackTek::Console::Database::Error("IOLoginData::deserializeCustomStats: failed to read modifier {} for stat id {}", j, id);
 					break;
 				}
-				
-				stat->addModifier(
+
+				stat->addModifierWithoutScaling(
 					static_cast<Components::Stats::StatModifierType>(modifier_type),
-					modifier_value
-				);
+					modifier_value);
 			}
 		}
-		
+
+		stat->restoreCurrentValue(current_points);
 		stat_set.emplace(id, stat);
 	}
 	return stat_set;
@@ -1757,9 +1774,16 @@ void IOLoginData::loadItems(ItemMap& itemMap, const DBResult_ptr& result)
 				item->setCustomSkills(std::move(skill_set));
 			}
 
-			if (auto stat_set = IOLoginData::deserializeCustomStats(stat_stream); stat_set.size() > 0)
+			try
 			{
-				item->setCustomStats(std::move(stat_set));
+				if (auto stat_set = IOLoginData::deserializeCustomStats(stat_stream); stat_set.size() > 0)
+				{
+					item->setCustomStats(std::move(stat_set));
+				}
+			}
+			catch (const std::exception& e)
+			{
+				BlackTek::Console::Database::Error("IOLoginData::loadItems: failed to deserialize custom stats for item id {}: {}", type, e.what());
 			}
 
 			// Add item to the itemMap
