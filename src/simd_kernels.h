@@ -453,7 +453,8 @@ namespace detail
 				for (size_t index = 0; index < count; ++index)
 				{
 					const CombatStat statValue = stats[index];
-					out[index] = statValue <= 0 ? 0 : (statValue * 100) / (statValue + static_cast<CombatStat>(f.constant));
+					const CombatStat denom = statValue + static_cast<CombatStat>(f.constant);
+					out[index] = (statValue <= 0 or denom <= 0) ? 0 : (statValue * 100) / denom;
 				}
 				return;
 
@@ -535,14 +536,22 @@ namespace detail
 				const Vec128Float vecOneHundred = _mm_set1_ps(100.0f);
 				const Vec128Float vecConstant   = _mm_set1_ps(f.constant);
 				const Vec128Float vecZero       = _mm_setzero_ps();
+				const Vec128Float vecOne = _mm_set1_ps(1.0f);
+				const Vec128Int vecZeroInt = _mm_setzero_si128();
 				size_t index = 0;
 
 				for (; index + 4 <= count; index += 4)
 				{
-					Vec128Float floatStats = _mm_cvtepi32_ps(_mm_loadu_si128(reinterpret_cast<const Vec128Int*>(stats + index)));
-					floatStats = _mm_max_ps(floatStats, vecZero);
-					Vec128Float resultFloat = _mm_div_ps(_mm_mul_ps(floatStats, vecOneHundred), _mm_add_ps(floatStats, vecConstant));
-					_mm_storeu_si128(reinterpret_cast<Vec128Int*>(out + index), _mm_cvttps_epi32(resultFloat));
+					Vec128Int packedStats = _mm_loadu_si128(reinterpret_cast<const Vec128Int*>(stats + index));
+					Vec128Int positiveMask = _mm_cmpgt_epi32(packedStats, vecZeroInt);
+					Vec128Float floatStats = _mm_max_ps(_mm_cvtepi32_ps(packedStats), vecZero);
+					Vec128Float denom = _mm_add_ps(floatStats, vecConstant);
+					Vec128Float validDenom = _mm_cmpgt_ps(denom, vecZero);
+					Vec128Float safeDenom = _mm_or_ps(_mm_and_ps(validDenom, denom), _mm_andnot_ps(validDenom, vecOne));
+					Vec128Float resultFloat = _mm_div_ps(_mm_mul_ps(floatStats, vecOneHundred), safeDenom);
+					Vec128Int validMask = _mm_and_si128(positiveMask, _mm_castps_si128(validDenom));
+					Vec128Int outputValues = _mm_and_si128(validMask, _mm_cvttps_epi32(resultFloat));
+					_mm_storeu_si128(reinterpret_cast<Vec128Int*>(out + index), outputValues);
 				}
 
 				scalar_batch_resistance(stats + index, count - index, f, rng_vals ? rng_vals + index : nullptr, out + index);
@@ -558,11 +567,14 @@ namespace detail
 				const Vec128Float vecRngInverse = _mm_set1_ps(1.0f / static_cast<float>(0x7FFFFFFFu));
 				const Vec128Float vecOne      = _mm_set1_ps(1.0f);
 				const Vec128Int   rngMask31Bit = _mm_set1_epi32(0x7FFFFFFF);
+				const Vec128Int vecZeroInt = _mm_setzero_si128();
 				size_t index = 0;
 
 				for (; index + 4 <= count; index += 4)
 				{
-					Vec128Float  floatStats       = _mm_cvtepi32_ps(_mm_loadu_si128(reinterpret_cast<const Vec128Int*>(stats + index)));
+					Vec128Int packedStats = _mm_loadu_si128(reinterpret_cast<const Vec128Int*>(stats + index));
+					Vec128Int positiveMask = _mm_cmpgt_epi32(packedStats, vecZeroInt);
+					Vec128Float floatStats = _mm_cvtepi32_ps(packedStats);
 					Vec128Float  floatLowerBound  = _mm_add_ps(_mm_mul_ps(floatStats, vecMinScale), vecMinBase);
 					Vec128Float  floatUpperBound  = _mm_add_ps(_mm_mul_ps(floatStats, vecMaxScale), vecMaxBase);
 					Vec128Int    intLowerBound    = _mm_cvttps_epi32(floatLowerBound);
@@ -573,6 +585,7 @@ namespace detail
 					Vec128Float  floatOffset      = _mm_mul_ps(_mm_mul_ps(_mm_cvtepi32_ps(maskedRng), vecRngInverse), floatRange);
 					Vec128Int    outputValues     = _mm_add_epi32(intLowerBound, _mm_cvttps_epi32(floatOffset));
 					outputValues = sse2_clamp_epi32(outputValues, intLowerBound, intUpperBound);
+					outputValues = _mm_and_si128(positiveMask, outputValues);
 					_mm_storeu_si128(reinterpret_cast<Vec128Int*>(out + index), outputValues);
 				}
 
@@ -590,11 +603,13 @@ namespace detail
 				const Vec128Float vecOne         = _mm_set1_ps(1.0f);
 				const Vec128Int   rngMask31Bit   = _mm_set1_epi32(0x7FFFFFFF);
 				const Vec128Int   vecOneInt      = _mm_set1_epi32(1);
+				const Vec128Int vecZeroInt = _mm_setzero_si128();
 				size_t index = 0;
 
 				for (; index + 4 <= count; index += 4)
 				{
 					Vec128Int   packedStats        = _mm_loadu_si128(reinterpret_cast<const Vec128Int*>(stats + index));
+					Vec128Int positiveMask = _mm_cmpgt_epi32(packedStats, vecZeroInt);
 					Vec128Int   aboveThresholdMask = _mm_cmpgt_epi32(packedStats, vecThreshold);
 					Vec128Float floatStats         = _mm_cvtepi32_ps(packedStats);
 					Vec128Int   intLowerBound      = _mm_cvttps_epi32(_mm_mul_ps(floatStats, vecMinScale));
@@ -606,6 +621,7 @@ namespace detail
 					Vec128Int   randomResult       = _mm_add_epi32(intLowerBound, _mm_cvttps_epi32(_mm_mul_ps(_mm_mul_ps(_mm_cvtepi32_ps(maskedRng), vecRngInverse), floatRange)));
 					randomResult = sse2_clamp_epi32(randomResult, intLowerBound, intUpperBound);
 					Vec128Int   outputValues       = _mm_or_si128(_mm_and_si128(aboveThresholdMask, randomResult), _mm_andnot_si128(aboveThresholdMask, vecFlatAmount));
+					outputValues = _mm_and_si128(positiveMask, outputValues);
 					_mm_storeu_si128(reinterpret_cast<Vec128Int*>(out + index), outputValues);
 				}
 
@@ -645,14 +661,22 @@ namespace detail
 				const Vec256Float vecOneHundred = _mm256_set1_ps(100.0f);
 				const Vec256Float vecConstant   = _mm256_set1_ps(f.constant);
 				const Vec256Float vecZero       = _mm256_setzero_ps();
+				const Vec256Float vecOne = _mm256_set1_ps(1.0f);
+				const Vec256Int vecZeroInt = _mm256_setzero_si256();
 				size_t index = 0;
 
 				for (; index + 8 <= count; index += 8)
 				{
-					Vec256Float floatStats = _mm256_cvtepi32_ps(_mm256_loadu_si256(reinterpret_cast<const Vec256Int*>(stats + index)));
-					floatStats             = _mm256_max_ps(floatStats, vecZero);
-					Vec256Float resultFloat = _mm256_div_ps(_mm256_mul_ps(floatStats, vecOneHundred), _mm256_add_ps(floatStats, vecConstant));
-					_mm256_storeu_si256(reinterpret_cast<Vec256Int*>(out + index), _mm256_cvttps_epi32(resultFloat));
+					Vec256Int packedStats = _mm256_loadu_si256(reinterpret_cast<const Vec256Int*>(stats + index));
+					Vec256Int positiveMask = _mm256_cmpgt_epi32(packedStats, vecZeroInt);
+					Vec256Float floatStats = _mm256_max_ps(_mm256_cvtepi32_ps(packedStats), vecZero);
+					Vec256Float denom = _mm256_add_ps(floatStats, vecConstant);
+					Vec256Float validDenom = _mm256_cmp_ps(denom, vecZero, _CMP_GT_OQ);
+					Vec256Float safeDenom = _mm256_blendv_ps(vecOne, denom, validDenom);
+					Vec256Float resultFloat = _mm256_div_ps(_mm256_mul_ps(floatStats, vecOneHundred), safeDenom);
+					Vec256Int validMask = _mm256_and_si256(positiveMask, _mm256_castps_si256(validDenom));
+					Vec256Int outputValues = _mm256_and_si256(validMask, _mm256_cvttps_epi32(resultFloat));
+					_mm256_storeu_si256(reinterpret_cast<Vec256Int*>(out + index), outputValues);
 				}
 
 				sse2_batch_resistance(stats + index, count - index, f, rng_vals ? rng_vals + index : nullptr, out + index);
@@ -668,21 +692,25 @@ namespace detail
 				const Vec256Float vecRngInverse  = _mm256_set1_ps(1.0f / static_cast<float>(0x7FFFFFFFu));
 				const Vec256Float vecOne         = _mm256_set1_ps(1.0f);
 				const Vec256Int   rngMask31Bit   = _mm256_set1_epi32(0x7FFFFFFF);
+				const Vec256Int vecZeroInt = _mm256_setzero_si256();
 				size_t index = 0;
 
 				for (; index + 8 <= count; index += 8)
 				{
-					Vec256Float  floatStats      = _mm256_cvtepi32_ps(_mm256_loadu_si256(reinterpret_cast<const Vec256Int*>(stats + index)));
+					Vec256Int packedStats = _mm256_loadu_si256(reinterpret_cast<const Vec256Int*>(stats + index));
+					Vec256Int positiveMask = _mm256_cmpgt_epi32(packedStats, vecZeroInt);
+					Vec256Float floatStats = _mm256_cvtepi32_ps(packedStats);
 					Vec256Float  floatLowerBound = _mm256_add_ps(_mm256_mul_ps(floatStats, vecMinScale), vecMinBase);
 					Vec256Float  floatUpperBound = _mm256_add_ps(_mm256_mul_ps(floatStats, vecMaxScale), vecMaxBase);
 					Vec256Int    intLowerBound   = _mm256_cvttps_epi32(floatLowerBound);
 					Vec256Int    intUpperBound   = _mm256_cvttps_epi32(floatUpperBound);
 					Vec256Float  floatRange      = _mm256_add_ps(_mm256_cvtepi32_ps(_mm256_sub_epi32(intUpperBound, intLowerBound)), vecOne);
 					floatRange                   = _mm256_max_ps(floatRange, vecOne);
-					Vec256Int    maskedRng        = _mm256_and_si256(_mm256_loadu_si256(reinterpret_cast<const Vec256Int*>(rng_vals + index)), rngMask31Bit);
+					Vec256Int maskedRng = _mm256_and_si256(_mm256_loadu_si256(reinterpret_cast<const Vec256Int*>(rng_vals + index)), rngMask31Bit);
 					Vec256Float  floatOffset     = _mm256_mul_ps(_mm256_mul_ps(_mm256_cvtepi32_ps(maskedRng), vecRngInverse), floatRange);
 					Vec256Int    outputValues    = _mm256_add_epi32(intLowerBound, _mm256_cvttps_epi32(floatOffset));
-					outputValues = _mm256_min_epi32(_mm256_max_epi32(outputValues, intLowerBound), intUpperBound);
+					outputValues = _mm256_max_epi32(_mm256_min_epi32(outputValues, intUpperBound), intLowerBound);
+					outputValues = _mm256_and_si256(positiveMask, outputValues);
 					_mm256_storeu_si256(reinterpret_cast<Vec256Int*>(out + index), outputValues);
 				}
 
@@ -700,12 +728,14 @@ namespace detail
 				const Vec256Float vecOne          = _mm256_set1_ps(1.0f);
 				const Vec256Int   rngMask31Bit    = _mm256_set1_epi32(0x7FFFFFFF);
 				const Vec256Int   vecOneInt       = _mm256_set1_epi32(1);
+				const Vec256Int vecZeroInt = _mm256_setzero_si256();
 
 				size_t index = 0;
 
 				for (; index + 8 <= count; index += 8)
 				{
 					Vec256Int   packedStats        = _mm256_loadu_si256(reinterpret_cast<const Vec256Int*>(stats + index));
+					Vec256Int positiveMask = _mm256_cmpgt_epi32(packedStats, vecZeroInt);
 					Vec256Int   aboveThresholdMask = _mm256_cmpgt_epi32(packedStats, vecThreshold);
 					Vec256Float floatStats         = _mm256_cvtepi32_ps(packedStats);
 					Vec256Int   intLowerBound      = _mm256_cvttps_epi32(_mm256_mul_ps(floatStats, vecMinScale));
@@ -715,8 +745,9 @@ namespace detail
 					floatRange                     = _mm256_max_ps(floatRange, vecOne);
 					Vec256Int   maskedRng          = _mm256_and_si256(_mm256_loadu_si256(reinterpret_cast<const Vec256Int*>(rng_vals + index)), rngMask31Bit);
 					Vec256Int   randomResult       = _mm256_add_epi32(intLowerBound, _mm256_cvttps_epi32(_mm256_mul_ps(_mm256_mul_ps(_mm256_cvtepi32_ps(maskedRng), vecRngInverse), floatRange)));
-					randomResult = _mm256_min_epi32(_mm256_max_epi32(randomResult, intLowerBound), intUpperBound);
+					randomResult = _mm256_max_epi32(_mm256_min_epi32(randomResult, intUpperBound), intLowerBound);
 					Vec256Int   outputValues       = _mm256_blendv_epi8(vecFlatAmount, randomResult, aboveThresholdMask);
+					outputValues = _mm256_and_si256(positiveMask, outputValues);
 					_mm256_storeu_si256(reinterpret_cast<Vec256Int*>(out + index), outputValues);
 				}
 
