@@ -2753,7 +2753,7 @@ namespace BlackTek
 		LeechData steal_data {};
 
 		accumulate_attack_mods(caster, victim, currentDamage, leech_data, steal_data, spectators);
-		if (currentDamage == 0)
+		if (currentDamage == 0 or victim->isRemoved() or victim->getHealth() <= 0)
 		{
 			if constexpr (Metrics::ENABLED) CommitStrike(caster, victim, 0, false);
 			return;
@@ -2774,15 +2774,42 @@ namespace BlackTek
 				if (reform_count > 0)
 					currentDamage = reform_augment(caster, victim, currentDamage);
 
-				if (victim->defense_mod_count() > reform_count)
+				if (victim->defense_mod_count() > reform_count and not victim->isRemoved() and victim->getHealth() > 0)
 					currentDamage = defense_augment(caster, victim, currentDamage, std::nullopt);
 			}
 		}
 
+		if (victim->isRemoved() or victim->getHealth() <= 0)
+		{
+			if constexpr (Metrics::ENABLED)
+				CommitStrike(caster, victim, 0, false);
+			return;
+		}
+
 		FireItemCombatHooks(true, caster, victim, currentDamage, HasLeechEffect(leech_data) or HasLeechEffect(steal_data));
+		if (victim->isRemoved() or victim->getHealth() <= 0)
+		{
+			if constexpr (Metrics::ENABLED)
+				CommitStrike(caster, victim, 0, false);
+			return;
+		}
+
 		FireItemCombatHooks(false, victim, caster, currentDamage, HasLeechEffect(leech_data) or HasLeechEffect(steal_data));
+		if (victim->isRemoved() or victim->getHealth() <= 0)
+		{
+			if constexpr (Metrics::ENABLED)
+				CommitStrike(caster, victim, 0, false);
+			return;
+		}
 
 		currentDamage = process_steal(caster, victim, steal_data, currentDamage);
+
+		if (victim->isRemoved() or victim->getHealth() <= 0)
+		{
+			if constexpr (Metrics::ENABLED)
+				CommitStrike(caster, victim, 0, false);
+			return;
+		}
 
 		const uint32_t damageDealt = apply_damage(caster, victim, currentDamage, spectators);
 		if (damageDealt == 0)
@@ -2796,7 +2823,7 @@ namespace BlackTek
 			if constexpr (Metrics::ENABLED) CommitStrike(caster, victim, damageDealt, victim->getHealth() <= 0);
 		}
 
-		if (config_has_condition)
+		if (config_has_condition and not victim->isRemoved() and victim->getHealth() > 0)
 		{
 			if constexpr (Metrics::ENABLED and Metrics::CAPTURE_CONDITIONS)
 				TrackConditionApplications(caster, victim);
@@ -2908,15 +2935,28 @@ namespace BlackTek
 		LeechData steal_data {};
 
 		accumulate_attack_mods(caster, victim, currentDamage, leech_data, steal_data, spectators);
-		if (currentDamage == 0)
+		if (currentDamage == 0 or victim->isRemoved() or victim->getHealth() <= 0)
 		{
 			if constexpr (Metrics::ENABLED) CommitStrike(caster, victim, 0, false);
 			return;
 		}
 
 		FireItemCombatHooks(true, caster, victim, currentDamage, HasLeechEffect(leech_data) or HasLeechEffect(steal_data));
+		if (victim->isRemoved() or victim->getHealth() <= 0)
+		{
+			if constexpr (Metrics::ENABLED)
+				CommitStrike(caster, victim, 0, false);
+			return;
+		}
 
 		currentDamage = process_steal(caster, victim, steal_data, currentDamage);
+
+		if (victim->isRemoved() or victim->getHealth() <= 0)
+		{
+			if constexpr (Metrics::ENABLED)
+				CommitStrike(caster, victim, 0, false);
+			return;
+		}
 
 		const uint32_t damageDealt = apply_damage(caster, victim, currentDamage, spectators);
 		if (damageDealt == 0)
@@ -2930,7 +2970,7 @@ namespace BlackTek
 			if constexpr (Metrics::ENABLED) CommitStrike(caster, victim, damageDealt, victim->getHealth() <= 0);
 		}
 
-		if (config_has_condition)
+		if (config_has_condition and not victim->isRemoved() and victim->getHealth() > 0)
 		{
 			if constexpr (Metrics::ENABLED and Metrics::CAPTURE_CONDITIONS)
 				TrackConditionApplications(caster, victim);
@@ -3044,12 +3084,26 @@ namespace BlackTek
 				if (reform_count > 0)
 					currentDamage = reform_augment(attacker, victim, currentDamage);
 
-				if (victim->defense_mod_count() > reform_count)
+				if (victim->defense_mod_count() > reform_count and not victim->isRemoved() and victim->getHealth() > 0)
 					currentDamage = defense_augment(attacker, victim, currentDamage, std::nullopt);
 			}
 		}
 
+		if (victim->isRemoved() or victim->getHealth() <= 0)
+		{
+			if constexpr (Metrics::ENABLED)
+				CommitStrike(attacker, victim, 0, false);
+			return;
+		}
+
 		FireItemCombatHooks(false, victim, attacker, currentDamage, false);
+
+		if (victim->isRemoved() or victim->getHealth() <= 0)
+		{
+			if constexpr (Metrics::ENABLED)
+				CommitStrike(attacker, victim, 0, false);
+			return;
+		}
 
 		const uint32_t damageDealt = apply_damage(attacker, victim, currentDamage, spectators);
 
@@ -3063,7 +3117,7 @@ namespace BlackTek
 			if constexpr (Metrics::ENABLED) CommitStrike(attacker, victim, damageDealt, victim->getHealth() <= 0);
 		}
 
-		if (config_has_condition)
+		if (config_has_condition and not victim->isRemoved() and victim->getHealth() > 0)
 		{
 			if constexpr (Metrics::ENABLED and Metrics::CAPTURE_CONDITIONS)
 				TrackConditionApplications(attacker, victim);
@@ -3152,7 +3206,7 @@ namespace BlackTek
 			if constexpr (Metrics::ENABLED) CommitStrike(attacker, victim, damageDealt, victim->getHealth() <= 0);
 		}
 
-		if (config_has_condition)
+		if (config_has_condition and not victim->isRemoved() and victim->getHealth() > 0)
 		{
 			if constexpr (Metrics::ENABLED and Metrics::CAPTURE_CONDITIONS)
 				TrackConditionApplications(attacker, victim);
@@ -5230,6 +5284,9 @@ namespace BlackTek
 
 	uint32_t Combat::apply_damage(const CreaturePtr& attacker, const PlayerPtr& target, uint32_t currentDamage, std::optional<std::span<const CreaturePtr>> pre_cache) const noexcept
 	{
+		if (target->getHealth() <= 0)
+			return 0;
+
 		const auto target_mana = target->getMana();
 		const auto target_health = static_cast<uint32_t>(target->getHealth());
 		const auto manashield = target->hasCondition(CONDITION_MANASHIELD);
@@ -5261,6 +5318,9 @@ namespace BlackTek
 		{
 			const auto health_changed = std::min(currentDamage - damage_dealt, damage_limit);
 
+			if (health_changed == 0)
+				return damage_dealt;
+
 			if (health_changed == target_health)
 			{
 				for (const auto& creatureEvent : target->getCreatureEvents(CREATURE_EVENT_PREPAREDEATH))
@@ -5285,6 +5345,9 @@ namespace BlackTek
 	uint32_t Combat::apply_damage(const CreaturePtr& attacker, const MonsterPtr& target, uint32_t currentDamage, std::optional<std::span<const CreaturePtr>> spectators) const noexcept
 	{
 		if (damage_type == Combat::DamageType::ManaDrain)
+			return 0;
+
+		if (target->getHealth() <= 0)
 			return 0;
 
 		const auto target_health = static_cast<uint32_t>(target->getHealth());
