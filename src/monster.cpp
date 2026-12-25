@@ -1960,11 +1960,8 @@ void Monster::death(const CreaturePtr&)
             int64_t time_limit = static_cast<int64_t>(7 * 24 * 60 * 60) + currentTime;
 
 			for (const auto& [playerId, score] : bossScoreTable.playerScoreTable) {
-
 				const auto contributionScore =
-					(score.damageDone * g_config.GetFloat(ConfigManager::REWARD_RATE_DAMAGE_DONE))
-					+ (score.damageTaken * g_config.GetFloat(ConfigManager::REWARD_RATE_DAMAGE_TAKEN))
-					+ (score.healingDone * (g_config.GetFloat(ConfigManager::REWARD_RATE_DAMAGE_DONE)));
+					(score.damageDone * g_config.GetFloat(ConfigManager::REWARD_RATE_DAMAGE_DONE)) + (score.damageTaken * g_config.GetFloat(ConfigManager::REWARD_RATE_DAMAGE_TAKEN)) + (score.healingDone * g_config.GetFloat(ConfigManager::REWARD_RATE_HEALING_DONE));
 				// we should never see 0's here, but better safe than sorry.
 				const float expectedScore = (contributionScore) ? (totalScore / (contributors * 3.0)) : 0;
 				const int32_t lootRate = std::max<int32_t>(g_config.GetFloat(ConfigManager::REWARD_BASE_RATE), 1.0);
@@ -1978,7 +1975,8 @@ void Monster::death(const CreaturePtr&)
 				auto isTopPlayer = (playerId == topContributerId) ? true : false;
 				// we only need to confirm contribution counts because users can set specific types of contribution rates to 0
 				// contribution only counts if you pull your own weight, so lets check expected score
-				if (contributionScore >= expectedScore) {
+				if (contributionScore > 0 and contributionScore >= expectedScore)
+				{
 					for (const auto& lootBlock : creatureLoot) {					
 						if (!lootBlock.unique || (lootBlock.unique && isTopPlayer)) {
 							int32_t adjustedChance = (static_cast<int32_t>(lootBlock.chance) * lootRate);
@@ -1995,7 +1993,9 @@ void Monster::death(const CreaturePtr&)
 							}
 						}
 					}
-				} else {
+				}
+				else
+				{
 					// player contributed but not enough.
 					if (player)	{
 						player->sendTextMessage(MESSAGE_LOOT, "You did not receive any loot.");
@@ -2010,14 +2010,11 @@ void Monster::death(const CreaturePtr&)
 							player->sendTextMessage(MESSAGE_LOOT, "The following items dropped by " + getMonster()->getName() + " are available in your reward chest: " + rewardContainer->getContentDescription() + ".");
 						}
 					} else {
-						DBInsert rewardQuery("INSERT INTO `player_rewarditems` (`player_id`, `pid`, `sid`, `itemtype`, `count`, `attributes`, `augments`, `skills`) VALUES ");
+						DBInsert rewardQuery("INSERT INTO `player_rewarditems` (`player_id`, `pid`, `sid`, `itemtype`, `count`, `attributes`, `augments`, `skills`, `stats`) VALUES ");
 						PropWriteStream propWriteStream;
 
 						ItemBlockList itemList;
-						int32_t currentPid = 1;
-						for (const auto& subItem : rewardContainer->getItemList()) {
-							itemList.emplace_back(currentPid, subItem);
-						}
+						itemList.emplace_back(0, rewardContainer->getOwner());
 
 						IOLoginData::addRewardItems(playerId, itemList, rewardQuery, propWriteStream);
 					}

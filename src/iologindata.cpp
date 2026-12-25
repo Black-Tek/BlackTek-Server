@@ -1238,8 +1238,19 @@ bool IOLoginData::addRewardItems(uint32_t playerID, const ItemBlockList& itemLis
 	using ContainerBlock = std::pair<ContainerPtr, int32_t>;
 	std::vector<ContainerBlock> containers;
 	containers.reserve(32);
-	int32_t runningId = 100;
 	Database& db = Database::getInstance();
+
+	DBTransaction transaction;
+	if (not transaction.begin())
+	{
+		return false;
+	}
+
+	int32_t runningId = 100;
+	if (DBResult_ptr result = db.storeQuery(fmt::format("SELECT COALESCE(MAX(`sid`), 100) AS `max_sid` FROM `player_rewarditems` WHERE `player_id` = {:d} FOR UPDATE", playerID)))
+	{
+		runningId = std::max<int32_t>(100, result->getNumber<int32_t>("max_sid"));
+	}
 
 	for (const auto& it : itemList) {
 		int32_t pid = it.first;
@@ -1353,7 +1364,12 @@ bool IOLoginData::addRewardItems(uint32_t playerID, const ItemBlockList& itemLis
 		}
 	}
 
-	return query_insert.execute();
+	if (not query_insert.execute())
+	{
+		return false;
+	}
+
+	return transaction.commit();
 }
 
 
