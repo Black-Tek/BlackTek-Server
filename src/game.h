@@ -151,18 +151,19 @@ struct TimerQueue
         std::coroutine_handle<> handle;
 
         std::function<bool()> stillValid;
+		bool destroyOnInvalid = false;
 
-        bool operator>(const Entry& other) const { return wake > other.wake; }
+		bool operator>(const Entry& other) const { return wake > other.wake; }
     };
 
     std::priority_queue<Entry, std::vector<Entry>, std::greater<>> queue;
 
     std::optional<std::coroutine_handle<>> currentlyResuming;
 
-    void add(TimePoint when, std::coroutine_handle<> handle, std::function<bool()> stillValid = nullptr)
+	void add(TimePoint when, std::coroutine_handle<> handle, std::function<bool()> stillValid = nullptr, bool destroyOnInvalid = false)
 	{
-        queue.push({when, handle, std::move(stillValid)});
-    }
+		queue.push({ when, handle, std::move(stillValid), destroyOnInvalid });
+	}
 
     void tick() {
         auto now = Clock::now();
@@ -177,7 +178,11 @@ struct TimerQueue
                 entry.handle.resume();
                 currentlyResuming.reset();
             }
-        }
+			else if (entry.destroyOnInvalid)
+			{
+				entry.handle.destroy();
+			}
+		}
     }
 };
 
@@ -187,11 +192,12 @@ struct SleepFor
 {
     uint32_t ms;
     std::function<bool()> stillValid = nullptr;
-    bool await_ready() const noexcept { return ms == 0; }
+	bool destroyOnInvalid = false;
+	bool await_ready() const noexcept { return ms == 0; }
     void await_suspend(std::coroutine_handle<> handle) const
 	{
-        g_timer_queue.add(TimerQueue::Clock::now() + std::chrono::milliseconds(ms), handle, stillValid);
-    }
+		g_timer_queue.add(TimerQueue::Clock::now() + std::chrono::milliseconds(ms), handle, stillValid, destroyOnInvalid);
+	}
     void await_resume() const noexcept {}
 };
 

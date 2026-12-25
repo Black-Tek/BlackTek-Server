@@ -4397,7 +4397,7 @@ void Player::doAttacking(uint32_t)
 CoroTask Player::armNextAttackCheck(uint32_t delay, uint32_t generation, bool useClassicSchedule) noexcept
 {
 	const uint32_t id = getID();
-	co_await SleepFor{delay, [id]() { return static_cast<bool>(g_game.getPlayerByID(id)); }};
+	co_await SleepFor{ delay, [id]() { return static_cast<bool>(g_game.getPlayerByID(id)); }, true };
 
 	const uint32_t currentGeneration = useClassicSchedule ? classic_attack_schedule_generation : attack_schedule_generation;
 	if (generation == currentGeneration)
