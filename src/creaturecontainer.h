@@ -71,10 +71,10 @@ class CreatureContainer final
         void removeCreature(const CreaturePtr& creature);
 
     private:
-        std::optional<ReturnValue> checkEntryRestrictions(uint32_t flags) const;
+		std::optional<ReturnValue> checkEntryRestrictions(uint32_t flags, bool deferBlockSolidCheck = false) const;
 
-        CreatureVector creatureList;
-        TileWeakPtr owner;
+		CreatureVector	creatureList;
+		TileWeakPtr		owner;
 
         friend class Tile;
 };

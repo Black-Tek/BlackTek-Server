@@ -126,7 +126,7 @@ CreatureConstPtr CreatureContainer::getBottomVisibleCreature(const CreatureConst
     return nullptr;
 }
 
-std::optional<ReturnValue> CreatureContainer::checkEntryRestrictions(uint32_t flags) const
+std::optional<ReturnValue> CreatureContainer::checkEntryRestrictions(uint32_t flags, bool deferBlockSolidCheck) const
 {
     const auto tile = getOwner();
 
@@ -151,12 +151,13 @@ std::optional<ReturnValue> CreatureContainer::checkEntryRestrictions(uint32_t fl
     // If the FLAG_IGNOREBLOCKITEM bit isn't set we dont have to iterate every single item
     if (not hasBitSet(FLAG_IGNOREBLOCKITEM, flags))
     {
-        if (tile->hasFlag(TILESTATE_BLOCKSOLID))
-            return RETURNVALUE_NOTENOUGHROOM;
-    }
-    else
-    {
-        //FLAG_IGNOREBLOCKITEM is set
+		// Monster callers defer this to their own canPushItems()-aware check below.
+		if (not deferBlockSolidCheck and tile->hasFlag(TILESTATE_BLOCKSOLID))
+			return RETURNVALUE_NOTENOUGHROOM;
+	}
+	else
+	{
+		//FLAG_IGNOREBLOCKITEM is set
         if (const auto ground = tile->getGround())
         {
             if (const ItemType& iiType = Item::items[ground->getID()]; iiType.blockSolid and (not iiType.moveable or ground->hasAttribute(ITEM_ATTRIBUTE_UNIQUEID)))
@@ -171,9 +172,9 @@ std::optional<ReturnValue> CreatureContainer::checkEntryRestrictions(uint32_t fl
                     return RETURNVALUE_NOTPOSSIBLE;
             }
         }
-    }
+	}
 
-    return std::nullopt;
+	return std::nullopt;
 }
 
 ReturnValue CreatureContainer::canEnter(const PlayerPtr& player, uint32_t flags) const
@@ -240,14 +241,14 @@ ReturnValue CreatureContainer::canEnter(const PlayerPtr& player, uint32_t flags)
 
 ReturnValue CreatureContainer::canEnter(const MonsterPtr& monster, uint32_t flags) const
 {
-    if (const auto restriction = checkEntryRestrictions(flags))
-        return *restriction;
+	if (const auto restriction = checkEntryRestrictions(flags, true))
+		return *restriction;
 
-    const auto tile = getOwner();
+	const auto tile = getOwner();
 
-    // Monsters
-    // Monsters cannot enter pz, jump floors, or step into teleports
-    if (tile->hasFlag(TILESTATE_FLOORCHANGE | TILESTATE_TELEPORT)
+	// Monsters
+	// Monsters cannot enter pz, jump floors, or step into teleports
+	if (tile->hasFlag(TILESTATE_FLOORCHANGE | TILESTATE_TELEPORT)
         or Zones::ZoneManager::HasWorldFlag(tile->getPosition(), Zones::ZoneFlag::Protection)
         or Zones::ZoneManager::HasWorldFlag(tile->getPosition(), Zones::ZoneFlag::NoMonsters))
         return RETURNVALUE_NOTPOSSIBLE;
@@ -271,31 +272,27 @@ ReturnValue CreatureContainer::canEnter(const MonsterPtr& monster, uint32_t flag
     }
 
     // We have creatures on the tile we are trying to step on
-    if (not creatureList.empty())
-    {
-        for (const auto& tileCreature : creatureList)
-        {
-            // creature is not in ghost mode
-            if (not tileCreature->isInGhostMode())
-                return RETURNVALUE_NOTENOUGHROOM;
+	if (not creatureList.empty() and not hasBitSet(FLAG_IGNOREBLOCKCREATURE, flags))
+	{
+		for (const auto& tileCreature : creatureList)
+		{
+			// creature is in ghost mode - the monster doesn't perceive it, so it never blocks.
+			if (tileCreature->isInGhostMode())
+				continue;
 
-            if (monster->canPushCreatures() and not monster->isSummon())
-            {
-                // the creature is a player in ghost mode.
-                if (tileCreature->getPlayer() and tileCreature->getPlayer()->isInGhostMode())
-                    continue;
+			if (not (monster->canPushCreatures() and not monster->isSummon()))
+				return RETURNVALUE_NOTENOUGHROOM;
 
-                // the creature is a monster this monster can't push.
-                const auto creatureMonster = tileCreature->getMonster();
+			// the creature is a monster this monster can't push.
+			const auto creatureMonster = tileCreature->getMonster();
 
-                if (not creatureMonster or not creatureMonster->isPushable() or (creatureMonster->isSummon() and creatureMonster->getMaster()->getPlayer()))
-                    return RETURNVALUE_NOTPOSSIBLE;
-            }
-        }
-    }
+			if (not creatureMonster or not creatureMonster->isPushable() or (creatureMonster->isSummon() and creatureMonster->getMaster()->getPlayer()))
+				return RETURNVALUE_NOTPOSSIBLE;
+		}
+	}
 
-    // If the magic field is safe, return early
-    const auto field = tile->getFieldItem();
+	// If the magic field is safe, return early
+	const auto field = tile->getFieldItem();
 
     if (not field or field->isBlocking() or field->getDamage() == 0)
         return RETURNVALUE_NOERROR;
@@ -311,9 +308,13 @@ ReturnValue CreatureContainer::canEnter(const MonsterPtr& monster, uint32_t flag
             else
                 return RETURNVALUE_NOERROR;
         }
-    }
+		else
+		{
+			return RETURNVALUE_NOTPOSSIBLE;
+		}
+	}
 
-    return RETURNVALUE_NOERROR;
+	return RETURNVALUE_NOERROR;
 }
 
 ReturnValue CreatureContainer::canEnter(const NpcPtr& npc, uint32_t flags) const
@@ -329,10 +330,10 @@ ReturnValue CreatureContainer::canEnter(const NpcPtr& npc, uint32_t flags) const
     if (Zones::ZoneManager::HasWorldFlag(tile->getPosition(), Zones::ZoneFlag::NoNpcs))
         return RETURNVALUE_NOTPOSSIBLE;
 
-    if (g_config.GetBoolean(ConfigManager::NPC_PZ_WALKTHROUGH) and Zones::ZoneManager::HasWorldFlag(tile->getPosition(), Zones::ZoneFlag::Pvp))
-        return RETURNVALUE_NOERROR;
+	if (g_config.GetBoolean(ConfigManager::NPC_PZ_WALKTHROUGH) and Zones::ZoneManager::HasWorldFlag(tile->getPosition(), Zones::ZoneFlag::Protection))
+		return RETURNVALUE_NOERROR;
 
-    if (not creatureList.empty() and not hasBitSet(FLAG_IGNOREBLOCKCREATURE, flags))
+	if (not creatureList.empty() and not hasBitSet(FLAG_IGNOREBLOCKCREATURE, flags))
         return RETURNVALUE_NOTENOUGHROOM;
 
     // Here we can add more options specifically for NPC's
