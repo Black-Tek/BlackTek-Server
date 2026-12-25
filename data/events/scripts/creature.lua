@@ -29,7 +29,7 @@ function Creature:onTargetCombat(target)
 end
 
 function Creature:onHear(speaker, words, type)
-	local onHear = EventCallback.onHeard
+	local onHear = EventCallback.onHear
 	if onHear then
 		onHear(self, speaker, words, type)
 	end

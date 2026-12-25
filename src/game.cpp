@@ -8224,7 +8224,29 @@ bool Game::reload(const ReloadTypes_t reloadType)
             g_spells->clear(true);
             g_storeManager.clear();
             g_monsters.BeginReload();
-            g_scripts->loadScripts("scripts", false, true);
+			if (lua_State* L = g_scripts->getScriptInterface().getLuaState())
+			{
+				lua_getglobal(L, "EventCallback");
+				if (lua_istable(L, -1))
+				{
+					lua_getfield(L, -1, "clear");
+					if (lua_isfunction(L, -1))
+					{
+						lua_pushvalue(L, -2);
+						if (lua_pcall(L, 1, 0, 0) != 0)
+						{
+							BlackTek::Console::Warn("Game::reload ~ EventCallback:clear() failed: {}", lua_tostring(L, -1));
+							lua_pop(L, 1);
+						}
+					}
+					else
+					{
+						lua_pop(L, 1);
+					}
+				}
+				lua_pop(L, 1);
+			}
+			g_scripts->loadScripts("scripts", false, true);
 
             for (CreatureEvent* invalidEvent : g_creatureEvents->getInvalidEvents())
             {

@@ -81,13 +81,16 @@ local function onSay(player, words, param)
 
 	-- need to clear EventCallback.data or we end up having duplicated events on /reload scripts
 	if table.contains({
+		RELOAD_TYPE_ACTIONS,
+		RELOAD_TYPE_MOVEMENTS,
 		RELOAD_TYPE_SCRIPTS,
 		RELOAD_TYPE_ALL,
 		RELOAD_TYPE_WEAPONS,
 		RELOAD_TYPE_SPELLS,
 		RELOAD_TYPE_TALKACTIONS,
 		RELOAD_TYPE_CREATURESCRIPTS,
-		RELOAD_TYPE_GLOBALEVENTS
+		RELOAD_TYPE_GLOBALEVENTS,
+		RELOAD_TYPE_GLOBAL
 	}, reloadType) then
 		EventCallback:clear()
 	end

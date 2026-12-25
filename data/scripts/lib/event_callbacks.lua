@@ -136,35 +136,45 @@ setmetatable(EventCallback, {
 		end
 
 		return function(...)
-			local results, args, info = {}, pack(...), callbacks[callback]
+			local results, lastResults, args, info = {}, nil, pack(...), callbacks[callback]
 			for index = 1, maxn do
 				repeat
-					results = {eventData[index].callback(unpack(args))}
+					results = pack(eventData[index].callback(unpack(args, 1, args.n)))
 					local output = results[1]
 					-- If the call returns nil then we continue with the next call
 					if output == nil then
 						break
 					end
-					-- If the call returns false then we exit the loop
-					if not output then
-						return false
-					end
 					-- If the call of type returnvalue returns noerror then we continue the loop
 					if info.returnValue then
+						if output == false then
+							return RETURNVALUE_NOTPOSSIBLE
+						end
 						if output == RETURNVALUE_NOERROR then
 							break
 						end
 						return output
 					end
-					-- We left the loop why have we reached the end
-					if index == eventData.maxn then
-						return unpack(results)
+					-- If the call returns false then we exit the loop
+					if not output then
+						return false
+					end
+					lastResults = results
+					-- We left the loop when we have reached the end
+					if index == maxn then
+						return unpack(results, 1, results.n)
+					end
+					-- Update the results for the next call
+					for paramIndex, value in pairs(updateableParameters[callback]) do
+						args[paramIndex] = results[value]
 					end
 				until true
-				-- Update the results for the next call
-				for index, value in pairs(updateableParameters[callback]) do
-					args[index] = results[value]
-				end
+			end
+			if info.returnValue then
+				return RETURNVALUE_NOERROR
+			end
+			if lastResults then
+				return unpack(lastResults, 1, lastResults.n)
 			end
 		end
 	end
