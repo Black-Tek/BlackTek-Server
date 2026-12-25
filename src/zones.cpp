@@ -934,14 +934,14 @@ namespace Zones
         {
             case MinionBehavior::DespawnOnMasterDeath:
             {
-                for (const auto& [minionId, minionEntry] : active_creatures)
-                {
+				auto minions = std::exchange(active_creatures, {});
+				for (const auto& [minionId, minionEntry] : minions)
+				{
                     if (auto minionCreature = g_game.getCreatureByID(minionId))
                         g_game.removeCreature(minionCreature, false);
 
                     creature_list.push_back(minionEntry);
                 }
-                active_creatures.clear();
                 break;
             }
 
@@ -982,10 +982,9 @@ namespace Zones
             {
                 startup = false;
 
-                for (const auto& entry : creature_list)
-                    Spawn(entry, true);
-
-                creature_list.clear();
+				auto pending = std::exchange(creature_list, {});
+				for (const auto& entry : pending)
+					Spawn(entry, true);
             }
 
             co_await EventAwaiter
@@ -1668,20 +1667,22 @@ namespace Zones
 
                                         if (isMaster)
                                         {
-                                            master_creature_id = 0;
-                                            creature_list.push_back(entry);
-                                            bossCycleEnded = true;
-                                        }
-                                        else if (active_creatures.empty() and not bossCycleEnded)
-                                        {
-                                            ++current_wave;
-                                            auto nextWave = waves.find(current_wave);
+											HandleMasterDeath(entry, bossCycleEnded);
+										}
+										else if (not bossCycleEnded)
+										{
+											const bool hasActiveMinions = std::ranges::any_of(active_creatures, [&](const auto& kv) { return kv.first != master_creature_id; });
+											if (not hasActiveMinions)
+											{
+												++current_wave;
+												auto nextWave = waves.find(current_wave);
 
-                                            if (nextWave != waves.end())
-                                            {
-                                                for (const auto& nextEntry : nextWave->second)
-                                                    DelaySpawn(nextEntry->delay, nextEntry, false);
-                                            }
+												if (nextWave != waves.end())
+												{
+													for (const auto& nextEntry : nextWave->second)
+														DelaySpawn(nextEntry->delay, nextEntry, false);
+												}
+											}
                                         }
                                     }
 								}
@@ -1831,10 +1832,9 @@ namespace Zones
 		DriverGuard driverGuard{ *this };
 		config.set(static_cast<size_t>(ConfigFlag::Active));
 
-        for (const auto& entry : creature_list)
-            Spawn(entry, true);
-
-        creature_list.clear();
+		auto pending = std::exchange(creature_list, {});
+		for (const auto& entry : pending)
+			Spawn(entry, true);
 
         while (Active())
         {
@@ -2346,10 +2346,18 @@ namespace Zones
                     result.first->link_type = LinkType::Minion;
 
                     if (auto tbl = minionNode.as_table())
-                        result.first->delay = tbl->get("delay") ? tbl->get("delay")->value_or(0u) : 0u;
+					{
+						result.first->delay = tbl->get("delay") ? tbl->get("delay")->value_or(0u) : 0u;
+						if (zone.policy == Policy::Staged)
+							result.first->wave = static_cast<uint8_t>(tbl->get("wave") ? tbl->get("wave")->value_or(1u) : 1u);
+					}
 
-                    zone.creature_list.push_back(result.first);
-                }
+					if (zone.policy == Policy::Staged)
+						zone.waves[result.first->wave].push_back(result.first);
+
+					else
+						zone.creature_list.push_back(result.first);
+				}
             }
 
             auto handle = ZoneManager::RegisterZone(std::move(zone));
