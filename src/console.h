@@ -347,10 +347,21 @@ namespace BlackTek::Console
 	inline std::mutex file_mutex;
 	inline std::mutex metrics_mutex;
 
+	[[nodiscard]] inline std::tm LocalTime(std::time_t timeT) noexcept
+	{
+		std::tm result{};
+#ifdef _WIN32
+		localtime_s(&result, &timeT);
+#else
+		localtime_r(&timeT, &result);
+#endif
+		return result;
+	}
+
 	inline std::string FormatLine(std::string_view channelLabel, LogLevel level, std::string_view text)
     {
 		const auto timeT = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
-		const std::tm localTm = fmt::localtime(timeT);
+		const std::tm localTm = LocalTime(timeT);
 
 		try
         {
@@ -366,7 +377,7 @@ namespace BlackTek::Console
     inline std::string CurrentDateString()
     {
 		const auto timeT = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
-		return fmt::format("{:%Y-%m-%d}", fmt::localtime(timeT));
+		return fmt::format("{:%Y-%m-%d}", LocalTime(timeT));
 	}
 
     inline LogLevel ParseLevel(std::string_view text)
