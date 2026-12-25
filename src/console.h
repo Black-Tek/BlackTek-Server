@@ -34,25 +34,26 @@
 
 #pragma once
 
-#include <atomic>
 #include <array>
-#include <thread>
-#include <string>
-#include <fstream>
-#include <iostream>
+#include <atomic>
 #include <chrono>
 #include <ctime>
-#include <utility>
-#include <type_traits>
+#include <filesystem>
+#include <fmt/chrono.h>
+#include <fmt/color.h>
+#include <fmt/core.h>
+#include <fmt/format.h>
+#include <fstream>
+#include <iostream>
+#include <mutex>
+#include <optional>
 #include <print>
 #include <source_location>
-#include <filesystem>
-#include <fmt/core.h>
-#include <fmt/color.h>
-#include <fmt/format.h>
-#include <fmt/chrono.h>
-#include <optional>
+#include <string>
+#include <thread>
 #include <toml++/toml.h>
+#include <type_traits>
+#include <utility>
 
 namespace BlackTek::Console
 {
@@ -343,26 +344,30 @@ namespace BlackTek::Console
         return fmt::text_style{};
     }
 
-    inline std::string FormatLine(std::string_view channelLabel, LogLevel level, std::string_view text)
-    {
-        auto timeT = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+	inline std::mutex file_mutex;
+	inline std::mutex metrics_mutex;
 
-        try
+	inline std::string FormatLine(std::string_view channelLabel, LogLevel level, std::string_view text)
+    {
+		const auto timeT = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+		const std::tm localTm = fmt::localtime(timeT);
+
+		try
         {
             std::string pattern = "[{:" + timestamp_format + "}][{}][{}] {}";
-            return fmt::format(fmt::runtime(pattern), *std::localtime(&timeT), channelLabel, LevelLabel(level), text);
-        }
+			return fmt::format(fmt::runtime(pattern), localTm, channelLabel, LevelLabel(level), text);
+		}
         catch (const fmt::format_error&)
         {
-            return fmt::format("[{:%Y-%m-%d %H:%M:%S}][{}][{}] {}", *std::localtime(&timeT), channelLabel, LevelLabel(level), text);
-        }
+			return fmt::format("[{:%Y-%m-%d %H:%M:%S}][{}][{}] {}", localTm, channelLabel, LevelLabel(level), text);
+		}
     }
 
     inline std::string CurrentDateString()
     {
-        auto timeT = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
-        return fmt::format("{:%Y-%m-%d}", *std::localtime(&timeT));
-    }
+		const auto timeT = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+		return fmt::format("{:%Y-%m-%d}", fmt::localtime(timeT));
+	}
 
     inline LogLevel ParseLevel(std::string_view text)
     {
@@ -504,12 +509,15 @@ namespace BlackTek::Console
 
     inline void FatalWrite(ChannelType channel, const std::string& text)
     {
-        auto& ch = channels[static_cast<size_t>(channel)];
-        if (ch.file.is_open())
         {
-            ch.file << FormatLine(ch.name, LogLevel::Fatal, text) << '\n';
-            ch.file.flush();
-        }
+			std::lock_guard<std::mutex> lock(file_mutex);
+			auto& ch = channels[static_cast<size_t>(channel)];
+			if (ch.file.is_open())
+			{
+				ch.file << FormatLine(ch.name, LogLevel::Fatal, text) << '\n';
+				ch.file.flush();
+			}
+		}
         fmt::print(fmt::fg(fmt::color::red) | fmt::emphasis::bold, "[FATAL] {}\n", text);
     }
 
@@ -521,7 +529,8 @@ namespace BlackTek::Console
 
     inline void WriteToChannel(LogChannel& channel, const Message& msg)
     {
-        if (not channel.enabled or not channel.file.is_open())
+		std::lock_guard<std::mutex> lock(file_mutex);
+		if (not channel.enabled or not channel.file.is_open())
         {
             channel.messagesDropped.fetch_add(1, std::memory_order_relaxed);
             return;
@@ -560,7 +569,8 @@ namespace BlackTek::Console
 
     inline void CheckRotation()
     {
-        std::string today = CurrentDateString();
+		std::lock_guard<std::mutex> lock(file_mutex);
+		std::string today = CurrentDateString();
         if (today == current_date)
             return;
 
@@ -591,14 +601,16 @@ namespace BlackTek::Console
         std::array<uint32_t, METRICS_CHANNEL_COUNT> rotation_index{};
         std::array<std::string, METRICS_CHANNEL_COUNT> headers{}; // csv only; written by OpenMetricsChannel on every fresh file, including post-rotation
         uint32_t max_file_mb = 100;
-    };
+		bool daily_rotation = true;
+	};
     inline MetricsChannelState metrics_state;
 
     // Called once from Metrics::Initialize() per channel so every file OpenMetricsChannel
     // creates afterwards — including ones opened by daily/size rotation — gets a header.
     inline void SetMetricsChannelHeader(size_t index, std::string header)
     {
-        metrics_state.headers[index] = std::move(header);
+		std::lock_guard<std::mutex> lock(metrics_mutex);
+		metrics_state.headers[index] = std::move(header);
     }
 
     inline constexpr std::array<std::string_view, METRICS_CHANNEL_COUNT> METRICS_CHANNEL_NAMES
@@ -616,8 +628,8 @@ namespace BlackTek::Console
         }
     }
 
-    inline void OpenMetricsChannel(size_t index)
-    {
+	inline void OpenMetricsChannelLocked(size_t index)
+	{
         auto& file = GetMetricsChannelFile(index);
         if (file.is_open())
             file.close();
@@ -632,66 +644,85 @@ namespace BlackTek::Console
 
         file.open(path, std::ios::out | std::ios::app);
 
-        if (file.is_open() and metrics_state.extension == "csv" and not metrics_state.headers[index].empty()
-            and static_cast<uint64_t>(file.tellp()) == 0)
-        {
-            file << metrics_state.headers[index] << '\n';
-        }
+		if (file.is_open() and metrics_state.extension == "csv" and not metrics_state.headers[index].empty())
+		{
+			const auto pos = file.tellp();
+			if (pos == 0)
+			{
+				file << metrics_state.headers[index] << '\n';
+			}
+		}
     }
 
-    inline void OpenMetricsChannels(const std::string& directory, const std::string& format, uint32_t maxFileMb = 100)
-    {
-        metrics_state.directory = directory;
-        metrics_state.extension = (format == "jsonl") ? "jsonl" : "csv";
-        metrics_state.current_date = CurrentDateString();
+	inline void OpenMetricsChannel(size_t index)
+	{
+		std::lock_guard<std::mutex> lock(metrics_mutex);
+		OpenMetricsChannelLocked(index);
+	}
+
+	inline void OpenMetricsChannels(const std::string& directory, const std::string& format, uint32_t maxFileMb = 100, bool dailyRotation = true)
+	{
+		std::lock_guard<std::mutex> lock(metrics_mutex);
+		metrics_state.directory = directory;
+		metrics_state.extension = (format == "jsonl" or format == "both") ? "jsonl" : "csv";
+		metrics_state.current_date = CurrentDateString();
         metrics_state.max_file_mb = maxFileMb;
-        metrics_state.rotation_index.fill(0);
+		metrics_state.daily_rotation = dailyRotation;
+		metrics_state.rotation_index.fill(0);
 
         for (size_t i = 0; i < METRICS_CHANNEL_COUNT; ++i)
-            OpenMetricsChannel(i);
-    }
+			OpenMetricsChannelLocked(i);
+	}
 
     // Returns the current size of the given metrics file (0 for a freshly-opened
     // file) so the caller can decide whether to write a CSV header line.
     inline uint64_t GetMetricsChannelSize(size_t index)
     {
-        auto& file = GetMetricsChannelFile(index);
-        return file.is_open() ? static_cast<uint64_t>(file.tellp()) : 0;
-    }
+		std::lock_guard<std::mutex> lock(metrics_mutex);
+		auto& file = GetMetricsChannelFile(index);
+		if (not file.is_open())
+			return 0;
 
-    inline void RotateMetricsChannelIfNeeded(size_t index)
-    {
-        auto& file = GetMetricsChannelFile(index);
+		const auto pos = file.tellp();
+		return pos >= 0 ? static_cast<uint64_t>(pos) : 0;
+	}
 
-        const std::string today = CurrentDateString();
-        const bool day_changed = today != metrics_state.current_date;
-        const bool size_exceeded = file.is_open()
-            and static_cast<uint64_t>(file.tellp()) >= static_cast<uint64_t>(metrics_state.max_file_mb) * 1024 * 1024;
+	inline void RotateMetricsChannelsIfNeeded()
+	{
+		std::lock_guard<std::mutex> lock(metrics_mutex);
+		if (metrics_state.directory.empty())
+			return;
 
-        if (not day_changed and not size_exceeded)
-            return;
+		const std::string today = CurrentDateString();
+		const bool day_changed = metrics_state.daily_rotation and (today != metrics_state.current_date);
 
-        if (day_changed)
+		if (day_changed)
         {
             metrics_state.current_date = today;
             metrics_state.rotation_index.fill(0);
-        }
-        else
-        {
-            ++metrics_state.rotation_index[index];
-        }
+			for (size_t i = 0; i < METRICS_CHANNEL_COUNT; ++i)
+				OpenMetricsChannelLocked(i);
+			return;
+		}
 
-        OpenMetricsChannel(index);
-    }
+		if (metrics_state.max_file_mb == 0)
+			return;
 
-    inline void RotateMetricsChannelsIfNeeded()
-    {
-        if (metrics_state.directory.empty())
-            return;
+		const uint64_t max_bytes = static_cast<uint64_t>(metrics_state.max_file_mb) * 1024 * 1024;
+		for (size_t i = 0; i < METRICS_CHANNEL_COUNT; ++i)
+		{
+			auto& file = GetMetricsChannelFile(i);
+			if (not file.is_open())
+				continue;
 
-        for (size_t i = 0; i < METRICS_CHANNEL_COUNT; ++i)
-            RotateMetricsChannelIfNeeded(i);
-    }
+			const auto pos = file.tellp();
+			if (pos >= 0 and static_cast<uint64_t>(pos) >= max_bytes)
+			{
+				++metrics_state.rotation_index[i];
+				OpenMetricsChannelLocked(i);
+			}
+		}
+	}
 
     inline void Worker(std::stop_token stop)
     {
@@ -718,7 +749,8 @@ namespace BlackTek::Console
         {
             if (msg.target_file)
             {
-                if (msg.target_file->is_open())
+				std::lock_guard<std::mutex> lock(metrics_mutex);
+				if (msg.target_file->is_open())
                     *msg.target_file << msg.text << '\n';
                 return;
             }
@@ -830,7 +862,8 @@ namespace BlackTek::Console
 
     inline std::optional<std::string> GetChannelLogPath(ChannelType channel)
     {
-        const auto& ch = channels[static_cast<size_t>(channel)];
+		std::lock_guard<std::mutex> lock(file_mutex);
+		const auto& ch = channels[static_cast<size_t>(channel)];
         if (not ch.enabled)
             return std::nullopt;
 

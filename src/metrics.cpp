@@ -318,8 +318,12 @@ namespace BlackTek::Metrics
                 "observed_output_preset,observed_resolution_preset,observed_bind_key,"
                 "has_per_combat_override_or_lua");
 
-            Console::OpenMetricsChannels(g_metrics_runtime.live_log.directory, g_metrics_runtime.live_log.format, g_metrics_runtime.live_log.max_file_mb);
-        }
+			Console::OpenMetricsChannels(
+				g_metrics_runtime.live_log.directory,
+				g_metrics_runtime.live_log.format,
+				g_metrics_runtime.live_log.max_file_mb,
+				g_metrics_runtime.live_log.daily_rotation);
+		}
 
         if (g_metrics_runtime.rolling_dump.enabled and g_metrics_runtime.rolling_dump.interval_hours > 0.0)
         {
