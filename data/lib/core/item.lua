@@ -545,13 +545,13 @@ do
 		oldItemDesc = Item.getDescription
 	end
 
+	function ItemType.getItemDescription(self, lookDistance, subType)
+		return internalItemGetDescription(self, lookDistance, nil, subType)
+	end
+
 	if configManager.getBoolean(configKeys.LUA_ITEM_DESC) then
 		function Item.getDescription(self, lookDistance, subType)
 			return internalItemGetDescription(self:getType(), lookDistance, self, subType)
-		end
-
-		function ItemType.getItemDescription(self, lookDistance, subType)
-			return internalItemGetDescription(self, lookDistance, nil, subType)
 		end
 	else
 		Item.getDescription = oldItemDesc
