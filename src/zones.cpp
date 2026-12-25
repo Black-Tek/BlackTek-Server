@@ -373,11 +373,56 @@ namespace Zones
             auto callback = zone->onTrigger;
             zone->dispatching = true;
             callback(creature, trigger);
-            zone->dispatching = false;
-        }
+			if (Zone* liveZone = ZoneManager::TryGetMutable(handle))
+				liveZone->dispatching = false;
+		}
     }
 
-    void EventAwaiter::await_suspend(std::coroutine_handle<> h) const
+	void ZoneOverlay::TriggerTransition(CreaturePtr creature, const ZoneOverlay* oldOverlay, const ZoneOverlay* newOverlay)
+	{
+		std::vector<ZoneHandle> toLeave;
+		std::vector<ZoneHandle> toEnter;
+
+		if (oldOverlay)
+		{
+			for (ZoneHandle handle : oldOverlay->zones)
+			{
+				if (not newOverlay or not newOverlay->Contains(handle))
+					toLeave.push_back(handle);
+			}
+		}
+
+		if (newOverlay)
+		{
+			for (ZoneHandle handle : newOverlay->zones)
+			{
+				if (not oldOverlay or not oldOverlay->Contains(handle))
+					toEnter.push_back(handle);
+			}
+		}
+
+		auto dispatch = [&](const std::vector<ZoneHandle>& handles, SpawnTrigger trigger)
+		{
+			for (ZoneHandle handle : handles)
+			{
+				Zone* zone = ZoneManager::TryGetMutable(handle);
+
+				if (not zone or not zone->Active() or not zone->onTrigger or zone->dispatching)
+					continue;
+
+				auto callback = zone->onTrigger;
+				zone->dispatching = true;
+				callback(creature, trigger);
+				if (Zone* liveZone = ZoneManager::TryGetMutable(handle))
+					liveZone->dispatching = false;
+			}
+		};
+
+		dispatch(toLeave, SpawnTrigger::Leave);
+		dispatch(toEnter, SpawnTrigger::Enter);
+	}
+
+	void EventAwaiter::await_suspend(std::coroutine_handle<> h) const
     {
         registerCallback([h]() mutable
         {

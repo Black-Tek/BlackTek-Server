@@ -531,16 +531,9 @@ void Creature::onCreatureMove(const CreaturePtr& creature, const TilePtr& newTil
 		auto oldSpawnOverlay = Zones::ZoneManager::GetSpawns(oldPos);
 		auto newSpawnOverlay = Zones::ZoneManager::GetSpawns(newPos);
 
-		bool overlaysDiffer = (oldSpawnOverlay == nullptr) != (newSpawnOverlay == nullptr)
-			or (oldSpawnOverlay and newSpawnOverlay and *oldSpawnOverlay != *newSpawnOverlay);
-
-		if (overlaysDiffer)
+		if (oldSpawnOverlay or newSpawnOverlay)
 		{
-			if (oldSpawnOverlay)
-				oldSpawnOverlay->Trigger(self, Zones::SpawnTrigger::Leave);
-
-			if (auto* freshOverlay = Zones::ZoneManager::GetSpawns(newPos))
-				freshOverlay->Trigger(self, Zones::SpawnTrigger::Enter);
+			Zones::ZoneOverlay::TriggerTransition(self, oldSpawnOverlay, newSpawnOverlay);
 		}
 	}
 

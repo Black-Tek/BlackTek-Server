@@ -617,7 +617,8 @@ namespace Zones
 			return std::find(zones.begin(), zones.end(), handle) != zones.end();
 		}
 
-		void Trigger(CreaturePtr creature, SpawnTrigger trigger);
+		void		Trigger(CreaturePtr creature, SpawnTrigger trigger);
+		static void	TriggerTransition(CreaturePtr creature, const ZoneOverlay* oldOverlay, const ZoneOverlay* newOverlay);
 	};
 
 	class ZoneManager
