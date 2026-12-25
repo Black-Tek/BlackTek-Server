@@ -1675,20 +1675,33 @@ uint32_t Player::getDepotItemCount()
 {
 	uint32_t counter = 0;
 
-	for (ContainerIterator it = getDepotLocker()->iterator(); it.hasNext(); it.advance()) {
-		const auto item = *it;
-		++counter;
+	const auto& locker = getDepotLocker();
+	if (not locker)
+	{
+		return 0;
+	}
 
-		const auto& itemName = item->getName();
+	for (const auto& lockerItem : locker->getItemList())
+	{
+		const auto subContainer = lockerItem->getContainer();
+		if (not subContainer or not subContainer->isDepotChest())
+		{
+			continue;
+		}
 
-		if (itemName.find("depot") != std::string::npos) {
-			--counter;
-		}
-		if (itemName.find("inbox") != std::string::npos) {
-			--counter;
-		}
-		if (itemName.find("market") != std::string::npos) {
-			--counter;
+		for (ContainerIterator it = subContainer->iterator(); it.hasNext(); it.advance())
+		{
+			const auto item = *it;
+			if (const auto itemContainer = item->getContainer();
+				itemContainer and (itemContainer->isDepotChest() or itemContainer->isDepotLocker() or itemContainer->isInbox() or itemContainer->isStoreInbox()))
+			{
+				continue;
+			}
+			if (item->getID() == ITEM_MARKET)
+			{
+				continue;
+			}
+			++counter;
 		}
 	}
 	return counter;
@@ -4933,11 +4946,12 @@ void Player::changeSoul(int32_t soulChange)
 	sendStats();
 }
 
-// to-do: add internal protection for usage of this method and the next one.
 void Player::addSoul(uint8_t gain)
 {
-	if (gain > 0) {
-		soul += gain;
+	const uint8_t maxSoul = vocation ? vocation->getSoulMax() : 0;
+	if (gain > 0 and soul < maxSoul)
+	{
+		soul = static_cast<uint8_t>(std::min<uint32_t>(static_cast<uint32_t>(soul) + gain, maxSoul));
 
 		if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getPosition()))
 			spawnOverlay->Trigger(getPlayer(), Zones::SpawnTrigger::SoulChange);
@@ -4947,8 +4961,10 @@ void Player::addSoul(uint8_t gain)
 
 void Player::addStamina(uint16_t gain)
 {
-	if (gain > 0) {
-		staminaMinutes += gain;
+	static constexpr uint16_t MAX_STAMINA = 2520;
+	if (gain > 0 and staminaMinutes < MAX_STAMINA)
+	{
+		staminaMinutes = static_cast<uint16_t>(std::min<uint32_t>(static_cast<uint32_t>(staminaMinutes) + gain, MAX_STAMINA));
 
 		if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getPosition()))
 			spawnOverlay->Trigger(getPlayer(), Zones::SpawnTrigger::StaminaChange);
@@ -4958,10 +4974,15 @@ void Player::addStamina(uint16_t gain)
 
 void Player::changeStamina(int32_t amount)
 {
-	if (amount > 0) {
-		staminaMinutes += std::min<int32_t>(amount, 2520 - staminaMinutes);
-	} else {
-		staminaMinutes = std::max<int32_t>(0, staminaMinutes + amount);
+	static constexpr int32_t MAX_STAMINA = 2520;
+	if (amount > 0)
+	{
+		const int32_t headroom = std::max<int32_t>(0, MAX_STAMINA - static_cast<int32_t>(staminaMinutes));
+		staminaMinutes += static_cast<uint16_t>(std::min<int32_t>(amount, headroom));
+	}
+	else
+	{
+		staminaMinutes = static_cast<uint16_t>(std::max<int32_t>(0, static_cast<int32_t>(staminaMinutes) + amount));
 	}
 
 	if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getPosition()))
