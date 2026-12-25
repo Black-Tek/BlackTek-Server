@@ -2756,7 +2756,7 @@ void Player::removeExperience(uint64_t exp, const bool sendText/* = false*/)
 	}
 
 	uint64_t lostExp = experience;
-	experience = std::max<int64_t>(0, experience - exp);
+	experience = (exp >= experience) ? 0 : (experience - exp);
 
 	if (sendText) {
 		lostExp -= experience;
@@ -2788,9 +2788,10 @@ void Player::removeExperience(uint64_t exp, const bool sendText/* = false*/)
 
 	while (level > 1 && experience < currLevelExp) {
 		--level;
-		healthMax = std::max<int32_t>(0, healthMax - vocation->getHPGain());
-		manaMax = std::max<int32_t>(0, manaMax - vocation->getManaGain());
-		capacity = std::max<int32_t>(0, capacity - vocation->getCapGain());
+		const int64_t newHealthMax = static_cast<int64_t>(healthMax) - static_cast<int64_t>(vocation->getHPGain());
+		healthMax = static_cast<int32_t>(std::max<int64_t>(1, newHealthMax));
+		manaMax = (manaMax > vocation->getManaGain()) ? (manaMax - vocation->getManaGain()) : 0;
+		capacity = (capacity > vocation->getCapGain()) ? (capacity - vocation->getCapGain()) : 0;
 		currLevelExp = Player::getExpForLevel(level);
 	}
 
@@ -2974,14 +2975,15 @@ void Player::death(const CreaturePtr& lastHitCreature)
 			uint32_t oldLevel = level;
 
 			if (vocation->getId() == VOCATION_NONE || level > 7) {
-				experience -= expLoss;
+				experience = (expLoss >= experience) ? 0 : (experience - expLoss);
 			}
 
 			while (level > 1 && experience < Player::getExpForLevel(level)) {
 				--level;
-				healthMax = std::max<int32_t>(0, healthMax - vocation->getHPGain());
-				manaMax = std::max<int32_t>(0, manaMax - vocation->getManaGain());
-				capacity = std::max<int32_t>(0, capacity - vocation->getCapGain());
+				const int64_t newHealthMax = static_cast<int64_t>(healthMax) - static_cast<int64_t>(vocation->getHPGain());
+				healthMax = static_cast<int32_t>(std::max<int64_t>(1, newHealthMax));
+				manaMax = (manaMax > vocation->getManaGain()) ? (manaMax - vocation->getManaGain()) : 0;
+				capacity = (capacity > vocation->getCapGain()) ? (capacity - vocation->getCapGain()) : 0;
 			}
 
 			if (oldLevel != level) {
@@ -3016,7 +3018,7 @@ void Player::death(const CreaturePtr& lastHitCreature)
 			health = 40;
 			mana = 0;
 		} else {
-			health = healthMax;
+			health = std::max<int32_t>(1, getMaxHealth());
 			mana = manaMax;
 		}
 
@@ -6262,6 +6264,14 @@ void Player::setGuild(Guild_ptr guild)
 	if (guild == this->guild)
 		return;
 
+	GuildRank_ptr rank;
+	if (guild)
+	{
+		rank = guild->getRankByLevel(1);
+		if (not rank)
+			return;
+	}
+
 	Guild_ptr oldGuild = this->guild;
 
 	this->guildNick.clear();
@@ -6270,11 +6280,6 @@ void Player::setGuild(Guild_ptr guild)
 
 	if (guild)
 	{
-		auto rank = guild->getRankByLevel(1);
-
-		if (not rank)
-			return;
-
 		this->guild = guild;
 		this->guildRank = rank;
 		guild->addMember(this->getPlayer());
