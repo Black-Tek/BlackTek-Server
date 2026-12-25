@@ -1321,6 +1321,10 @@ namespace BlackTek
 		record.source_combat_id = source->source_combat_id;
 		record.record_type = std::to_underlying(recordType);
 		record.condition_type = conditionType;
+		record.combat_type = source->combat_type;
+		record.situation = source->situation;
+		record.applier_vocation = source->applier_vocation;
+		record.target_vocation = source->target_vocation;
 		record.running_total = source->running_total;
 		Metrics::RecordCondition(record);
 

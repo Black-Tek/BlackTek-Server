@@ -300,6 +300,8 @@ namespace BlackTek
 		else if (preset == "Absorption")	output = Combat::AbsorptionOutput;
 		else if (preset == "Tabletop")		output = Combat::TabletopOutput;
 		else if (preset == "Exponential")	output = Combat::ExponentialOutput;
+		else
+			Console::Warn("ApplyOutputPreset: unknown output formula preset '{}', retaining current preset", preset);
 	}
 
 	void ApplyDefensePreset(Combat::ResistanceFactors& output, std::string_view preset) noexcept
@@ -308,12 +310,16 @@ namespace BlackTek
 		else if (preset == "Scaled")		output = Combat::ScaledResistance;
 		else if (preset == "Balanced")		output = Combat::BalancedResistance;
 		else if (preset == "Absorption")	output = Combat::AbsorptionResistance;
+		else
+			Console::Warn("ApplyDefensePreset: unknown defense formula preset '{}', retaining current preset", preset);
 	}
 
 	void ApplyArmorPreset(Combat::ResistanceFactors& output, std::string_view preset) noexcept
 	{
 		if      (preset == "Classic")		output = Combat::ClassicArmor;
 		else if (preset == "Absorption")	output = Combat::AbsorptionResistance;
+		else
+			Console::Warn("ApplyArmorPreset: unknown armor formula preset '{}', retaining current preset", preset);
 	}
 
 	void ApplyResolutionPreset(Combat::ResolutionFactors& output, std::string_view preset) noexcept
@@ -324,6 +330,8 @@ namespace BlackTek
 		else if (preset == "Absorption")    output = Combat::AbsorptionResolution;
 		else if (preset == "Proportional")  output = Combat::ProportionalResolution;
 		else if (preset == "Gradual")       output = Combat::GradualResolution;
+		else
+			Console::Warn("ApplyResolutionPreset: unknown resolution formula preset '{}', retaining current preset", preset);
 	}
 
 	void LoadFormulaDefaults(uint8_t situation_index, std::string_view output_preset, std::string_view defense_preset, std::string_view armor_preset, std::string_view resolution_preset) noexcept
@@ -2145,7 +2153,8 @@ namespace BlackTek
 
 				Metrics::RecordCondition(record);
 				Metrics::RegisterConditionSource(target->getID(), record.condition_type,
-					{ record.applier_id, record.source_combat_id, record.instance_guid });
+					{ record.applier_id, record.source_combat_id, record.instance_guid, 0, 0,
+						record.situation, record.applier_vocation, record.target_vocation, record.combat_type });
 			}
 		}
 	}

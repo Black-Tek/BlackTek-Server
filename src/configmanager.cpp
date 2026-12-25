@@ -253,20 +253,19 @@ bool ConfigManager::Load()
     integers[DEFAULT_DEF_MODIFIER_CHARGE_COST]    = static_cast<int32_t>(combatTbl["defense"]["default_def_modifier_charge_cost"].value_or(int64_t{0}));
     integers[DEFAULT_ATK_MODIFIER_CHARGE_COST]    = static_cast<int32_t>(combatTbl["defense"]["default_atk_modifier_charge_cost"].value_or(int64_t{0}));
 
-    // Damage formula global defaults — one call per situation, absent keys stay as "Tibia".
-    static constexpr std::pair<uint8_t, std::string_view> formula_sit_keys[4] = {
+	// Damage formula global defaults — one call per situation, absent keys stay as "Classic".
+	static constexpr std::pair<uint8_t, std::string_view> formula_sit_keys[4] = {
         { 0, "pvp" }, { 1, "pvm" }, { 2, "mvp" }, { 3, "mvm" }
     };
     for (auto [idx, key] : formula_sit_keys)
     {
-        BlackTek::LoadFormulaDefaults(
-            idx,
-            combatTbl["formulas"][key]["output"].value_or<std::string>("Tibia"),
-            combatTbl["formulas"][key]["defense"].value_or<std::string>("Tibia"),
-            combatTbl["formulas"][key]["armor"].value_or<std::string>("Tibia"),
-            combatTbl["formulas"][key]["resolution"].value_or<std::string>("Tibia")
-        );
-    }
+		BlackTek::LoadFormulaDefaults(
+			idx,
+			combatTbl["formulas"][key]["output"].value_or<std::string>("Classic"),
+			combatTbl["formulas"][key]["defense"].value_or<std::string>("Classic"),
+			combatTbl["formulas"][key]["armor"].value_or<std::string>("Classic"),
+			combatTbl["formulas"][key]["resolution"].value_or<std::string>("Classic"));
+	}
 
     // Gameplay
     booleans[ALLOW_CHANGEOUTFIT]              = gameplayTbl["player"]["change_outfit"].value_or(true);

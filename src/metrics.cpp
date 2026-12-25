@@ -711,37 +711,33 @@ namespace BlackTek::Metrics
 
     std::vector<FormulaUsageRow> QueryFormulaUsage(uint32_t limit)
     {
-        FormulaSignature defaultSignature{};
-        bool haveDefault = false;
-
         std::vector<FormulaUsageRow> rows;
 
-        for (const auto& signature : g_metrics_store.SnapshotFormulaUsage())
-        {
+		for (const auto& [combatId, signature] : g_metrics_store.SnapshotFormulaUsage())
+		{
             FormulaUsageRow row{};
-            row.signature = signature;
+			row.combat_id = combatId;
+			row.signature = signature;
             rows.push_back(row);
-
-            if (not haveDefault)
-            {
-                defaultSignature = signature;
-                haveDefault = true;
-            }
         }
 
-        for (auto& row : rows)
-        {
-            row.is_anomaly = row.signature.inconsistency_count > 0
-                or row.signature.output_preset != defaultSignature.output_preset
-                or row.signature.resolution_preset != defaultSignature.resolution_preset;
-        }
+		std::ranges::sort(rows, [](const FormulaUsageRow& a, const FormulaUsageRow& b)
+		{
+			if (a.signature.total_strikes != b.signature.total_strikes)
+				return a.signature.total_strikes > b.signature.total_strikes;
+			return a.combat_id < b.combat_id;
+		});
 
-        std::ranges::sort(rows, [](const FormulaUsageRow& a, const FormulaUsageRow& b)
-        {
-            return a.signature.total_strikes > b.signature.total_strikes;
-        });
+		if (not rows.empty())
+		{
+			const FormulaSignature& defaultSignature = rows.front().signature;
+			for (auto& row : rows)
+			{
+				row.is_anomaly = row.signature.inconsistency_count > 0 or row.signature.output_preset != defaultSignature.output_preset or row.signature.resolution_preset != defaultSignature.resolution_preset;
+			}
+		}
 
-        if (rows.size() > limit)
+		if (rows.size() > limit)
             rows.resize(limit);
 
         return rows;
@@ -811,21 +807,48 @@ namespace BlackTek::Metrics
         if (g_metrics_runtime.rolling_dump.enabled)
         {
             const std::time_t dumpTime = static_cast<std::time_t>(OTSYS_TIME() / 1000);
-            const std::string timestamp = fmt::format("{:%Y-%m-%d_%H-%M-%S}", *std::localtime(&dumpTime));
-            std::filesystem::create_directories(g_metrics_runtime.rolling_dump.directory);
-            const std::string path = g_metrics_runtime.rolling_dump.directory + "/dump_" + timestamp + ".json";
+			const std::string timestamp = fmt::format("{:%Y-%m-%d_%H-%M-%S}", BlackTek::Console::LocalTime(dumpTime));
 
-            std::ofstream file(path, std::ios::out | std::ios::trunc);
-            if (file.is_open())
-            {
-                file << "{\n  \"meta\": {\"dump_time\": \"" << timestamp << "\"},\n  \"window\": {\n    \"strikes\": [\n";
-                const auto strikes = g_metrics_store.SnapshotStrikes();
-                for (size_t strikeIndex = 0; strikeIndex < strikes.size(); ++strikeIndex)
-                    file << "      " << FormatStrikeJsonl(strikes[strikeIndex], "", "") << (strikeIndex + 1 < strikes.size() ? "," : "") << "\n";
-                file << "    ]\n  }\n}\n";
-            }
+			std::error_code dirEc;
+			std::filesystem::create_directories(g_metrics_runtime.rolling_dump.directory, dirEc);
+			if (dirEc)
+			{
+				BlackTek::Console::Error("Metrics::RunRollingDump: failed to create directory '{}': {}", g_metrics_runtime.rolling_dump.directory, dirEc.message());
+			}
+			else
+			{
+				const std::string& format = g_metrics_runtime.rolling_dump.format;
+				if (format == "csv")
+				{
+					const std::string path = g_metrics_runtime.rolling_dump.directory + "/dump_" + timestamp + ".csv";
+					Export(path, "csv", false);
+				}
+				else if (format == "jsonl")
+				{
+					const std::string path = g_metrics_runtime.rolling_dump.directory + "/dump_" + timestamp + ".jsonl";
+					std::ofstream file(path, std::ios::out | std::ios::trunc);
+					if (file.is_open())
+					{
+						for (const auto& strike : g_metrics_store.SnapshotStrikes())
+							file << FormatStrikeJsonl(strike, "", "") << "\n";
+					}
+				}
+				else
+				{
+					const std::string path = g_metrics_runtime.rolling_dump.directory + "/dump_" + timestamp + ".json";
+					std::ofstream file(path, std::ios::out | std::ios::trunc);
+					if (file.is_open())
+					{
+						file << "{\n  \"meta\": {\"dump_time\": \"" << timestamp << "\"},\n  \"window\": {\n    \"strikes\": [\n";
+						const auto strikes = g_metrics_store.SnapshotStrikes();
+						for (size_t strikeIndex = 0; strikeIndex < strikes.size(); ++strikeIndex)
+							file << "      " << FormatStrikeJsonl(strikes[strikeIndex], "", "") << (strikeIndex + 1 < strikes.size() ? "," : "") << "\n";
+						file << "    ]\n  }\n}\n";
+					}
+				}
+			}
 
-            if (g_metrics_runtime.rolling_dump.reset_after_dump)
+			if (g_metrics_runtime.rolling_dump.reset_after_dump)
                 g_metrics_store.Reset(ResetScope::Window);
 
             if (g_metrics_runtime.rolling_dump.keep_dump_count > 0)

@@ -95,7 +95,11 @@ namespace BlackTek::Metrics
         uint64_t instance_guid = 0;
         uint32_t running_total = 0;
         uint16_t tick_count = 0;
-    };
+		uint8_t		situation = 0;
+		uint8_t		applier_vocation = 0;
+		uint8_t		target_vocation = 0;
+		uint16_t	combat_type = 0;
+	};
 
 	void											ClearConditionSource(uint32_t target_id, uint32_t condition_type) noexcept;
 	void											RegisterConditionSource(uint32_t target_id, uint32_t condition_type, const ConditionSource& source);

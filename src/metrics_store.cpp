@@ -264,13 +264,13 @@ namespace BlackTek::Metrics
         return aggregates;
     }
 
-    std::vector<FormulaSignature> AggregateStore::SnapshotFormulaUsage() const
-    {
-        std::vector<FormulaSignature> aggregates;
-        aggregates.reserve(formula_usage_map_.size());
+	std::vector<std::pair<int64_t, FormulaSignature>> AggregateStore::SnapshotFormulaUsage() const
+	{
+		std::vector<std::pair<int64_t, FormulaSignature>> aggregates;
+		aggregates.reserve(formula_usage_map_.size());
         for (const auto& [id, signature] : formula_usage_map_)
-            aggregates.push_back(signature);
-        return aggregates;
+			aggregates.emplace_back(id, signature);
+		return aggregates;
     }
 
     void AggregateStore::Reset(ResetScope scope) noexcept

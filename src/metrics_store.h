@@ -119,9 +119,9 @@ namespace BlackTek::Metrics
         [[nodiscard]] std::vector<HealAggregateData> SnapshotHealAggregates() const;
         [[nodiscard]] std::vector<ConditionAggregateData> SnapshotConditionAggregates() const;
         [[nodiscard]] std::vector<ModifierAggregateData> SnapshotModifierAggregates() const;
-        [[nodiscard]] std::vector<FormulaSignature> SnapshotFormulaUsage() const;
+		[[nodiscard]] std::vector<std::pair<int64_t, FormulaSignature>> SnapshotFormulaUsage() const;
 
-        [[nodiscard]] std::vector<StrikeRecord> SnapshotStrikes() const { return strike_ring_.Snapshot(); }
+		[[nodiscard]] std::vector<StrikeRecord> SnapshotStrikes() const { return strike_ring_.Snapshot(); }
         [[nodiscard]] std::vector<ModifierRecord> SnapshotModifiers() const { return modifier_ring_.Snapshot(); }
         [[nodiscard]] std::vector<HealRecord> SnapshotHeals() const { return heal_ring_.Snapshot(); }
         [[nodiscard]] std::vector<ConditionRecord> SnapshotConditions() const { return condition_ring_.Snapshot(); }
