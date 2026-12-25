@@ -766,6 +766,7 @@ Player::~Player()
 
 	setWriteItem(nullptr);
 	setEditHouse(nullptr);
+	setNextWalkActionTask(nullptr);
 }
 
 bool Player::setVocation(const uint16_t vocId)
@@ -1891,10 +1892,12 @@ void Player::sendRemoveContainerItem(const ContainerConstPtr& container, const u
 			continue;
 
 		uint16_t& firstIndex = openContainer.index;
+		const size_t containerSize = container->size();
 
-		if (firstIndex > 0 and firstIndex >= container->size() - 1)
+		if (firstIndex > 0 and (containerSize == 0 or firstIndex >= containerSize - 1))
 		{
-			firstIndex -= container->capacity();
+			const uint16_t capacity = container->capacity();
+			firstIndex = (firstIndex >= capacity) ? static_cast<uint16_t>(firstIndex - capacity) : 0;
 			sendContainer(it.first, container, false, firstIndex);
 		}
 
@@ -3727,6 +3730,14 @@ void Player::replaceInventoryItem(uint32_t slot, const ItemPtr& item)
 
 	//event methods
 	onUpdateInventoryItem(oldItem, item);
+	if (oldItem != item)
+	{
+		oldItem->clearParent();
+		if (auto oldContainer = oldItem->getContainer())
+		{
+			oldContainer->setHoldingCreature(nullptr);
+		}
+	}
 	item->setInventoryOwner(getPlayer());
 	if (auto itemContainer = item->getContainer())
 	{
@@ -6418,21 +6429,37 @@ void Player::getOpenPositionsInRadius(int radius, std::vector<Position>& out) co
 
 void Player::getEquipment(std::vector<ItemPtr>& out, bool validateSlot) const
 {
+	const bool usingClassicSlots = g_config.GetBoolean(ConfigManager::CLASSIC_EQUIPMENT_SLOTS);
 	for (uint8_t slot = CONST_SLOT_FIRST; slot <= CONST_SLOT_LAST; ++slot)
 	{
 		if (const auto& item = inventory[slot])
 		{
 			if (validateSlot)
 			{
-				if (item->getEquipSlot() == getPositionForSlot(static_cast<slots_t>(slot)))
+				if ((item->getEquipSlot() & getPositionForSlot(static_cast<slots_t>(slot))) != 0)
 				{
-					if (g_config.GetBoolean(ConfigManager::CLASSIC_EQUIPMENT_SLOTS)
-						and ((slot == CONST_SLOT_RIGHT or slot == CONST_SLOT_LEFT) and (item->getWeaponType() != WEAPON_NONE and item->getWeaponType() != WEAPON_AMMO))
-						or (slot == CONST_SLOT_AMMO) and (item->getWeaponType() == WEAPON_AMMO or item->getLightInfo().level > 0))
+					if (usingClassicSlots)
 					{
-						out.push_back(item);
+						if (slot == CONST_SLOT_RIGHT or slot == CONST_SLOT_LEFT)
+						{
+							if (item->getWeaponType() != WEAPON_NONE and item->getWeaponType() != WEAPON_AMMO)
+							{
+								out.push_back(item);
+							}
+						}
+						else if (slot == CONST_SLOT_AMMO)
+						{
+							if (item->getWeaponType() == WEAPON_AMMO or item->getLightInfo().level > 0)
+							{
+								out.push_back(item);
+							}
+						}
+						else
+						{
+							out.push_back(item);
+						}
 					}
-					else if (!g_config.GetBoolean(ConfigManager::CLASSIC_EQUIPMENT_SLOTS))
+					else
 					{
 						out.push_back(item);
 					}
