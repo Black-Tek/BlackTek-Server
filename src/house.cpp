@@ -436,9 +436,30 @@ void AccessList::parseList(const std::string_view list)
 
 		if (const std::string::size_type at_pos = line.find("@"); at_pos != std::string::npos) {
 			if (at_pos == 0) {
-				addGuild(line.substr(1));
+				std::string guildName = line.substr(1);
+				trimString(guildName);
+				trim_left(guildName, '\t');
+				trim_right(guildName, '\t');
+				trimString(guildName);
+				if (not guildName.empty())
+				{
+					addGuild(guildName);
+				}
 			} else {
-				addGuildRank(line.substr(0, at_pos - 1), line.substr(at_pos + 1));
+				std::string guildName = line.substr(0, at_pos);
+				std::string rankName = line.substr(at_pos + 1);
+				trimString(guildName);
+				trim_left(guildName, '\t');
+				trim_right(guildName, '\t');
+				trimString(guildName);
+				trimString(rankName);
+				trim_left(rankName, '\t');
+				trim_right(rankName, '\t');
+				trimString(rankName);
+				if (not guildName.empty() and not rankName.empty())
+				{
+					addGuildRank(guildName, rankName);
+				}
 			}
 		} else if (line == "*") {
 			allowEveryone = true;
