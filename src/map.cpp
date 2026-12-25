@@ -509,11 +509,6 @@ void Map::getSpectatorsInternal(SpectatorVec& spectators, const Position& center
     const uint16_t x2 = std::min<uint32_t>(0xFFFF, std::max<int32_t>(0, (max_x + maxoffset)));
     const uint16_t y2 = std::min<uint32_t>(0xFFFF, std::max<int32_t>(0, (max_y + maxoffset)));
 
-    const int32_t base_yMin = min_y + minoffset;
-    const int32_t base_yMax = max_y + maxoffset;
-    const int32_t base_xMin = min_x + minoffset;
-    const int32_t base_xMax = max_x + maxoffset;
-
     struct ZBounds { int32_t yMin, yMax, xMin, xMax; };
     ZBounds zbounds[MaxLayers];
 
@@ -525,8 +520,8 @@ void Map::getSpectatorsInternal(SpectatorVec& spectators, const Position& center
             continue;
         }
         const int32_t off = static_cast<int32_t>(centerPos.getZ()) - z;
-        zbounds[z] = { base_yMin + off, base_yMax + off, base_xMin + off, base_xMax + off };
-    }
+		zbounds[z] = { min_y + off, max_y + off, min_x + off, max_x + off };
+	}
 
     const int32_t startx1 = x1 - (x1 % Floor::Size);
     const int32_t starty1 = y1 - (y1 % Floor::Size);
