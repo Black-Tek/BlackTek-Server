@@ -1856,7 +1856,7 @@ namespace BlackTek
 			}
 		}
 
-		auto primary_conditions = (not config.test(Config::Leech) and currentDamage != COMBAT_HEALING and caster->is_player() and origin != Origin::Condition);
+		auto primary_conditions = (not config.test(Config::Leech) and damage_type != DamageType::Healing and caster->is_player() and origin != Origin::Condition);
 
 		if (primary_conditions)
 		{
