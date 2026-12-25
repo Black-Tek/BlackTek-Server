@@ -75,8 +75,8 @@ public:
     ConstIterator end() const noexcept { return vec_.end(); }
     size_t size() const noexcept { return vec_.size(); }
     bool empty() const noexcept { return vec_.empty(); }
-    CreaturePtr operator[](uint8_t index) const { return vec_[index]; }
-    void emplace_back(const CreaturePtr& c) { vec_.emplace_back(c); }
+	CreaturePtr operator[](size_t index) const { return vec_[index]; }
+	void emplace_back(const CreaturePtr& c) { vec_.emplace_back(c); }
 
     void clear() noexcept
     {
