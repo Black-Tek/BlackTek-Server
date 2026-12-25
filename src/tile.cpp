@@ -780,8 +780,6 @@ SpectatorVec Tile::addItem(const ItemPtr& item)
 		itemContainer->setHoldingCreature(nullptr);
 	}
 
-	updateHouse(item);
-
 	const ItemType& itemType = Item::items[item->getID()];
 	if (itemType.isGroundTile())
 	{
@@ -1525,21 +1523,21 @@ void Tile::notifyCreatureRemoved(const CreaturePtr& creature, const TilePtr&, st
 
 void Tile::addItemSilently(const ItemPtr& item)
 {
-	item->setTileParent(getTile());
-
-	if (auto itemContainer = item->getContainer())
-	{
-		itemContainer->setHoldingCreature(nullptr);
-	}
-	updateHouse(item);
 	const ItemType& itemType = Item::items[item->getID()];
 	if (itemType.isGroundTile())
 	{
-		if (ground == nullptr)
+		if (ground != nullptr)
 		{
-			ground = item;
-			setTileFlags(item);
+			return;
 		}
+		updateHouse(item);
+		item->setTileParent(getTile());
+		if (auto itemContainer = item->getContainer())
+		{
+			itemContainer->setHoldingCreature(nullptr);
+		}
+		ground = item;
+		setTileFlags(item);
 		return;
 	}
 
@@ -1547,6 +1545,13 @@ void Tile::addItemSilently(const ItemPtr& item)
 	if (items->size() >= 0xFFFF)
 	{
 		return /*RETURNVALUE_NOTPOSSIBLE*/;
+	}
+
+	updateHouse(item);
+	item->setTileParent(getTile());
+	if (auto itemContainer = item->getContainer())
+	{
+		itemContainer->setHoldingCreature(nullptr);
 	}
 
 	if (itemType.alwaysOnTop)
