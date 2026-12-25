@@ -1050,31 +1050,28 @@ int NpcScriptInterface::luaGetNpcParameter(lua_State* L)
 int NpcScriptInterface::luaOpenShopWindow(lua_State* L)
 {
 	//openShopWindow(cid, items, onBuy callback, onSell callback)
-	int32_t sellCallback;
-	if (lua_isfunction(L, -1) == 0)
-	{
-		sellCallback = -1;
-		lua_pop(L, 1); // skip it - use default value
-	}
-	else
-	{
-		sellCallback = popCallback(L);
-	}
+	const int32_t top = lua_gettop(L);
 
-	int32_t buyCallback;
-	if (lua_isfunction(L, -1) == 0)
-	{
-		buyCallback = -1;
-		lua_pop(L, 1); // skip it - use default value
-	}
-	else
-	{
-		buyCallback = popCallback(L);
-	}
-
-	if (lua_istable(L, -1) == 0)
+	if (lua_istable(L, 2) == 0)
 	{
 		reportError(__FUNCTION__, "item list is not a table.");
+		pushBoolean(L, false);
+		return 1;
+	}
+
+	const auto& player = getPlayer(L, 1);
+
+	if (not player)
+	{
+		reportErrorFunc(L, getErrorDesc(LUA_ERROR_PLAYER_NOT_FOUND));
+		pushBoolean(L, false);
+		return 1;
+	}
+
+	const auto& npc = getScriptEnv()->getNpc();
+	if (not npc)
+	{
+		reportErrorFunc(L, getErrorDesc(LUA_ERROR_CREATURE_NOT_FOUND));
 		pushBoolean(L, false);
 		return 1;
 	}
@@ -1082,7 +1079,7 @@ int NpcScriptInterface::luaOpenShopWindow(lua_State* L)
 	std::list<ShopInfo> items;
 	lua_pushnil(L);
 
-	while (lua_next(L, -2) != 0)
+	while (lua_next(L, 2) != 0)
 	{
 		const auto tableIndex = lua_gettop(L);
 		ShopInfo item;
@@ -1102,26 +1099,24 @@ int NpcScriptInterface::luaOpenShopWindow(lua_State* L)
 		lua_pop(L, 6);
 	}
 
-	lua_pop(L, 1);
-	const auto& player = getPlayer(L, -1);
-
-	if (not player)
+	// All validation passed - only now mint registry refs for the callbacks, so an
+	// earlier error return above never leaks a ref to a callback we'll never invoke.
+	int32_t buyCallback = -1;
+	if (top >= 3 and lua_isfunction(L, 3))
 	{
-		reportErrorFunc(L, getErrorDesc(LUA_ERROR_PLAYER_NOT_FOUND));
-		pushBoolean(L, false);
-		return 1;
+		lua_pushvalue(L, 3);
+		buyCallback = luaL_ref(L, LUA_REGISTRYINDEX);
+	}
+
+	int32_t sellCallback = -1;
+	if (top >= 4 and lua_isfunction(L, 4))
+	{
+		lua_pushvalue(L, 4);
+		sellCallback = luaL_ref(L, LUA_REGISTRYINDEX);
 	}
 
 	//Close any eventual other shop window currently open.
 	player->closeShopWindow(false);
-
-	const auto& npc = getScriptEnv()->getNpc();
-	if (not npc)
-	{
-		reportErrorFunc(L, getErrorDesc(LUA_ERROR_CREATURE_NOT_FOUND));
-		pushBoolean(L, false);
-		return 1;
-	}
 
 	npc->addShopPlayer(player);
 	player->setShopOwner(npc, buyCallback, sellCallback);
@@ -1322,12 +1317,14 @@ int NpcScriptInterface::luaNpcOpenShopWindow(lua_State* L)
 	int32_t sellCallback = -1;
 	if (LuaScriptInterface::isFunction(L, 5))
 	{
+		lua_pushvalue(L, 5);
 		sellCallback = luaL_ref(L, LUA_REGISTRYINDEX);
 	}
 
 	int32_t buyCallback = -1;
 	if (LuaScriptInterface::isFunction(L, 4))
 	{
+		lua_pushvalue(L, 4);
 		buyCallback = luaL_ref(L, LUA_REGISTRYINDEX);
 	}
 
