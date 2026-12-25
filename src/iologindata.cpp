@@ -503,6 +503,11 @@ std::pair<uint32_t, uint32_t> IOLoginData::getAccountIdByAccountName(std::string
 	std::string_view token,
 	uint32_t tokenTime)
 {
+	if (not g_config.GetBoolean(ConfigManager::ENABLE_ACCOUNT_MANAGER) or characterName != AccountManager::NAME)
+	{
+		return {};
+	}
+
 	Database& db = Database::getInstance();
 
 	DBResult_ptr result = db.storeQuery(
@@ -521,7 +526,7 @@ std::pair<uint32_t, uint32_t> IOLoginData::getAccountIdByAccountName(std::string
 	uint32_t accountId = result->getNumber<uint32_t>("id");
 
 	result =
-		db.storeQuery(fmt::format("SELECT `id` FROM `players` WHERE `name` = {:s}", db.escapeString(characterName)));
+		db.storeQuery(fmt::format("SELECT `id` FROM `players` WHERE `name` = {:s} AND `deletion` = 0", db.escapeString(characterName)));
 	if (!result) {
 		return {};
 	}

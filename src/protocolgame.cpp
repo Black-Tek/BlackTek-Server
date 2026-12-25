@@ -571,7 +571,7 @@ void ProtocolGame::authenticateAndLogin(std::string accountName, std::string pas
 	}
 
 	auto [accountId, characterId] = IOLoginData::gameworldAuthentication(accountName, password, characterName, token, tokenTime);
-	if (characterName == AccountManager::NAME)
+	if (g_config.GetBoolean(ConfigManager::ENABLE_ACCOUNT_MANAGER) and characterName == AccountManager::NAME)
 	{
 		if (accountId == 0)
 		{
