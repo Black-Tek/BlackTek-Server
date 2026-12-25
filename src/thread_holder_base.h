@@ -40,9 +40,11 @@
 #ifndef FS_THREAD_HOLDER_H
 #define FS_THREAD_HOLDER_H
 
-#include <thread>
-#include <atomic>
 #include "enums.h"
+
+#include <atomic>
+#include <mutex>
+#include <thread>
 
 template <typename Derived>
 class ThreadHolder
@@ -59,6 +61,7 @@ class ThreadHolder
 		}
 
 		void join() {
+			std::lock_guard<std::mutex> lock(joinMutex);
 			if (thread.joinable()) {
 				thread.join();
 			}
@@ -72,8 +75,9 @@ class ThreadHolder
 			return threadState.load(std::memory_order_relaxed);
 		}
 	private:
-		std::atomic<ThreadState> threadState{THREAD_STATE_TERMINATED};
-		std::thread thread;
+		std::atomic<ThreadState>	threadState{THREAD_STATE_TERMINATED};
+		std::mutex					joinMutex;
+		std::thread					thread;
 };
 
 #endif

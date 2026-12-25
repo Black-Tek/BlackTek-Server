@@ -46,7 +46,8 @@ class Signals
 {
 	boost::asio::signal_set set;
 	public:
-		explicit Signals(boost::asio::io_context& context);
+		explicit	Signals(boost::asio::io_context& context);
+		static void	notifyShutdownComplete();
 
 	private:
 		void asyncWait();

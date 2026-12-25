@@ -342,6 +342,7 @@ int main(int argc, char* argv[])
 	g_databaseTasks.join();
 	g_dispatcher.join();
 	g_utility_boss.join();
+	Signals::notifyShutdownComplete();
 
 	return 0;
 }

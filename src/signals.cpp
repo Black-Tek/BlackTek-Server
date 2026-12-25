@@ -37,24 +37,27 @@
  * in the project root for the full texts.
  */
 
-#include "otpch.h"
-#include <csignal>
-
 #include "signals.h"
-#include "console.h"
-#include "tasks.h"
-#include "game.h"
+
+#include "otpch.h"
+
 #include "configmanager.h"
-#include "spells.h"
-#include "talkaction.h"
-#include "raids.h"
-#include "quests.h"
-#include "mounts.h"
+#include "console.h"
+#include "databasetasks.h"
+#include "events.h"
+#include "game.h"
 #include "globalevent.h"
 #include "monster.h"
-#include "events.h"
+#include "mounts.h"
+#include "quests.h"
+#include "raids.h"
 #include "scheduler.h"
-#include "databasetasks.h"
+#include "spells.h"
+#include "talkaction.h"
+#include "tasks.h"
+
+#include <atomic>
+#include <csignal>
 
 extern Scheduler g_scheduler;
 extern DatabaseTasks g_databaseTasks;
@@ -73,7 +76,9 @@ extern LuaEnvironment g_luaEnvironment;
 
 namespace
 {
-	#ifndef _WIN32
+	std::atomic<bool> shutdownComplete{ false };
+
+#ifndef _WIN32
 	void sigusr1Handler()
 	{
 		BlackTek::Console::Info("SIGUSR1 received, saving the game state...");
@@ -157,9 +162,7 @@ Signals::Signals(boost::asio::io_context& context): set(context)
 			case CTRL_LOGOFF_EVENT:
 			case CTRL_SHUTDOWN_EVENT:
 				g_dispatcher.addTask(createTask(sigbreakHandler));
-				g_scheduler.join();
-				g_databaseTasks.join();
-				g_dispatcher.join();
+				shutdownComplete.wait(false, std::memory_order_acquire);
 				return TRUE;
 			default:
 				return FALSE;
@@ -168,6 +171,12 @@ Signals::Signals(boost::asio::io_context& context): set(context)
 #endif
 
 	asyncWait();
+}
+
+void Signals::notifyShutdownComplete()
+{
+	shutdownComplete.store(true, std::memory_order_release);
+	shutdownComplete.notify_all();
 }
 
 void Signals::asyncWait()
