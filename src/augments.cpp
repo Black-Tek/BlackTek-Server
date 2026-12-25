@@ -62,27 +62,45 @@ namespace BlackTek
 
     void Augments::loadAll() 
     {
-        for (const auto& entry : std::filesystem::recursive_directory_iterator(path))
-        {
-            if (entry.is_regular_file() && entry.path().extension() == ".toml")
-            {
+		std::error_code ec;
+		if (not std::filesystem::exists(path, ec) or ec)
+		{
+			Console::Warn("Augments::loadAll: directory '{}' does not exist", path);
+			return;
+		}
+
+		for (const auto& entry : std::filesystem::recursive_directory_iterator(path, ec))
+		{
+			if (ec)
+			{
+				Console::Error("Augments::loadAll: filesystem error while scanning '{}': {}", path, ec.message());
+				break;
+			}
+
+			if (entry.is_regular_file() and entry.path().extension() == ".toml")
+			{
                 try
                 {
                     auto file = toml::parse_file(entry.path().string());
 
-                    for (const auto& [index, entry] : file)
-                    {
+					for (const auto& [index, node] : file)
+					{
+						const auto* augmentTable = node.as_table();
+						if (not augmentTable)
+						{
+							continue;
+						}
 
-                        toml::table augment_info = *entry.as_table();
-                        auto modifier_data = augment_info["modifiers"];
+						const toml::table& augment_info = *augmentTable;
+						auto modifier_data = augment_info["modifiers"];
                         std::string name = augment_info["name"].value_or("unknown");
                         std::string description = augment_info["description"].value_or("unknown");
 
                         if (name == "unknown") 
                         {
-                            std::cout << "Error: All augments require a name \n";
-                            break;
-                        }
+							Console::Warn("Augments::loadAll: skipping augment entry '{}' without a name in {}", index.str(), entry.path().string());
+							continue;
+						}
                         std::shared_ptr<Augment> augment = Augment::MakeAugment(name, description);
 
                         if (auto mod_list = modifier_data.as_array())
@@ -166,8 +184,8 @@ namespace BlackTek
                     Console::Error("Augments::loadAll: failed to parse file {}: {}", entry.path().string(), err.description());
                 }
             }
-        }
-    }
+		}
+	}
 
     void Augments::clearAll()
     {

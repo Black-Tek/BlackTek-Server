@@ -201,6 +201,7 @@ namespace BlackTek
 void DamageModifier::setType(uint8_t modType)						
 	{
 		mod_type = modType;
+		filter_index &= static_cast<uint16_t>(~(Flag::Converted | Flag::HealBoost | Flag::Reformed));
 		auto attack_mod = (mod_stance == std::to_underlying(Stance::Attack));
 		
 		if (attack_mod)

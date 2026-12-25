@@ -117,8 +117,17 @@ namespace BlackTek
 
 	void Augment::addModifier(DamageModifier&& mod)
 	{
-		const auto filters = mod.getFilterIndex();
 		const auto stance = mod.getStance();
+		const bool isAttack = stance == std::to_underlying(DamageModifier::Stance::Attack);
+		const bool isDefense = stance == std::to_underlying(DamageModifier::Stance::Defense);
+
+		if (not isAttack and not isDefense)
+		{
+			Console::Warn("Augment::addModifier: discarding modifier with unrecognized stance ({})", static_cast<int>(stance));
+			return;
+		}
+
+		const auto filters = mod.getFilterIndex();
 
 		trigger_index |= filters;
 
@@ -155,32 +164,28 @@ namespace BlackTek
 		if (heal_boost)
 			healing_count++;
 
-		if (stance == std::to_underlying(DamageModifier::Stance::Attack))
+		if (isAttack)
 		{
 			addAttackModifier(std::move(mod));
 		}
-		else if (stance == std::to_underlying(DamageModifier::Stance::Defense))
+		else
 		{
 			addDefenseModifier(std::move(mod));
 		}
-		else
-		{
-			Console::Warn("Augment::addModifier: discarding modifier with unrecognized stance ({})", static_cast<int>(stance));
-		}
 	}
 
-	inline void Augment::addAttackModifier(DamageModifier&& modifier)
+	void Augment::addAttackModifier(DamageModifier&& modifier)
 	{
 		m_modifiers.insert(m_modifiers.begin() + m_attack_count, std::move(modifier));
 		++m_attack_count;
 	}
 
-	inline void Augment::addDefenseModifier(DamageModifier&& modifier)
+	void Augment::addDefenseModifier(DamageModifier&& modifier)
 	{
 		m_modifiers.push_back(std::move(modifier));
 	}
 
-	inline void Augment::removeModifier(uint64_t guid)
+	void Augment::removeModifier(uint64_t guid)
 	{
 		auto attackEnd = m_modifiers.begin() + m_attack_count;
 
