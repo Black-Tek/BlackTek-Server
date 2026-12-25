@@ -390,9 +390,9 @@ namespace Components {
             uint16_t max_level = 0;  // Maximum allowed level, if 0, limit is numerical limit;
             FormulaType _formula = FormulaType::EXPONENTIAL;
 
-            [[nodiscard]]
-            constexpr uint64_t safeRound(double value) const
-            {
+			[[nodiscard]]
+			uint64_t safeRound(double value) const noexcept
+			{
 				if (std::isnan(value) or value <= 0.0)
 				{
 					return 0;
@@ -401,10 +401,9 @@ namespace Components {
                     return PointMax;
                 }
                 return static_cast<uint64_t>(std::round(value));
-            }
+			}
 
-
-            [[nodiscard]] 
+			[[nodiscard]] 
             uint64_t pointsRequired(uint64_t target_level) const
             {
                 [[unlikely]]
