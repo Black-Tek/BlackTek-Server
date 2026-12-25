@@ -1470,9 +1470,13 @@ namespace BlackTek
 		bool inFightConsumed		= false;
 		uint32_t casterID			= 0;
 
-		casterPlayer      = caster->isSummon() ? caster->getMaster()->getPlayer() : caster->getPlayer();
 		isNoPvpWorld      = (g_game.getWorldType() == WORLD_TYPE_NO_PVP);
-		casterID          = caster->getID();
+		if (caster)
+		{
+			const auto master = caster->isSummon() ? caster->getMaster() : nullptr;
+			casterPlayer = master ? master->getPlayer() : caster->getPlayer();
+			casterID = caster->getID();
+		}
 
 		for (const auto& tile : tiles)
 		{
@@ -1599,6 +1603,9 @@ namespace BlackTek
 
 	Combat::TargetCode Combat::target(const CreaturePtr& attacker, const CreaturePtr& defender) const noexcept
 	{
+		if (not attacker or not defender)
+			return TargetCode::UnknownFailure;
+
 		using namespace BlackTek;
 		auto switch_mask = (static_cast<uint32_t>(attacker->getCreatureSubType()) << 16 | static_cast<uint32_t>(defender->getCreatureSubType()) << 8);
 
@@ -3427,9 +3434,9 @@ namespace BlackTek
 		const bool config_fragged_only = config.test(Config::FraggedOnly);
 		const bool config_any_party = config_friendly_party or config_enemy_party;
 
-		const bool admin = caster->getCreatureSubType() == CreatureSubType::Player and caster->getPlayer()->hasFlag(PlayerFlag_IgnoreProtectionZone);
+		const bool admin = caster and caster->getCreatureSubType() == CreatureSubType::Player and caster->getPlayer()->hasFlag(PlayerFlag_IgnoreProtectionZone);
 
-		const Position& caster_position = caster->getPosition();
+		const Position& caster_position = caster ? caster->getPosition() : center;
 
 		// TILESTATE_NOFIELDBLOCKPATH (unlike plain TILESTATE_BLOCKPATH) excludes magic fields,
 		// so a non-blocking field (fire/poison/energy) on a tile doesn't reject it here.
@@ -3473,8 +3480,8 @@ namespace BlackTek
 
 		auto& valid_tile_list = area_valid_tile_buffer;
 
-		const auto casterPlayer = caster->getPlayer();
-		const auto casterTile = caster->getTile();
+		const auto casterPlayer = caster ? caster->getPlayer() : nullptr;
+		const auto casterTile = caster ? caster->getTile() : nullptr;
 
 		auto isStrikeable = [=, &caster] (const CreaturePtr& creature, const CreaturePtr& topCreature, bool onCasterTile) -> bool
 		{
@@ -3484,7 +3491,7 @@ namespace BlackTek
 					return false;
 			}
 
-			if (config_self_only and creature != caster)
+			if (config_self_only and (not caster or creature != caster))
 				return false;
 
 			const CreatureSubType subtype = creature->getCreatureSubType();
@@ -3494,30 +3501,52 @@ namespace BlackTek
 
 			if (config_aggressive)
 			{
-				if (not config_self_only and creature == caster)
-					return false;
-
-				switch (subtype)
+				if (caster)
 				{
-					case CreatureSubType::Player:
-					{
-						if (target(caster, PlayerCast(creature)) != Combat::TargetCode::Valid)
-							return false;
-
-						break;
-					}
-
-					case CreatureSubType::Monster:
-					{
-						if (target(caster, MonsterCast(creature)) != Combat::TargetCode::Valid)
-							return false;
-
-						break;
-					}
-
-					default:
+					if (not config_self_only and creature == caster)
 						return false;
+
+					switch (subtype)
+					{
+						case CreatureSubType::Player:
+						{
+							if (target(caster, PlayerCast(creature)) != Combat::TargetCode::Valid)
+								return false;
+
+							break;
+						}
+
+						case CreatureSubType::Monster:
+						{
+							if (target(caster, MonsterCast(creature)) != Combat::TargetCode::Valid)
+								return false;
+
+							break;
+						}
+
+						default:
+							return false;
 					}
+				}
+				else
+				{
+					switch (subtype)
+					{
+						case CreatureSubType::Player:
+						{
+							if (PlayerCast(creature)->hasFlag(PlayerFlag_CannotBeAttacked))
+								return false;
+
+							break;
+						}
+
+						case CreatureSubType::Monster:
+							break;
+
+						default:
+							return false;
+					}
+				}
 			}
 
 			PlayerPtr targetPlayer = nullptr;

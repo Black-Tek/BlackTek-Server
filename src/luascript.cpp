@@ -18712,6 +18712,12 @@ int LuaScriptInterface::luaCombatExecute(lua_State* L)
 	}
 
 	auto creature = getCreature(L, 2);
+	if (isUserdata(L, 2) and not creature)
+	{
+		pushBoolean(L, false);
+		return 1;
+	}
+
 	const LuaVariant& variant = getVariant(L, 3);
 
 	switch (variant.type())
