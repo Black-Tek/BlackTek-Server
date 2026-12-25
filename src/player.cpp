@@ -1256,8 +1256,8 @@ void Player::removeSkillTries(const skills_t skill, uint64_t count, const bool n
 		skills[skill].level--;
 	}
 
-	skills[skill].tries = std::max<int32_t>(0, skills[skill].tries - count);
-	skills[skill].percent = Player::getPercentLevel(skills[skill].tries, vocation->getReqSkillTries(skill, skills[skill].level));
+	skills[skill].tries = (count >= skills[skill].tries) ? 0 : (skills[skill].tries - count);
+	skills[skill].percent = Player::getPercentLevel(skills[skill].tries, vocation->getReqSkillTries(skill, skills[skill].level + 1));
 
 	if (notify) {
 		bool sendUpdateSkills = false;
