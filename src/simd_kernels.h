@@ -33,14 +33,17 @@
  */
 
 #pragma once
-#include <cstdint>
-#include <cstddef>
-#include <cstring>
-#include <algorithm>
-#include <immintrin.h>
 #include "simd_dispatch.h"
 
-#if defined(__GNUC__) || defined(__clang__)
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#if defined(BT_SIMD_X86)
+#include <immintrin.h>
+#endif
+
+#if defined(BT_SIMD_X86) && (defined(__GNUC__) || defined(__clang__))
 #  define BT_TARGET_AVX2  __attribute__((target("avx2")))
 #  define BT_TARGET_SSE41 __attribute__((target("sse4.1")))
 #else
@@ -57,7 +60,7 @@ namespace BlackTek
 namespace BlackTek::SIMD
 {
 
-#if defined(_MSC_VER) || defined(__GNUC__) || defined(__clang__)
+#if defined(BT_SIMD_X86) && (defined(_MSC_VER) || defined(__GNUC__) || defined(__clang__))
 	using Vec128Int   = __m128i;    // SSE2 128-bit packed integer register (8×i16 or 4×i32)
 	using Vec128Float = __m128;     // SSE2 128-bit packed float register   (4×f32)
 	using Vec256Int   = __m256i;    // AVX2 256-bit packed integer register (16×i16 or 8×i32)
@@ -80,36 +83,36 @@ namespace detail
 		return runningMax;
 	}
 
-	#if defined(_MSC_VER) || defined(__GNUC__) || defined(__clang__)
+#if defined(BT_SIMD_X86) && (defined(_MSC_VER) || defined(__GNUC__) || defined(__clang__))
 
-		inline CoordOffset sse2_hmin_epi16(Vec128Int packedValues) noexcept
-		{
-			packedValues = _mm_min_epi16(packedValues, _mm_shuffle_epi32(packedValues, _MM_SHUFFLE(1, 0, 3, 2)));
-			packedValues = _mm_min_epi16(packedValues, _mm_shufflelo_epi16(packedValues, _MM_SHUFFLE(1, 0, 3, 2)));
-			packedValues = _mm_min_epi16(packedValues, _mm_shufflelo_epi16(packedValues, _MM_SHUFFLE(0, 1, 0, 1)));
-			return static_cast<CoordOffset>(_mm_extract_epi16(packedValues, 0));
-		}
+	inline CoordOffset sse2_hmin_epi16(Vec128Int packedValues) noexcept
+	{
+		packedValues = _mm_min_epi16(packedValues, _mm_shuffle_epi32(packedValues, _MM_SHUFFLE(1, 0, 3, 2)));
+		packedValues = _mm_min_epi16(packedValues, _mm_shufflelo_epi16(packedValues, _MM_SHUFFLE(1, 0, 3, 2)));
+		packedValues = _mm_min_epi16(packedValues, _mm_shufflelo_epi16(packedValues, _MM_SHUFFLE(0, 1, 0, 1)));
+		return static_cast<CoordOffset>(_mm_extract_epi16(packedValues, 0));
+	}
 
-		inline CoordOffset sse2_hmax_epi16(Vec128Int packedValues) noexcept
-		{
-			packedValues = _mm_max_epi16(packedValues, _mm_shuffle_epi32(packedValues, _MM_SHUFFLE(1, 0, 3, 2)));
-			packedValues = _mm_max_epi16(packedValues, _mm_shufflelo_epi16(packedValues, _MM_SHUFFLE(1, 0, 3, 2)));
-			packedValues = _mm_max_epi16(packedValues, _mm_shufflelo_epi16(packedValues, _MM_SHUFFLE(0, 1, 0, 1)));
-			return static_cast<CoordOffset>(_mm_extract_epi16(packedValues, 0));
-		}
+	inline CoordOffset sse2_hmax_epi16(Vec128Int packedValues) noexcept
+	{
+		packedValues = _mm_max_epi16(packedValues, _mm_shuffle_epi32(packedValues, _MM_SHUFFLE(1, 0, 3, 2)));
+		packedValues = _mm_max_epi16(packedValues, _mm_shufflelo_epi16(packedValues, _MM_SHUFFLE(1, 0, 3, 2)));
+		packedValues = _mm_max_epi16(packedValues, _mm_shufflelo_epi16(packedValues, _MM_SHUFFLE(0, 1, 0, 1)));
+		return static_cast<CoordOffset>(_mm_extract_epi16(packedValues, 0));
+	}
 
-		BT_TARGET_SSE41 inline MapCoord sse41_hmin_epu16(Vec128Int packedValues) noexcept
-		{
-			return static_cast<MapCoord>(_mm_extract_epi16(_mm_minpos_epu16(packedValues), 0));
-		}
+	BT_TARGET_SSE41 inline MapCoord sse41_hmin_epu16(Vec128Int packedValues) noexcept
+	{
+		return static_cast<MapCoord>(_mm_extract_epi16(_mm_minpos_epu16(packedValues), 0));
+	}
 
-		BT_TARGET_SSE41 inline MapCoord sse41_hmax_epu16(Vec128Int packedValues) noexcept
-		{
-			Vec128Int invertedValues = _mm_xor_si128(packedValues, _mm_set1_epi16(-1));
-			return static_cast<MapCoord>(~_mm_extract_epi16(_mm_minpos_epu16(invertedValues), 0) & 0xFFFFu);
-		}
+	BT_TARGET_SSE41 inline MapCoord sse41_hmax_epu16(Vec128Int packedValues) noexcept
+	{
+		Vec128Int invertedValues = _mm_xor_si128(packedValues, _mm_set1_epi16(-1));
+		return static_cast<MapCoord>(~_mm_extract_epi16(_mm_minpos_epu16(invertedValues), 0) & 0xFFFFu);
+	}
 
-	#endif // MSVC / GCC / Clang
+#endif // MSVC / GCC / Clang
 
 } // namespace detail
 
@@ -126,48 +129,48 @@ namespace detail
 		}
 	}
 
-	#if defined(_MSC_VER) || defined(__GNUC__) || defined(__clang__)
+#if defined(BT_SIMD_X86) && (defined(_MSC_VER) || defined(__GNUC__) || defined(__clang__))
 
-		inline void sse2_gen_positions(const CoordOffset* spreads, const CoordOffset* forwards, size_t count, MapCoord base_x, MapCoord base_y,	MapCoord* out_xs, MapCoord* out_ys) noexcept
+	inline void sse2_gen_positions(const CoordOffset* spreads, const CoordOffset* forwards, size_t count, MapCoord base_x, MapCoord base_y, MapCoord* out_xs, MapCoord* out_ys) noexcept
+	{
+		const Vec128Int broadcastBaseX = _mm_set1_epi16(static_cast<CoordOffset>(base_x));
+		const Vec128Int broadcastBaseY = _mm_set1_epi16(static_cast<CoordOffset>(base_y));
+		size_t index = 0;
+
+		for (; index + 8 <= count; index += 8)
 		{
-			const Vec128Int broadcastBaseX = _mm_set1_epi16(static_cast<CoordOffset>(base_x));
-			const Vec128Int broadcastBaseY = _mm_set1_epi16(static_cast<CoordOffset>(base_y));
-			size_t index = 0;
-
-			for (; index + 8 <= count; index += 8)
-			{
-				Vec128Int spreadChunk  = _mm_loadu_si128(reinterpret_cast<const Vec128Int*>(spreads  + index));
-				Vec128Int forwardChunk = _mm_loadu_si128(reinterpret_cast<const Vec128Int*>(forwards + index));
-				_mm_storeu_si128(reinterpret_cast<Vec128Int*>(out_xs + index), _mm_add_epi16(broadcastBaseX, spreadChunk));
-				_mm_storeu_si128(reinterpret_cast<Vec128Int*>(out_ys + index), _mm_add_epi16(broadcastBaseY, forwardChunk));
-			}
-
-			scalar_gen_positions(spreads + index, forwards + index, count - index, base_x, base_y, out_xs + index, out_ys + index);
+			Vec128Int spreadChunk = _mm_loadu_si128(reinterpret_cast<const Vec128Int*>(spreads + index));
+			Vec128Int forwardChunk = _mm_loadu_si128(reinterpret_cast<const Vec128Int*>(forwards + index));
+			_mm_storeu_si128(reinterpret_cast<Vec128Int*>(out_xs + index), _mm_add_epi16(broadcastBaseX, spreadChunk));
+			_mm_storeu_si128(reinterpret_cast<Vec128Int*>(out_ys + index), _mm_add_epi16(broadcastBaseY, forwardChunk));
 		}
 
-		BT_TARGET_AVX2 inline void avx2_gen_positions(const CoordOffset* spreads, const CoordOffset* forwards, size_t count, MapCoord base_x, MapCoord base_y, MapCoord* out_xs, MapCoord* out_ys) noexcept
+		scalar_gen_positions(spreads + index, forwards + index, count - index, base_x, base_y, out_xs + index, out_ys + index);
+	}
+
+	BT_TARGET_AVX2 inline void avx2_gen_positions(const CoordOffset* spreads, const CoordOffset* forwards, size_t count, MapCoord base_x, MapCoord base_y, MapCoord* out_xs, MapCoord* out_ys) noexcept
+	{
+		const Vec256Int broadcastBaseX = _mm256_set1_epi16(static_cast<CoordOffset>(base_x));
+		const Vec256Int broadcastBaseY = _mm256_set1_epi16(static_cast<CoordOffset>(base_y));
+		size_t index = 0;
+
+		for (; index + 16 <= count; index += 16)
 		{
-			const Vec256Int broadcastBaseX = _mm256_set1_epi16(static_cast<CoordOffset>(base_x));
-			const Vec256Int broadcastBaseY = _mm256_set1_epi16(static_cast<CoordOffset>(base_y));
-			size_t index = 0;
-
-			for (; index + 16 <= count; index += 16)
-			{
-				Vec256Int spreadChunk  = _mm256_loadu_si256(reinterpret_cast<const Vec256Int*>(spreads  + index));
-				Vec256Int forwardChunk = _mm256_loadu_si256(reinterpret_cast<const Vec256Int*>(forwards + index));
-				_mm256_storeu_si256(reinterpret_cast<Vec256Int*>(out_xs + index), _mm256_add_epi16(broadcastBaseX, spreadChunk));
-				_mm256_storeu_si256(reinterpret_cast<Vec256Int*>(out_ys + index), _mm256_add_epi16(broadcastBaseY, forwardChunk));
-			}
-
-			sse2_gen_positions(spreads + index, forwards + index, count - index, base_x, base_y, out_xs + index, out_ys + index);
+			Vec256Int spreadChunk = _mm256_loadu_si256(reinterpret_cast<const Vec256Int*>(spreads + index));
+			Vec256Int forwardChunk = _mm256_loadu_si256(reinterpret_cast<const Vec256Int*>(forwards + index));
+			_mm256_storeu_si256(reinterpret_cast<Vec256Int*>(out_xs + index), _mm256_add_epi16(broadcastBaseX, spreadChunk));
+			_mm256_storeu_si256(reinterpret_cast<Vec256Int*>(out_ys + index), _mm256_add_epi16(broadcastBaseY, forwardChunk));
 		}
-	#endif
+
+		sse2_gen_positions(spreads + index, forwards + index, count - index, base_x, base_y, out_xs + index, out_ys + index);
+	}
+#endif
 
 } // namespace detail
 
 inline void gen_positions(const CoordOffset* spreads, const CoordOffset* forwards, size_t count, MapCoord base_x, MapCoord base_y, MapCoord* out_xs, MapCoord* out_ys) noexcept
 {
-#if defined(_MSC_VER) || defined(__GNUC__) || defined(__clang__)
+#if defined(BT_SIMD_X86) && (defined(_MSC_VER) || defined(__GNUC__) || defined(__clang__))
 	switch (g_level)
 	{
 		case Level::AVX2:
@@ -196,7 +199,7 @@ inline void gen_positions(const CoordOffset* spreads, const CoordOffset* forward
 			}
 		}
 
-	#if defined(_MSC_VER) || defined(__GNUC__) || defined(__clang__)
+#if defined(BT_SIMD_X86) && (defined(_MSC_VER) || defined(__GNUC__) || defined(__clang__))
 		inline void sse2_compute_bbox(const MapCoord* xs, const MapCoord* ys, size_t count, MapCoord& minX, MapCoord& maxX, MapCoord& minY, MapCoord& maxY) noexcept
 		{
 			// we use the signflip trick, ie, XOR with 0x8000 converts uint16 ordering to int16 ordering.
@@ -298,7 +301,7 @@ inline void gen_positions(const CoordOffset* spreads, const CoordOffset* forward
 			minY = std::min(minY, tailMinY);
 			maxY = std::max(maxY, tailMaxY);
 		}
-	#endif
+#endif
 
 } // namespace detail
 
@@ -309,21 +312,21 @@ inline void compute_bbox(const MapCoord* xs, const MapCoord* ys, size_t count, M
 	minX = maxX = xs[0];
 	minY = maxY = ys[0];
 
-	#if defined(_MSC_VER) || defined(__GNUC__) || defined(__clang__)
-		switch (g_level)
-		{
-			case Level::AVX2:
-				detail::avx2_compute_bbox(xs, ys, count, minX, maxX, minY, maxY);
-				return;
-			case Level::SSE4_1:
-				detail::sse41_compute_bbox(xs, ys, count, minX, maxX, minY, maxY);
-				return;
-			case Level::SSE2:
-				detail::sse2_compute_bbox(xs, ys, count, minX, maxX, minY, maxY);
-				return;
-			default: break;
-		}
-	#endif
+#if defined(BT_SIMD_X86) && (defined(_MSC_VER) || defined(__GNUC__) || defined(__clang__))
+	switch (g_level)
+	{
+		case Level::AVX2:
+			detail::avx2_compute_bbox(xs, ys, count, minX, maxX, minY, maxY);
+			return;
+		case Level::SSE4_1:
+			detail::sse41_compute_bbox(xs, ys, count, minX, maxX, minY, maxY);
+			return;
+		case Level::SSE2:
+			detail::sse2_compute_bbox(xs, ys, count, minX, maxX, minY, maxY);
+			return;
+		default: break;
+	}
+#endif
 
 	detail::scalar_compute_bbox(xs, ys, count, minX, maxX, minY, maxY);
 }
@@ -342,96 +345,96 @@ namespace detail
 		}
 	}
 
-	#if defined(_MSC_VER) || defined(__GNUC__) || defined(__clang__)
+#if defined(BT_SIMD_X86) && (defined(_MSC_VER) || defined(__GNUC__) || defined(__clang__))
 
-		inline void sse2_reject_mask(const MapCoord* xs, const MapCoord* ys, size_t count,
-		                              MapCoord xMin, MapCoord xMax, MapCoord yMin, MapCoord yMax, uint8_t* out_mask) noexcept
+	inline void sse2_reject_mask(const MapCoord* xs, const MapCoord* ys, size_t count,
+		MapCoord xMin, MapCoord xMax, MapCoord yMin, MapCoord yMax, uint8_t* out_mask) noexcept
+	{
+		const Vec128Int signFlipMask = _mm_set1_epi16(static_cast<CoordOffset>(0x8000));
+		const Vec128Int vecXMin = _mm_xor_si128(_mm_set1_epi16(static_cast<CoordOffset>(xMin)), signFlipMask);
+		const Vec128Int vecXMax = _mm_xor_si128(_mm_set1_epi16(static_cast<CoordOffset>(xMax)), signFlipMask);
+		const Vec128Int vecYMin = _mm_xor_si128(_mm_set1_epi16(static_cast<CoordOffset>(yMin)), signFlipMask);
+		const Vec128Int vecYMax = _mm_xor_si128(_mm_set1_epi16(static_cast<CoordOffset>(yMax)), signFlipMask);
+		size_t index = 0;
+
+		for (; index + 8 <= count; index += 8)
 		{
-			const Vec128Int signFlipMask = _mm_set1_epi16(static_cast<CoordOffset>(0x8000));
-			const Vec128Int vecXMin = _mm_xor_si128(_mm_set1_epi16(static_cast<CoordOffset>(xMin)), signFlipMask);
-			const Vec128Int vecXMax = _mm_xor_si128(_mm_set1_epi16(static_cast<CoordOffset>(xMax)), signFlipMask);
-			const Vec128Int vecYMin = _mm_xor_si128(_mm_set1_epi16(static_cast<CoordOffset>(yMin)), signFlipMask);
-			const Vec128Int vecYMax = _mm_xor_si128(_mm_set1_epi16(static_cast<CoordOffset>(yMax)), signFlipMask);
-			size_t index = 0;
+			Vec128Int packedX = _mm_xor_si128(_mm_loadu_si128(reinterpret_cast<const Vec128Int*>(xs + index)), signFlipMask);
+			Vec128Int packedY = _mm_xor_si128(_mm_loadu_si128(reinterpret_cast<const Vec128Int*>(ys + index)), signFlipMask);
 
-			for (; index + 8 <= count; index += 8)
+			Vec128Int rejectXMin = _mm_cmpgt_epi16(vecXMin, packedX);
+			Vec128Int rejectXMax = _mm_cmpgt_epi16(packedX, vecXMax);
+			Vec128Int rejectYMin = _mm_cmpgt_epi16(vecYMin, packedY);
+			Vec128Int rejectYMax = _mm_cmpgt_epi16(packedY, vecYMax);
+
+			Vec128Int rejected = _mm_or_si128(_mm_or_si128(rejectXMin, rejectXMax), _mm_or_si128(rejectYMin, rejectYMax));
+			Vec128Int accepted = _mm_xor_si128(rejected, _mm_set1_epi16(-1));
+
+			alignas(16) uint8_t lanesAsBytes[16];
+			_mm_store_si128(reinterpret_cast<Vec128Int*>(lanesAsBytes), accepted);
+			for (int lane = 0; lane < 8; ++lane)
 			{
-				Vec128Int packedX = _mm_xor_si128(_mm_loadu_si128(reinterpret_cast<const Vec128Int*>(xs + index)), signFlipMask);
-				Vec128Int packedY = _mm_xor_si128(_mm_loadu_si128(reinterpret_cast<const Vec128Int*>(ys + index)), signFlipMask);
-
-				Vec128Int rejectXMin = _mm_cmpgt_epi16(vecXMin, packedX);
-				Vec128Int rejectXMax = _mm_cmpgt_epi16(packedX, vecXMax);
-				Vec128Int rejectYMin = _mm_cmpgt_epi16(vecYMin, packedY);
-				Vec128Int rejectYMax = _mm_cmpgt_epi16(packedY, vecYMax);
-
-				Vec128Int rejected = _mm_or_si128(_mm_or_si128(rejectXMin, rejectXMax), _mm_or_si128(rejectYMin, rejectYMax));
-				Vec128Int accepted = _mm_xor_si128(rejected, _mm_set1_epi16(-1));
-
-				alignas(16) uint8_t lanesAsBytes[16];
-				_mm_store_si128(reinterpret_cast<Vec128Int*>(lanesAsBytes), accepted);
-				for (int lane = 0; lane < 8; ++lane)
-				{
-					out_mask[index + lane] = lanesAsBytes[lane * 2];
-				}
+				out_mask[index + lane] = lanesAsBytes[lane * 2];
 			}
-
-			scalar_reject_mask(xs + index, ys + index, count - index, xMin, xMax, yMin, yMax, out_mask + index);
 		}
 
-		BT_TARGET_AVX2 inline void avx2_reject_mask(const MapCoord* xs, const MapCoord* ys, size_t count,
-		                                             MapCoord xMin, MapCoord xMax, MapCoord yMin, MapCoord yMax, uint8_t* out_mask) noexcept
+		scalar_reject_mask(xs + index, ys + index, count - index, xMin, xMax, yMin, yMax, out_mask + index);
+	}
+
+	BT_TARGET_AVX2 inline void avx2_reject_mask(const MapCoord* xs, const MapCoord* ys, size_t count,
+		MapCoord xMin, MapCoord xMax, MapCoord yMin, MapCoord yMax, uint8_t* out_mask) noexcept
+	{
+		const Vec256Int signFlipMask = _mm256_set1_epi16(static_cast<CoordOffset>(0x8000));
+		const Vec256Int vecXMin = _mm256_xor_si256(_mm256_set1_epi16(static_cast<CoordOffset>(xMin)), signFlipMask);
+		const Vec256Int vecXMax = _mm256_xor_si256(_mm256_set1_epi16(static_cast<CoordOffset>(xMax)), signFlipMask);
+		const Vec256Int vecYMin = _mm256_xor_si256(_mm256_set1_epi16(static_cast<CoordOffset>(yMin)), signFlipMask);
+		const Vec256Int vecYMax = _mm256_xor_si256(_mm256_set1_epi16(static_cast<CoordOffset>(yMax)), signFlipMask);
+		size_t index = 0;
+
+		for (; index + 16 <= count; index += 16)
 		{
-			const Vec256Int signFlipMask = _mm256_set1_epi16(static_cast<CoordOffset>(0x8000));
-			const Vec256Int vecXMin = _mm256_xor_si256(_mm256_set1_epi16(static_cast<CoordOffset>(xMin)), signFlipMask);
-			const Vec256Int vecXMax = _mm256_xor_si256(_mm256_set1_epi16(static_cast<CoordOffset>(xMax)), signFlipMask);
-			const Vec256Int vecYMin = _mm256_xor_si256(_mm256_set1_epi16(static_cast<CoordOffset>(yMin)), signFlipMask);
-			const Vec256Int vecYMax = _mm256_xor_si256(_mm256_set1_epi16(static_cast<CoordOffset>(yMax)), signFlipMask);
-			size_t index = 0;
+			Vec256Int packedX = _mm256_xor_si256(_mm256_loadu_si256(reinterpret_cast<const Vec256Int*>(xs + index)), signFlipMask);
+			Vec256Int packedY = _mm256_xor_si256(_mm256_loadu_si256(reinterpret_cast<const Vec256Int*>(ys + index)), signFlipMask);
 
-			for (; index + 16 <= count; index += 16)
+			Vec256Int rejectXMin = _mm256_cmpgt_epi16(vecXMin, packedX);
+			Vec256Int rejectXMax = _mm256_cmpgt_epi16(packedX, vecXMax);
+			Vec256Int rejectYMin = _mm256_cmpgt_epi16(vecYMin, packedY);
+			Vec256Int rejectYMax = _mm256_cmpgt_epi16(packedY, vecYMax);
+
+			Vec256Int rejected = _mm256_or_si256(_mm256_or_si256(rejectXMin, rejectXMax), _mm256_or_si256(rejectYMin, rejectYMax));
+			Vec256Int accepted = _mm256_xor_si256(rejected, _mm256_set1_epi16(-1));
+
+			alignas(32) uint8_t lanesAsBytes[32];
+			_mm256_store_si256(reinterpret_cast<Vec256Int*>(lanesAsBytes), accepted);
+			for (int lane = 0; lane < 16; ++lane)
 			{
-				Vec256Int packedX = _mm256_xor_si256(_mm256_loadu_si256(reinterpret_cast<const Vec256Int*>(xs + index)), signFlipMask);
-				Vec256Int packedY = _mm256_xor_si256(_mm256_loadu_si256(reinterpret_cast<const Vec256Int*>(ys + index)), signFlipMask);
-
-				Vec256Int rejectXMin = _mm256_cmpgt_epi16(vecXMin, packedX);
-				Vec256Int rejectXMax = _mm256_cmpgt_epi16(packedX, vecXMax);
-				Vec256Int rejectYMin = _mm256_cmpgt_epi16(vecYMin, packedY);
-				Vec256Int rejectYMax = _mm256_cmpgt_epi16(packedY, vecYMax);
-
-				Vec256Int rejected = _mm256_or_si256(_mm256_or_si256(rejectXMin, rejectXMax), _mm256_or_si256(rejectYMin, rejectYMax));
-				Vec256Int accepted = _mm256_xor_si256(rejected, _mm256_set1_epi16(-1));
-
-				alignas(32) uint8_t lanesAsBytes[32];
-				_mm256_store_si256(reinterpret_cast<Vec256Int*>(lanesAsBytes), accepted);
-				for (int lane = 0; lane < 16; ++lane)
-				{
-					out_mask[index + lane] = lanesAsBytes[lane * 2];
-				}
+				out_mask[index + lane] = lanesAsBytes[lane * 2];
 			}
-
-			sse2_reject_mask(xs + index, ys + index, count - index, xMin, xMax, yMin, yMax, out_mask + index);
 		}
 
-	#endif
+		sse2_reject_mask(xs + index, ys + index, count - index, xMin, xMax, yMin, yMax, out_mask + index);
+	}
+
+#endif
 
 }
 
 inline void compute_spectator_mask(const MapCoord* xs, const MapCoord* ys, size_t count,
                                     MapCoord xMin, MapCoord xMax, MapCoord yMin, MapCoord yMax, uint8_t* out_mask) noexcept
 {
-	#if defined(_MSC_VER) || defined(__GNUC__) || defined(__clang__)
-		switch (g_level)
-		{
-			case Level::AVX2:
-				detail::avx2_reject_mask(xs, ys, count, xMin, xMax, yMin, yMax, out_mask);
-				return;
-			case Level::SSE4_1:
-			case Level::SSE2:
-				detail::sse2_reject_mask(xs, ys, count, xMin, xMax, yMin, yMax, out_mask);
-				return;
-			default: break;
-		}
-	#endif
+#if defined(BT_SIMD_X86) && (defined(_MSC_VER) || defined(__GNUC__) || defined(__clang__))
+	switch (g_level)
+	{
+		case Level::AVX2:
+			detail::avx2_reject_mask(xs, ys, count, xMin, xMax, yMin, yMax, out_mask);
+			return;
+		case Level::SSE4_1:
+		case Level::SSE2:
+			detail::sse2_reject_mask(xs, ys, count, xMin, xMax, yMin, yMax, out_mask);
+			return;
+		default: break;
+	}
+#endif
 
 	detail::scalar_reject_mask(xs, ys, count, xMin, xMax, yMin, yMax, out_mask);
 }
@@ -501,7 +504,7 @@ namespace detail
 		}
 	}
 
-#if defined(_MSC_VER) || defined(__GNUC__) || defined(__clang__)
+#if defined(BT_SIMD_X86) && (defined(_MSC_VER) || defined(__GNUC__) || defined(__clang__))
 	inline Vec128Int sse2_clamp_epi32(Vec128Int value, Vec128Int lowerBound, Vec128Int upperBound) noexcept
 	{
 		const Vec128Int belowUpper = _mm_cmplt_epi32(value, upperBound);
@@ -767,19 +770,19 @@ namespace detail
 template<class ResistanceFactors>
 inline void batch_resistance(const CombatStat* stats, size_t count, const ResistanceFactors& factors, const CombatStat* rng_vals, CombatStat* out) noexcept
 {
-	#if defined(_MSC_VER) || defined(__GNUC__) || defined(__clang__)
-		switch (g_level)
-		{
-			case Level::AVX2:
-				detail::avx2_batch_resistance(stats, count, factors, rng_vals, out);
-				return;
-			case Level::SSE4_1:
-			case Level::SSE2:
-				detail::sse2_batch_resistance(stats, count, factors, rng_vals, out);
-				return;
-			default: break;
-		}
-	#endif
+#if defined(BT_SIMD_X86) && (defined(_MSC_VER) || defined(__GNUC__) || defined(__clang__))
+	switch (g_level)
+	{
+		case Level::AVX2:
+			detail::avx2_batch_resistance(stats, count, factors, rng_vals, out);
+			return;
+		case Level::SSE4_1:
+		case Level::SSE2:
+			detail::sse2_batch_resistance(stats, count, factors, rng_vals, out);
+			return;
+		default: break;
+	}
+#endif
 
 	detail::scalar_batch_resistance(stats, count, factors, rng_vals, out);
 }
@@ -829,7 +832,7 @@ namespace detail
 		}
 	}
 
-#if defined(_MSC_VER) || defined(__GNUC__) || defined(__clang__)
+#if defined(BT_SIMD_X86) && (defined(_MSC_VER) || defined(__GNUC__) || defined(__clang__))
 	template<class ResolutionFactors>
 	inline void sse2_batch_resolve(const CombatStat* outputs, const CombatStat* resistances, size_t count, const ResolutionFactors& f, CombatStat* out) noexcept
 	{
@@ -1017,19 +1020,19 @@ namespace detail
 template<class ResolutionFactors>
 inline void batch_resolve(const CombatStat* outputs, const CombatStat* resistances, size_t count, const ResolutionFactors& factors, CombatStat* out) noexcept
 {
-	#if defined(_MSC_VER) || defined(__GNUC__) || defined(__clang__)
-		switch (g_level)
-		{
-			case Level::AVX2:
-				detail::avx2_batch_resolve(outputs, resistances, count, factors, out);
-				return;
-			case Level::SSE4_1:
-			case Level::SSE2:
-				detail::sse2_batch_resolve(outputs, resistances, count, factors, out);
-				return;
-			default: break;
-		}
-	#endif
+#if defined(BT_SIMD_X86) && (defined(_MSC_VER) || defined(__GNUC__) || defined(__clang__))
+	switch (g_level)
+	{
+		case Level::AVX2:
+			detail::avx2_batch_resolve(outputs, resistances, count, factors, out);
+			return;
+		case Level::SSE4_1:
+		case Level::SSE2:
+			detail::sse2_batch_resolve(outputs, resistances, count, factors, out);
+			return;
+		default: break;
+	}
+#endif
 
 	detail::scalar_batch_resolve(outputs, resistances, count, factors, out);
 }

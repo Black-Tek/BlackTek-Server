@@ -937,6 +937,12 @@ namespace BlackTek
 			case DIRECTION_NORTHWEST:	[[fallthrough]];
 			case DIRECTION_NORTHEAST:
 			{
+				if (const auto it = _StandardDeflectionMap.find(targetCount); it != _StandardDeflectionMap.end() and not it->second.empty())
+				{
+					const auto& targetAreas = it->second;
+					const auto index = static_cast<size_t>(uniform_random(0, static_cast<int32_t>(targetAreas.size()) - 1));
+					combatArea->setupArea(targetAreas[index], 5);
+				}
 				if (const auto it = _DiagonalDeflectionMap.find(targetCount); it != _DiagonalDeflectionMap.end() and not it->second.empty())
 				{
 					const auto& targetAreas = it->second;
@@ -2877,7 +2883,8 @@ namespace BlackTek
 
 		if (config.test(Config::UseCharges))
 		{
-			if (const auto& weaponItem = caster->getWeapon(CONST_SLOT_RIGHT, false))
+			const slots_t weaponSlot = config.test(Config::SecondaryAttack) ? CONST_SLOT_LEFT : CONST_SLOT_RIGHT;
+			if (const auto& weaponItem = caster->getWeapon(weaponSlot, false))
 			{
 				const uint16_t charges = weaponItem->getCharges();
 
@@ -3027,7 +3034,8 @@ namespace BlackTek
 
 		if (config.test(Config::UseCharges))
 		{
-			if (const auto& weaponItem = caster->getWeapon(CONST_SLOT_RIGHT, false))
+			const slots_t weaponSlot = config.test(Config::SecondaryAttack) ? CONST_SLOT_LEFT : CONST_SLOT_RIGHT;
+			if (const auto& weaponItem = caster->getWeapon(weaponSlot, false))
 			{
 				const uint16_t charges = weaponItem->getCharges();
 
@@ -3697,11 +3705,8 @@ namespace BlackTek
 
 				if (config_friendly_party)
 				{
-					if (not isCaster)
+					if (not isCaster and casterPlayer)
 					{
-						if (not casterPlayer)
-							return true;
-
 						if (not targetPlayer or not casterPlayer->isPartner(targetPlayer))
 							return false;
 					}

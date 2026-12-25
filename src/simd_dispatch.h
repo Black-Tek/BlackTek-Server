@@ -35,7 +35,11 @@
 #pragma once
 #include <cstdint>
 
-#if defined(_MSC_VER) || defined(__INTEL_COMPILER)
+#if defined(__x86_64__) || defined(_M_X64) || defined(__i386__) || defined(_M_IX86)
+#define BT_SIMD_X86 1
+#endif
+
+#if defined(BT_SIMD_X86) && (defined(_MSC_VER) || defined(__INTEL_COMPILER))
 #	include <intrin.h>
 #	include <immintrin.h>
 #endif
@@ -53,8 +57,16 @@ namespace BlackTek::SIMD
 
 	inline void detect() noexcept
 	{
-#if defined(_MSC_VER) || defined(__INTEL_COMPILER)
+#if defined(BT_SIMD_X86) && (defined(_MSC_VER) || defined(__INTEL_COMPILER))
 		int info[4];
+
+		__cpuid(info, 0);
+		const int maxLeaf = info[0];
+		if (maxLeaf < 1)
+		{
+			g_level = Level::Scalar;
+			return;
+		}
 
 		__cpuid(info, 1);
 		const bool has_sse2    = (info[3] >> 26) & 1;
@@ -73,21 +85,24 @@ namespace BlackTek::SIMD
 			return;
 		}
 
-		__cpuidex(info, 7, 0);
-		const bool has_avx2 = (info[1] >> 5) & 1;
-
-		if (has_avx2 and has_osxsave)
+		if (maxLeaf >= 7)
 		{
-			const uint64_t xcr0 = _xgetbv(0);
-			if ((xcr0 & 0x6u) == 0x6u)
+			__cpuidex(info, 7, 0);
+			const bool has_avx2 = (info[1] >> 5) & 1;
+
+			if (has_avx2 and has_osxsave)
 			{
-				g_level = Level::AVX2;
-				return;
+				const uint64_t xcr0 = _xgetbv(0);
+				if ((xcr0 & 0x6u) == 0x6u)
+				{
+					g_level = Level::AVX2;
+					return;
+				}
 			}
 		}
 
 		g_level = Level::SSE4_1;
-#elif defined(__GNUC__) || defined(__clang__)
+#elif defined(BT_SIMD_X86) && (defined(__GNUC__) || defined(__clang__))
 		__builtin_cpu_init();
 
 		if (__builtin_cpu_supports("avx2"))
