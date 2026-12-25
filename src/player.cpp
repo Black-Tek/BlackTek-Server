@@ -1387,6 +1387,9 @@ int8_t Player::getContainerID(const ContainerConstPtr& container) const
 
 uint16_t Player::getContainerIndex(const uint8_t cid) const
 {
+	if (not openContainers)
+		return 0;
+
 	const auto& it = openContainers->find(cid);
 
 	if (it == openContainers->end())
