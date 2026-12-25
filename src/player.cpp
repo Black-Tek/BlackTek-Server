@@ -2577,7 +2577,8 @@ void Player::addManaSpent(uint64_t amount)
 		currReqMana = nextReqMana;
 		nextReqMana = vocation->getReqMana(magLevel + 1);
 		if (currReqMana >= nextReqMana) {
-			return;
+			amount = 0;
+			break;
 		}
 	}
 
@@ -2614,7 +2615,7 @@ void Player::removeManaSpent(uint64_t amount, const bool notify/* = false*/)
 		magLevel--;
 	}
 
-	manaSpent -= amount;
+	manaSpent = (amount >= manaSpent) ? 0 : (manaSpent - amount);
 
 	uint64_t nextReqMana = vocation->getReqMana(magLevel + 1);
 	if (nextReqMana > vocation->getReqMana(magLevel)) {
