@@ -174,13 +174,14 @@ namespace Components {
                     return false;
                 }
 
-                auto temp_level = static_cast<uint64_t>(current_level);
+				const uint16_t cap = max_level > 0 ? max_level : LevelMax;
+				auto temp_level = static_cast<uint64_t>(current_level);
                 auto temp_current_points = current_points;
 
-                while (true) 
-                {
-                    if (max_level and temp_level >= max_level) 
-                    {
+				while (true)
+				{
+					if (temp_level >= cap)
+					{
                         temp_current_points = 0;
                         break;
                     }
@@ -188,19 +189,19 @@ namespace Components {
                     uint64_t points_required = pointsRequired(temp_level + 1);
                     if (points_required == std::numeric_limits<uint64_t>::max() or points_required == 0)
                     {
-                        temp_current_points += points;
-                        break;
+						temp_current_points = (points > PointMax - temp_current_points) ? PointMax : (temp_current_points + points);
+						break;
                     }
 
-                    uint64_t excess_points = points_required - temp_current_points;
-                    if (points >= excess_points)
+					uint64_t excess_points = (points_required > temp_current_points) ? (points_required - temp_current_points) : 0;
+					if (points >= excess_points)
                     {
-                        points -= excess_points;
-                        temp_level++;
+						points -= static_cast<uint32_t>(excess_points);
+						temp_level++;
                         temp_current_points = 0;
                     }
-                    else 
-                    {
+					else
+					{
                         temp_current_points += points;
                         points = 0;
                         break;
@@ -267,8 +268,10 @@ namespace Components {
 
                 uint64_t required = pointsRequired(current_level);
                 double percent = save_progress and required > 0 ? static_cast<double>(current_points) / required : 0.0;
-                current_level = max_level and (levels + current_level) >= max_level ? max_level : levels + current_level;
-                current_points = save_progress ? static_cast<uint64_t>(pointsRequired(current_level) * percent) : 0;
+				const uint16_t cap = max_level > 0 ? max_level : LevelMax;
+				const uint32_t target_level = static_cast<uint32_t>(current_level) + levels;
+				current_level = (target_level >= cap) ? cap : static_cast<uint16_t>(target_level);
+				current_points = save_progress ? static_cast<uint64_t>(pointsRequired(current_level) * percent) : 0;
                 return true;
             }
 
@@ -282,8 +285,8 @@ namespace Components {
                 }
                 uint64_t required = pointsRequired(current_level);
                 double percent = save_progress and required > 0 ? static_cast<double>(current_points) / required : 0.0;
-                current_level = std::max<uint16_t>(1, current_level - levels);
-                current_points = save_progress ? static_cast<uint64_t>(pointsRequired(current_level) * percent) : 0;
+				current_level = (levels >= current_level or current_level - levels < 1) ? 1 : static_cast<uint16_t>(current_level - levels);
+				current_points = save_progress ? static_cast<uint64_t>(pointsRequired(current_level) * percent) : 0;
                 return true;
             }
 
@@ -390,11 +393,12 @@ namespace Components {
             [[nodiscard]]
             constexpr uint64_t safeRound(double value) const
             {
-                if (value >= static_cast<double>(PointMax)) {
+				if (std::isnan(value) or value <= 0.0)
+				{
+					return 0;
+				}
+				if (value >= static_cast<double>(PointMax)) {
                     return PointMax;
-                }
-                if (value <= 0.0) {
-                    return 0;
                 }
                 return static_cast<uint64_t>(std::round(value));
             }
