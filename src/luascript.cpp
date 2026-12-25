@@ -112,9 +112,15 @@ void ScriptEnvironment::resetEnv()
 	callbackId = 0;
 	timerEvent = false;
 	interface = nullptr;
+	curNpc.reset();
 	localMap.clear();
 	reverseMap.clear();
-	tempResults.clear();
+
+	for (const uint32_t resultId : ownedResults)
+	{
+		tempResults.erase(resultId);
+	}
+	ownedResults.clear();
 
 	auto pair = tempItems.equal_range(this);
 	auto it = pair.first;
@@ -281,9 +287,17 @@ void ScriptEnvironment::removeTempItem(const ItemPtr& item)
 	tempItemOwners.erase(ownerIt);
 }
 
-uint32_t ScriptEnvironment::addResult(const DBResult_ptr& res)
+uint32_t ScriptEnvironment::addResult(const DBResult_ptr& res, ScriptEnvironment* owner /*= nullptr*/)
 {
-	tempResults[++lastResultId] = res;
+	if (++lastResultId == 0)
+	{
+		++lastResultId;
+	}
+	tempResults[lastResultId] = res;
+	if (owner)
+	{
+		owner->ownedResults.push_back(lastResultId);
+	}
 	return lastResultId;
 }
 
@@ -4940,7 +4954,7 @@ int LuaScriptInterface::luaDatabaseAsyncExecute(lua_State* L)
 int LuaScriptInterface::luaDatabaseStoreQuery(lua_State* L)
 {
 	if (DBResult_ptr res = Database::getInstance().storeQuery(getString(L, -1))) {
-		lua_pushinteger(L, ScriptEnvironment::addResult(res));
+		lua_pushinteger(L, ScriptEnvironment::addResult(res, tryGetScriptEnv()));
 	} else {
 		pushBoolean(L, false);
 	}
@@ -4964,14 +4978,15 @@ int LuaScriptInterface::luaDatabaseAsyncStoreQuery(lua_State* L)
 				return;
 			}
 
+			auto env = getScriptEnv();
+			env->setScriptId(scriptId, &g_luaEnvironment);
+
 			lua_rawgeti(luaState, LUA_REGISTRYINDEX, ref);
 			if (result) {
-				lua_pushinteger(luaState, ScriptEnvironment::addResult(result));
+				lua_pushinteger(luaState, ScriptEnvironment::addResult(result, env));
 			} else {
 				pushBoolean(luaState, false);
 			}
-			auto env = getScriptEnv();
-			env->setScriptId(scriptId, &g_luaEnvironment);
 			g_luaEnvironment.callFunction(1);
 
 			luaL_unref(luaState, LUA_REGISTRYINDEX, ref);

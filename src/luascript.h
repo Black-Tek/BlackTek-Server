@@ -181,9 +181,9 @@ class ScriptEnvironment
 		uint32_t addItem(const ItemPtr& item);
 		void insertItem(uint32_t uid, const ItemPtr& item);
 
-		static DBResult_ptr getResultByID(uint32_t id);
-		static uint32_t addResult(const DBResult_ptr& res);
-		static bool removeResult(uint32_t id);
+		static DBResult_ptr	getResultByID(uint32_t id);
+		static uint32_t		addResult(const DBResult_ptr& res, ScriptEnvironment* owner = nullptr);
+		static bool			removeResult(uint32_t id);
 
 		void setNpc(NpcPtr npc) {
 			curNpc = npc;
@@ -213,9 +213,10 @@ class ScriptEnvironment
 		static gtl::flat_hash_map<const Item*, ScriptEnvironment*> tempItemOwners;
 
 		//local item map
-		gtl::flat_hash_map<uint32_t, ItemPtr> localMap;
-		gtl::flat_hash_map<const Item*, uint32_t> reverseMap;
-		uint32_t lastUID = std::numeric_limits<uint16_t>::max();
+		gtl::flat_hash_map<uint32_t, ItemPtr>		localMap;
+		gtl::flat_hash_map<const Item*, uint32_t>	reverseMap;
+		std::vector<uint32_t>						ownedResults;
+		uint32_t									lastUID = std::numeric_limits<uint16_t>::max();
 
 		//script file id
 		int32_t scriptId;
@@ -268,6 +269,11 @@ class LuaScriptInterface
 		static ScriptEnvironment* getScriptEnv() {
 			assert(scriptEnvIndex >= 0 && scriptEnvIndex < 16);
 			return scriptEnv + scriptEnvIndex;
+		}
+
+		[[nodiscard]] static ScriptEnvironment* tryGetScriptEnv() noexcept
+		{
+			return (scriptEnvIndex >= 0 and scriptEnvIndex < 16) ? (scriptEnv + scriptEnvIndex) : nullptr;
 		}
 
 		static bool reserveScriptEnv() {
