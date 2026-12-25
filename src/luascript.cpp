@@ -8451,6 +8451,7 @@ int LuaScriptInterface::luaItemSetStoreItem(lua_State* L)
 	}
 
 	item->setStoreItem(getBoolean(L, 2, false));
+	pushBoolean(L, true);
 	return 1;
 }
 
@@ -8979,7 +8980,7 @@ int LuaScriptInterface::luaItemGetCustomSkillUserData(lua_State* L)
 			if (auto skill = item->getCustomSkill(skill_name))
 			{
 				pushSharedPtr(L, skill);
-				setMetatable(L, -1, "CustomSkill");
+				setMetatable(L, -1, "Skill");
 				return 1;
 			}
 			else
@@ -9119,13 +9120,20 @@ int LuaScriptInterface::luaItemHasStat(lua_State* L)
 int LuaScriptInterface::luaItemGetStat(lua_State* L)
 {
 	// item:getStat(id)
-	// -- returns bool
+	// -- returns Stat userdata or nil
 
 	if (auto& item = getSharedPtr<Item>(L, 1))
 	{
 		const auto stat_id = getNumber<uint32_t>(L, 2);
-		const auto has_stat = item->getCustomStat(stat_id) ? true : false;
-		pushBoolean(L, has_stat);
+		if (auto stat = item->getCustomStat(stat_id))
+		{
+			pushSharedPtr(L, stat);
+			setMetatable(L, -1, "Stat");
+		}
+		else
+		{
+			lua_pushnil(L);
+		}
 		return 1;
 	}
 	else
@@ -9135,8 +9143,6 @@ int LuaScriptInterface::luaItemGetStat(lua_State* L)
 		lua_pushnil(L);
 		return 1;
 	}
-
-	return 0;
 }
 
 int LuaScriptInterface::luaItemGetStats(lua_State* L)
@@ -9178,13 +9184,14 @@ int LuaScriptInterface::luaItemGetStats(lua_State* L)
 
 int LuaScriptInterface::luaAugmentRegister(lua_State* L)
 {
-	if (lua_gettop(L) < 2) {
+	const auto& augment = getSharedPtr<BlackTek::Augment>(L, 1);
+	if (not augment)
+	{
 		lua_pushnil(L);
 		return 1;
 	}
 
-	const auto& augment = getSharedPtr<BlackTek::Augment>(L, 1);
-	if (BlackTek::Augments::GetAugment(augment->getName())) 
+	if (BlackTek::Augments::GetAugment(augment->getName()))
 	{
 		// already registered
 		lua_pushboolean(L, 0);
@@ -11561,13 +11568,20 @@ int LuaScriptInterface::luaCreatureHasStat(lua_State* L)
 int LuaScriptInterface::luaCreatureGetStat(lua_State* L)
 {
 	// creature:getStat(id)
-	// -- returns bool
+	// -- returns Stat userdata or nil
 
 	if (auto& creature = getSharedPtr<Creature>(L, 1))
 	{
 		const auto stat_id = getNumber<uint32_t>(L, 2);
-		const auto has_stat = creature->getCustomStat(stat_id) ? true : false;
-		pushBoolean(L, has_stat);
+		if (auto stat = creature->getCustomStat(stat_id))
+		{
+			pushSharedPtr(L, stat);
+			setMetatable(L, -1, "Stat");
+		}
+		else
+		{
+			lua_pushnil(L);
+		}
 		return 1;
 	}
 	else
@@ -11577,8 +11591,6 @@ int LuaScriptInterface::luaCreatureGetStat(lua_State* L)
 		lua_pushnil(L);
 		return 1;
 	}
-
-	return 0;
 }
 
 int LuaScriptInterface::luaCreatureGetStats(lua_State* L)
@@ -11644,21 +11656,12 @@ int LuaScriptInterface::luaStatCreate(lua_State* L)
 				return 1;
 			}
 
-			if (const auto current_points = getNumber<uint32_t>(L, 4))
-			{
-				const bool scale = getBoolean(L, 4, true);
-				const auto& stat = std::make_shared<StandardStat>(stat_id, max_points, current_points, scale);
-				pushSharedPtr(L, stat);
-				setMetatable(L, -1, "Stat");
-				return 1;
-			}
-			else
-			{
-				BlackTek::Console::Script::Warn("{}: invalid or missing 'current_points' argument", __FUNCTION__);
-				reportErrorFunc(L, "Stat(): invalid or missing 'current_points' argument");
-				lua_pushnil(L);
-				return 1;
-			}
+			const auto current_points = getNumber<uint32_t>(L, 4, max_points);
+			const bool scale = getBoolean(L, 5, true);
+			const auto& stat = std::make_shared<StandardStat>(stat_id, current_points, max_points, scale);
+			pushSharedPtr(L, stat);
+			setMetatable(L, -1, "Stat");
+			return 1;
 		}
 	}
 	else
@@ -11835,15 +11838,18 @@ int LuaScriptInterface::luaStatAddModifier(lua_State* L)
 	// stat:addModifier(enum: type, number: value)
 	if (const auto& stat = getSharedPtr<StandardStat>(L, 1))
 	{
-		if (luaL_testudata(L, 2, "StatModifier") != nullptr and getSharedPtr<StandardStatMod>(L, 2))
+		if (const auto modifier = (luaL_testudata(L, 2, "StatModifier") != nullptr) ? getSharedPtr<StandardStatMod>(L, 2) : std::shared_ptr<StandardStatMod>{})
 		{
-
+			stat->addModifier(*modifier);
+			pushBoolean(L, true);
+			return 1;
 		}
-		else if (const auto mod_number = getNumber<uint32_t>(L, 3))
+		else if (isNumber(L, 2))
 		{
-			const auto mod_type = static_cast<StatModifierType>(mod_number);
-			if (const auto amount = getNumber<uint32_t>(L, 4))
+			const auto mod_type = static_cast<StatModifierType>(getNumber<uint32_t>(L, 2));
+			if (isNumber(L, 3))
 			{
+				const auto amount = getNumber<uint32_t>(L, 3);
 				stat->addModifier(mod_type, amount);
 				pushBoolean(L, true);
 				return 1;
@@ -11871,7 +11877,6 @@ int LuaScriptInterface::luaStatAddModifier(lua_State* L)
 		lua_pushnil(L);
 		return 1;
 	}
-	return 0;
 }
 
 int LuaScriptInterface::luaStatRemoveModifier(lua_State* L)
@@ -13163,7 +13168,9 @@ int LuaScriptInterface::luaPlayerAddItem(lua_State* L)
 	const bool hasTable = itemCount > 1;
 	if (hasTable) {
 		lua_newtable(L);
-	} else if (itemCount == 0) {
+	}
+	else if (itemCount <= 0)
+	{
 		lua_pushnil(L);
 		return 1;
 	}
@@ -14184,10 +14191,13 @@ int LuaScriptInterface::luaPlayerCanCast(lua_State* L)
 {
 	// player:canCast(spell)
 	const auto player = getSharedPtr<Player>(L, 1);
-	const auto spell = getUserdata<InstantSpell>(L, 2);
-	if (player && spell) {
+	const auto spell = getInstantSpell(L, 2);
+	if (player and spell)
+	{
 		pushBoolean(L, spell->canCast(player));
-	} else {
+	}
+	else
+	{
 		lua_pushnil(L);
 	}
 	return 1;
@@ -14394,24 +14404,33 @@ int LuaScriptInterface::luaPlayerIsAugmented(lua_State* L)
 int LuaScriptInterface::luaPlayerHasAugment(lua_State* L)
 {
 	const auto player = getSharedPtr<Player>(L, 1);
-	if (!player) {
+	if (not player)
+	{
 		lua_pushnil(L);
 		return 1;
 	}
 
-	if (isString(L, 2) && isBoolean(L, 3)) {
+	if (isString(L, 2))
+	{
 		const auto name = getString(L, 2);
-		const auto checkItems = getBoolean(L, 3);
+		const bool checkItems = getBoolean(L, 3, true);
 		lua_pushboolean(L, player->hasAugment(name, checkItems));
-	} else if (isUserdata(L, 2)) {
-		if (std::shared_ptr<BlackTek::Augment>& augment = getSharedPtr<BlackTek::Augment>(L, 2)) {
-			if (isBoolean(L, 3)) {
-				const auto checkItems = getBoolean(L, 3);
-				lua_pushboolean(L, player->hasAugment(augment, checkItems));
-			} else {
-				lua_pushboolean(L, player->hasAugment(augment, true));
-			}
+	}
+	else if (isUserdata(L, 2))
+	{
+		if (const auto& augment = getSharedPtr<BlackTek::Augment>(L, 2))
+		{
+			const bool checkItems = getBoolean(L, 3, true);
+			lua_pushboolean(L, player->hasAugment(augment, checkItems));
 		}
+		else
+		{
+			lua_pushboolean(L, false);
+		}
+	}
+	else
+	{
+		lua_pushboolean(L, false);
 	}
 	return 1;
 }
@@ -18041,6 +18060,10 @@ int LuaScriptInterface::luaItemTypeGetAbilities(lua_State* L)
 		}
 		lua_setfield(L, -2, "specialSkills");
 	}
+	else
+	{
+		lua_pushnil(L);
+	}
 	return 1;
 }
 
@@ -20526,9 +20549,10 @@ int LuaScriptInterface::luaMonsterTypeAddAttack(lua_State* L)
 			spellBlock_t sb;
 			if (g_monsters.deserializeSpell(spell, sb, monsterType->name)) {
 				monsterType->info.attackSpells.push_back(std::move(sb));
+				pushBoolean(L, true);
 			} else {
-				std::cout << monsterType->name << std::endl;
-				std::cout << "[Warning - Monsters::loadMonster] Cant load spell. " << spell->name << std::endl;
+				BlackTek::Console::Script::Warn("[Monsters::loadMonster] Can't load spell '{}' for '{}'", spell->name, monsterType->name);
+				pushBoolean(L, false);
 			}
 		} else {
 			lua_pushnil(L);
@@ -20579,9 +20603,10 @@ int LuaScriptInterface::luaMonsterTypeAddDefense(lua_State* L)
 			spellBlock_t sb;
 			if (g_monsters.deserializeSpell(spell, sb, monsterType->name)) {
 				monsterType->info.defenseSpells.push_back(std::move(sb));
+				pushBoolean(L, true);
 			} else {
-				std::cout << monsterType->name << std::endl;
-				std::cout << "[Warning - Monsters::loadMonster] Cant load spell. " << spell->name << std::endl;
+				BlackTek::Console::Script::Warn("[Monsters::loadMonster] Can't load spell '{}' for '{}'", spell->name, monsterType->name);
+				pushBoolean(L, false);
 			}
 		} else {
 			lua_pushnil(L);
@@ -23192,8 +23217,9 @@ int LuaScriptInterface::luaCreatureEventType(lua_State* L)
 		} else if (tmpStr == "extendedopcode") {
 			creature->setEventType(CREATURE_EVENT_EXTENDED_OPCODE);
 		} else {
-			std::cout << "[Error - CreatureEvent::configureLuaEvent] Invalid type for creature event: " << typeName << std::endl;
+			BlackTek::Console::Script::Error("[CreatureEvent::configureLuaEvent] Invalid type for creature event: {}", typeName);
 			pushBoolean(L, false);
+			return 1;
 		}
 		creature->setLoaded(true);
 		pushBoolean(L, true);
@@ -23279,8 +23305,9 @@ int LuaScriptInterface::luaGlobalEventType(lua_State* L)
 		} else if (tmpStr == "save") {
 			global->setEventType(GLOBALEVENT_SAVE);
 		} else {
-			std::cout << "[Error - CreatureEvent::configureLuaEvent] Invalid type for global event: " << typeName << std::endl;
+			BlackTek::Console::Script::Error("[GlobalEvent::configureLuaEvent] Invalid type for global event: {}", typeName);
 			pushBoolean(L, false);
+			return 1;
 		}
 		pushBoolean(L, true);
 	} else {
