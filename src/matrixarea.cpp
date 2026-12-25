@@ -40,7 +40,12 @@ namespace BlackTek
 
     MatrixArea MatrixArea::Rotate90() const
     {
-        Storage newStorage(storage.size(), 0);
+		if (rows == 0 or cols == 0)
+		{
+			return MatrixArea{};
+		}
+
+		Storage newStorage(storage.size(), 0);
         View dst{newStorage.data(), cols, rows};
         auto src = GetView();
 
@@ -58,7 +63,12 @@ namespace BlackTek
 
     MatrixArea MatrixArea::Rotate180() const
     {
-        Storage newStorage(storage.size());
+		if (rows == 0 or cols == 0)
+		{
+			return MatrixArea{};
+		}
+
+		Storage newStorage(storage.size());
         std::ranges::reverse_copy(storage, newStorage.begin());
 
         const auto [cx, cy] = center;
@@ -67,7 +77,12 @@ namespace BlackTek
 
     MatrixArea MatrixArea::Rotate270() const
     {
-        // Clockwise 270°: dst[i, j] = src[j, cols-1-i]
+		if (rows == 0 or cols == 0)
+		{
+			return MatrixArea{};
+		}
+
+		// Clockwise 270°: dst[i, j] = src[j, cols-1-i]
         // Produces a (cols × rows) matrix from a (rows × cols) source.
         Storage newStorage(storage.size(), 0);
         View dst{newStorage.data(), cols, rows};

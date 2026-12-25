@@ -82,9 +82,9 @@ namespace BlackTek
         [[nodiscard]] MatrixArea Rotate180() const;
         [[nodiscard]] MatrixArea Rotate270() const;
 
-        operator bool() const { return rows == 0 or cols == 0; }
+		[[nodiscard]] explicit operator bool() const noexcept { return rows != 0 and cols != 0; }
 
-    private:
+	private:
         MatrixArea(Center center, uint32_t rows, uint32_t cols, Storage&& storage)
             : storage{std::move(storage)}, center{std::move(center)}, rows{rows}, cols{cols}
         {}

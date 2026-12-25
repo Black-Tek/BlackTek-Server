@@ -935,7 +935,7 @@ void Tile::updateItem(const ItemPtr& item, uint16_t itemId, uint32_t count)
 
 void Tile::replaceItem(uint32_t index, const ItemPtr& item)
 {
-	int32_t pos = index;
+	size_t pos = index;
 
 	ItemPtr oldItem = nullptr;
 	bool isInserted = false;
@@ -948,44 +948,49 @@ void Tile::replaceItem(uint32_t index, const ItemPtr& item)
 			ground = item;
 			isInserted = true;
 		}
-
-		--pos;
+		else
+		{
+			--pos;
+		}
 	}
 
 	const auto items = getItemList();
 	if (items and not isInserted)
 	{
-		int32_t topItemSize = getTopItemCount();
+		const size_t topItemSize = getTopItemCount();
 		if (pos < topItemSize)
 		{
 			auto it = items->getBeginTopItem();
-			it += pos;
+			it += static_cast<std::ptrdiff_t>(pos);
 
 			oldItem = (*it);
 			it = items->erase(it);
 			items->insert(it, item);
 			isInserted = true;
 		}
-
-		pos -= topItemSize;
+		else
+		{
+			pos -= topItemSize;
+		}
 	}
 
-	if (const auto creatures = getCreatures())
+	if (const auto creatures = getCreatures(); creatures and not isInserted)
 	{
-		if (not isInserted and pos < static_cast<int32_t>(creatures->size()))
+		const size_t creatureCount = creatures->size();
+		if (pos < creatureCount)
 		{
 			return /*RETURNVALUE_NOTPOSSIBLE*/;
 		}
 
-		pos -= static_cast<uint32_t>(creatures->size());
+		pos -= creatureCount;
 	}
 
 	if (items and not isInserted)
 	{
-		int32_t downItemSize = getDownItemCount();
+		const size_t downItemSize = getDownItemCount();
 		if (pos < downItemSize)
 		{
-			auto it = items->getBeginDownItem() + pos;
+			auto it = items->getBeginDownItem() + static_cast<std::ptrdiff_t>(pos);
 			oldItem = *it;
 			it = items->erase(it);
 			items->insert(it, item);
