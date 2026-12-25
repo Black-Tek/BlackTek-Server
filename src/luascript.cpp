@@ -3723,6 +3723,7 @@ void LuaScriptInterface::registerFunctions()
 	// Spells
 	registerClass("Spell", "", luaSpellCreate);
 	registerMetaMethod("Spell", "__eq", luaUserdataCompare);
+	registerMetaMethod("Spell", "__gc", destroyOwnedUserData<Spell>);
 
 	registerMethod("Spell", "onCastSpell", luaSpellOnCastSpell);
 	registerMethod("Spell", "register", luaSpellRegister);
@@ -3767,6 +3768,7 @@ void LuaScriptInterface::registerFunctions()
 
 	// TalkAction
 	registerClass("TalkAction", "", luaCreateTalkaction);
+	registerMetaMethod("TalkAction", "__gc", destroyOwnedUserData<TalkAction>);
 	registerMethod("TalkAction", "onSay", luaTalkactionOnSay);
 	registerMethod("TalkAction", "register", luaTalkactionRegister);
 	registerMethod("TalkAction", "separator", luaTalkactionSeparator);
@@ -3775,6 +3777,7 @@ void LuaScriptInterface::registerFunctions()
 
 	// CreatureEvent
 	registerClass("CreatureEvent", "", luaCreateCreatureEvent);
+	registerMetaMethod("CreatureEvent", "__gc", destroyOwnedUserData<CreatureEvent>);
 	registerMethod("CreatureEvent", "type", luaCreatureEventType);
 	registerMethod("CreatureEvent", "register", luaCreatureEventRegister);
 	registerMethod("CreatureEvent", "onLogin", luaCreatureEventOnCallback);
@@ -3792,6 +3795,7 @@ void LuaScriptInterface::registerFunctions()
 
 	// GlobalEvent
 	registerClass("GlobalEvent", "", luaCreateGlobalEvent);
+	registerMetaMethod("GlobalEvent", "__gc", destroyOwnedUserData<GlobalEvent>);
 	registerMethod("GlobalEvent", "type", luaGlobalEventType);
 	registerMethod("GlobalEvent", "register", luaGlobalEventRegister);
 	registerMethod("GlobalEvent", "time", luaGlobalEventTime);
@@ -22001,7 +22005,7 @@ int LuaScriptInterface::luaSpellCreate(lua_State* L)
 
 		if (rune) {
 			pushUserdata<Spell>(L, rune);
-			setMetatable(L, -1, "Spell");
+			setWeakMetatable(L, -1, "Spell");
 			return 1;
 		}
 
@@ -22011,19 +22015,19 @@ int LuaScriptInterface::luaSpellCreate(lua_State* L)
 		InstantSpell* instant = g_spells->getInstantSpellByName(arg);
 		if (instant) {
 			pushUserdata<Spell>(L, instant);
-			setMetatable(L, -1, "Spell");
+			setWeakMetatable(L, -1, "Spell");
 			return 1;
 		}
 		instant = g_spells->getInstantSpell(arg);
 		if (instant) {
 			pushUserdata<Spell>(L, instant);
-			setMetatable(L, -1, "Spell");
+			setWeakMetatable(L, -1, "Spell");
 			return 1;
 		}
 		RuneSpell* rune = g_spells->getRuneSpellByName(arg);
 		if (rune) {
 			pushUserdata<Spell>(L, rune);
-			setMetatable(L, -1, "Spell");
+			setWeakMetatable(L, -1, "Spell");
 			return 1;
 		}
 
@@ -22086,17 +22090,26 @@ int LuaScriptInterface::luaSpellOnCastSpell(lua_State* L)
 int LuaScriptInterface::luaSpellRegister(lua_State* L)
 {
 	// spell:register()
-	Spell* spell = getUserdata<Spell>(L, 1);
-	if (spell) {
+	Spell** spellPtr = static_cast<Spell**>(luaL_testudata(L, 1, "Spell"));
+	if (spellPtr and *spellPtr)
+	{
+		Spell* spell = *spellPtr;
 		if (spell->spellType == SPELL_INSTANT) {
-			InstantSpell* instant = dynamic_cast<InstantSpell*>(getUserdata<Spell>(L, 1));
-			if (!instant->isScripted()) {
+			InstantSpell* instant = dynamic_cast<InstantSpell*>(spell);
+			if (not instant or not instant->isScripted())
+			{
 				pushBoolean(L, false);
 				return 1;
 			}
+			*spellPtr = nullptr;
 			pushBoolean(L, g_spells->registerInstantLuaEvent(instant));
 		} else if (spell->spellType == SPELL_RUNE) {
-			RuneSpell* rune = dynamic_cast<RuneSpell*>(getUserdata<Spell>(L, 1));
+			RuneSpell* rune = dynamic_cast<RuneSpell*>(spell);
+			if (not rune)
+			{
+				pushBoolean(L, false);
+				return 1;
+			}
 			if (rune->getMagicLevel() != 0 || rune->getLevel() != 0) {
 				//Change information in the ItemType to get accurate description
 				ItemType& iType = Item::items.getItemType(rune->getRuneItemId());
@@ -22105,13 +22118,17 @@ int LuaScriptInterface::luaSpellRegister(lua_State* L)
 				iType.runeLevel = rune->getLevel();
 				iType.charges = rune->getCharges();
 			}
-			if (!rune->isScripted()) {
+			if (not rune->isScripted())
+			{
 				pushBoolean(L, false);
 				return 1;
 			}
+			*spellPtr = nullptr;
 			pushBoolean(L, g_spells->registerRuneLuaEvent(rune));
 		}
-	} else {
+	}
+	else
+	{
 		lua_pushnil(L);
 	}
 	return 1;
@@ -22915,14 +22932,20 @@ int LuaScriptInterface::luaTalkactionOnSay(lua_State* L)
 int LuaScriptInterface::luaTalkactionRegister(lua_State* L)
 {
 	// talkAction:register()
-	TalkAction* talk = getUserdata<TalkAction>(L, 1);
-	if (talk) {
-		if (!talk->isScripted()) {
+	TalkAction** talkPtr = getRawUserdata<TalkAction>(L, 1);
+	if (talkPtr and *talkPtr)
+	{
+		TalkAction* talk = *talkPtr;
+		if (not talk->isScripted())
+		{
 			pushBoolean(L, false);
 			return 1;
 		}
+		*talkPtr = nullptr;
 		pushBoolean(L, g_talkActions->registerLuaEvent(talk));
-	} else {
+	}
+	else
+	{
 		lua_pushnil(L);
 	}
 	return 1;
@@ -23034,14 +23057,20 @@ int LuaScriptInterface::luaCreatureEventType(lua_State* L)
 int LuaScriptInterface::luaCreatureEventRegister(lua_State* L)
 {
 	// creatureevent:register()
-	CreatureEvent* creature = getUserdata<CreatureEvent>(L, 1);
-	if (creature) {
-		if (!creature->isScripted()) {
+	CreatureEvent** creaturePtr = getRawUserdata<CreatureEvent>(L, 1);
+	if (creaturePtr and *creaturePtr)
+	{
+		CreatureEvent* creature = *creaturePtr;
+		if (not creature->isScripted())
+		{
 			pushBoolean(L, false);
 			return 1;
 		}
+		*creaturePtr = nullptr;
 		pushBoolean(L, g_creatureEvents->registerLuaEvent(creature));
-	} else {
+	}
+	else
+	{
 		lua_pushnil(L);
 	}
 	return 1;
@@ -23114,21 +23143,28 @@ int LuaScriptInterface::luaGlobalEventType(lua_State* L)
 int LuaScriptInterface::luaGlobalEventRegister(lua_State* L)
 {
 	// globalevent:register()
-	GlobalEvent* globalevent = getUserdata<GlobalEvent>(L, 1);
-	if (globalevent) {
-		if (!globalevent->isScripted()) {
+	GlobalEvent** globalPtr = getRawUserdata<GlobalEvent>(L, 1);
+	if (globalPtr and *globalPtr)
+	{
+		GlobalEvent* globalevent = *globalPtr;
+		if (not globalevent->isScripted())
+		{
 			pushBoolean(L, false);
 			return 1;
 		}
-		
-		if (globalevent->getEventType() == GLOBALEVENT_NONE && globalevent->getInterval() == 0) {
+
+		if (globalevent->getEventType() == GLOBALEVENT_NONE and globalevent->getInterval() == 0)
+		{
 			std::cout << "[Error - LuaScriptInterface::luaGlobalEventRegister] No interval for globalevent with name " << globalevent->getName() << std::endl;
 			pushBoolean(L, false);
 			return 1;
 		}
-		
+
+		*globalPtr = nullptr;
 		pushBoolean(L, g_globalEvents->registerLuaEvent(globalevent));
-	} else {
+	}
+	else
+	{
 		lua_pushnil(L);
 	}
 	return 1;

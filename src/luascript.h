@@ -2223,3 +2223,18 @@ static int destroySharedUserData(lua_State* L)
 	}
 	return 0;
 }
+
+template <class UserDataType>
+static int destroyOwnedUserData(lua_State* L)
+{
+	if (lua_type(L, 1) != LUA_TUSERDATA)
+	{
+		return 0;
+	}
+	if (auto** raw = LuaScriptInterface::getRawUserdata<UserDataType>(L, 1); raw and *raw)
+	{
+		std::unique_ptr<UserDataType> owned(*raw);
+		*raw = nullptr;
+	}
+	return 0;
+}
