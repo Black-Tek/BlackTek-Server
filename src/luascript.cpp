@@ -5882,7 +5882,7 @@ int LuaScriptInterface::luaGameSendDiscordWebhook(lua_State* L)
 	// Game.sendDiscordMessage(token, message_type, message)
 
 	std::string token;
-	DiscordMessageType messageType;
+	DiscordMessageType messageType = DiscordMessageType::MESSAGE_NORMAL;
 	std::string msg;
 
 	if (isString(L, 1))
@@ -5912,15 +5912,24 @@ int LuaScriptInterface::luaGameSendDiscordWebhook(lua_State* L)
 	}
 	msg = std::move(escapedMessage);
 
-	if (token.length() > 0 && msg.length() > 0 && messageType >= 0) {
-		// "{\"content\": null,\"embeds\":[{\"title\": \"testing\",\"description\": \"tetsign\",\"color\": 4062976}],\"attachments\": []}"
-		std::string field;
-		using HeaderList = std::shared_ptr<curl_slist>;
-		HeaderList headers(curl_slist_append(nullptr, "Content-Type: application/json"), curl_slist_free_all);
-		if (not headers)
-			return 1;
+	if (token.empty() or msg.empty() or not g_game.curl)
+	{
+		pushBoolean(L, false);
+		return 1;
+	}
 
-		switch (messageType) {
+	// "{\"content\": null,\"embeds\":[{\"title\": \"testing\",\"description\": \"tetsign\",\"color\": 4062976}],\"attachments\": []}"
+	std::string field;
+	using HeaderList = std::shared_ptr<curl_slist>;
+	HeaderList headers(curl_slist_append(nullptr, "Content-Type: application/json"), curl_slist_free_all);
+	if (not headers)
+	{
+		pushBoolean(L, false);
+		return 1;
+	}
+
+	switch (messageType)
+	{
 		case DiscordMessageType::MESSAGE_NORMAL:
 			field = R"({
 				"content": null,
@@ -5963,27 +5972,29 @@ int LuaScriptInterface::luaGameSendDiscordWebhook(lua_State* L)
 			break;
 
 		default:
+			pushBoolean(L, false);
 			return 1;
-		}
-
-		auto curl = g_game.curl;
-
-		g_utility_boss.addTask(createTask([curl, token, field, headers]() {
-			curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 10L);
-			curl_easy_setopt(curl, CURLOPT_TIMEOUT, 30L);
-			curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
-			curl_easy_setopt(curl, CURLOPT_URL, token.data());
-			curl_easy_setopt(curl, CURLOPT_POSTFIELDS, field.data());
-			curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers.get());
-
-			auto response = curl_easy_perform(curl);
-			curl_easy_setopt(curl, CURLOPT_HTTPHEADER, nullptr);
-
-			if (response != CURLE_OK)
-				std::cout << "Curl failed - reason: " << curl_easy_strerror(response) << std::endl;
-		}));
 	}
 
+	auto curl = g_game.curl;
+
+	g_utility_boss.addTask(createTask([curl, token, field, headers]()
+	{
+		curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 10L);
+		curl_easy_setopt(curl, CURLOPT_TIMEOUT, 30L);
+		curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+		curl_easy_setopt(curl, CURLOPT_URL, token.data());
+		curl_easy_setopt(curl, CURLOPT_POSTFIELDS, field.data());
+		curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers.get());
+
+		auto response = curl_easy_perform(curl);
+		curl_easy_setopt(curl, CURLOPT_HTTPHEADER, nullptr);
+
+		if (response != CURLE_OK)
+			BlackTek::Console::Error("Discord webhook curl failed: {}", curl_easy_strerror(response));
+	}));
+
+	pushBoolean(L, true);
 	return 1;
 }
 
@@ -9723,10 +9734,14 @@ int LuaScriptInterface::luaContainerHasItem(lua_State* L)
 {
 	// container:hasItem(item)
 	const auto selfItem = getSharedPtr<Item>(L, 1);
-	if (const auto container = selfItem ? selfItem->getContainer() : nullptr;
-		const auto item = getSharedPtr<Item>(L, 2)) {
+	const auto container = selfItem ? selfItem->getContainer() : nullptr;
+	const auto item = getSharedPtr<Item>(L, 2);
+	if (container and item)
+	{
 		pushBoolean(L, container->isHoldingItem(item));
-	} else {
+	}
+	else
+	{
 		lua_pushnil(L);
 	}
 	return 1;
@@ -22659,10 +22674,13 @@ int LuaScriptInterface::luaSpellVocation(lua_State* L)
 	if (lua_gettop(L) == 1) {
 		lua_createtable(L, 0, 0);
 		int i = 0;
-		for (auto& voc : spell->getVocMap()) {
-			std::string name = g_vocations.getVocation(voc.first)->getVocName();
-			pushString(L, name);
-			lua_rawseti(L, -2, ++i);
+		for (const auto& voc : spell->getVocMap())
+		{
+			if (const Vocation* vocation = g_vocations.getVocation(voc.first))
+			{
+				pushString(L, vocation->getVocName());
+				lua_rawseti(L, -2, ++i);
+			}
 		}
 	} else {
 		int parameters = lua_gettop(L) - 1; // - 1 because self is a parameter aswell, which we want to skip ofc
@@ -22677,7 +22695,15 @@ int LuaScriptInterface::luaSpellVocation(lua_State* L)
 				description = booleanString(vocParts[1]);
 			}
 
-			spell->addVocMap(g_vocations.getVocationId(name), description);
+			const int32_t vocId = g_vocations.getVocationId(name);
+			if (vocId != -1)
+			{
+				spell->addVocMap(vocId, description);
+			}
+			else
+			{
+				BlackTek::Console::Warn("[LuaScriptInterface::luaSpellVocation] Unknown vocation '{}'", name);
+			}
 		}
 		pushBoolean(L, true);
 	}
