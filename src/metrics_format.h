@@ -221,8 +221,8 @@ namespace BlackTek::Metrics
         }
     }
 
-    [[nodiscard]] inline std::string_view ConditionTypeName(uint8_t value) noexcept
-    {
+	[[nodiscard]] inline std::string_view ConditionTypeName(uint32_t value) noexcept
+	{
         switch (static_cast<ConditionType_t>(value))
         {
             case CONDITION_FIRE:     return "Fire";

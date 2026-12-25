@@ -1303,7 +1303,8 @@ namespace BlackTek
 		if constexpr (not Metrics::ENABLED or not Metrics::CAPTURE_CONDITIONS)
 			return;
 
-		const auto source = Metrics::LookupConditionSource(target->getID(), static_cast<uint8_t>(type));
+		const auto conditionType = static_cast<uint32_t>(type);
+		const auto source = Metrics::LookupConditionSource(target->getID(), conditionType);
 		if (not source)
 			return;
 
@@ -1314,11 +1315,11 @@ namespace BlackTek
 		record.target_id = target->getID();
 		record.source_combat_id = source->source_combat_id;
 		record.record_type = std::to_underlying(recordType);
-		record.condition_type = static_cast<uint8_t>(type);
+		record.condition_type = conditionType;
 		record.running_total = source->running_total;
 		Metrics::RecordCondition(record);
 
-		Metrics::ClearConditionSource(target->getID(), static_cast<uint8_t>(type));
+		Metrics::ClearConditionSource(target->getID(), conditionType);
 	}
 }
 

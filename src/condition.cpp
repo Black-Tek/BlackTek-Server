@@ -1365,7 +1365,7 @@ namespace BlackTek
 			return;
 
 		const auto magnitude = static_cast<uint32_t>(std::abs(tickDamage));
-		const auto source = Metrics::AccumulateConditionTick(creature->getID(), static_cast<uint8_t>(type), magnitude);
+		const auto source = Metrics::AccumulateConditionTick(creature->getID(), static_cast<uint32_t>(type), magnitude);
 
 		if (not source)
 			return;
@@ -1379,7 +1379,7 @@ namespace BlackTek
 		record.target_id = creature->getID();
 		record.source_combat_id = source->source_combat_id;
 		record.record_type = std::to_underlying(Metrics::ConditionRecordType::Tick);
-		record.condition_type = static_cast<uint8_t>(type);
+		record.condition_type = static_cast<uint32_t>(type);
 		record.tick_number = source->tick_count;
 		record.tick_damage = magnitude;
 		record.running_total = source->running_total;

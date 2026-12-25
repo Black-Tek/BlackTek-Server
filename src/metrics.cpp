@@ -60,10 +60,10 @@ namespace BlackTek::Metrics
             return (static_cast<uint64_t>(combat_id) << 8) | situation_index;
         }
 
-        [[nodiscard]] uint64_t PackConditionSourceKey(uint32_t target_id, uint8_t condition_type) noexcept
-        {
-            return (static_cast<uint64_t>(target_id) << 8) | condition_type;
-        }
+		[[nodiscard]] uint64_t PackConditionSourceKey(uint32_t target_id, uint32_t condition_type) noexcept
+		{
+			return (static_cast<uint64_t>(target_id) << 32) | static_cast<uint64_t>(condition_type);
+		}
 
         [[nodiscard]] toml::table SafeParseFile(std::string_view path)
         {
@@ -433,29 +433,29 @@ namespace BlackTek::Metrics
         return it->second;
     }
 
-    void RegisterConditionSource(uint32_t target_id, uint8_t condition_type, const ConditionSource& source)
-    {
+	void RegisterConditionSource(uint32_t target_id, uint32_t condition_type, const ConditionSource& source)
+	{
         if constexpr (not ENABLED)
             return;
 
         g_condition_source_map[PackConditionSourceKey(target_id, condition_type)] = source;
     }
 
-    std::optional<ConditionSource> LookupConditionSource(uint32_t target_id, uint8_t condition_type) noexcept
-    {
+	std::optional<ConditionSource> LookupConditionSource(uint32_t target_id, uint32_t condition_type) noexcept
+	{
         const auto it = g_condition_source_map.find(PackConditionSourceKey(target_id, condition_type));
         if (it == g_condition_source_map.end())
             return std::nullopt;
         return it->second;
     }
 
-    void ClearConditionSource(uint32_t target_id, uint8_t condition_type) noexcept
-    {
+	void ClearConditionSource(uint32_t target_id, uint32_t condition_type) noexcept
+	{
         g_condition_source_map.erase(PackConditionSourceKey(target_id, condition_type));
     }
 
-    std::optional<ConditionSource> AccumulateConditionTick(uint32_t target_id, uint8_t condition_type, uint32_t tick_damage) noexcept
-    {
+	std::optional<ConditionSource> AccumulateConditionTick(uint32_t target_id, uint32_t condition_type, uint32_t tick_damage) noexcept
+	{
         const auto it = g_condition_source_map.find(PackConditionSourceKey(target_id, condition_type));
         if (it == g_condition_source_map.end())
             return std::nullopt;

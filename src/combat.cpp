@@ -2098,7 +2098,7 @@ namespace BlackTek
 				record.target_id = target->getID();
 				record.source_combat_id = combat_id;
 				record.record_type = std::to_underlying(Metrics::ConditionRecordType::Application);
-				record.condition_type = static_cast<uint8_t>(asDamage->getType());
+				record.condition_type = static_cast<uint32_t>(asDamage->getType());
 				record.combat_type = damage_type;
 
 				const uint16_t expectedTicks = asDamage->getExpectedTicks();

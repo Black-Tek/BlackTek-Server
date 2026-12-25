@@ -19131,16 +19131,24 @@ namespace
 		return it == table.end() ? std::nullopt : std::optional<uint16_t>(it->second);
 	}
 
-	std::optional<uint8_t> MetricsParseConditionType(const std::string& s)
+	std::optional<uint32_t> MetricsParseConditionType(const std::string& s)
 	{
-		if (s == "fire") return static_cast<uint8_t>(CONDITION_FIRE);
-		if (s == "energy") return static_cast<uint8_t>(CONDITION_ENERGY);
-		if (s == "poison") return static_cast<uint8_t>(CONDITION_POISON);
-		if (s == "drown") return static_cast<uint8_t>(CONDITION_DROWN);
-		if (s == "freezing") return static_cast<uint8_t>(CONDITION_FREEZING);
-		if (s == "dazzled") return static_cast<uint8_t>(CONDITION_DAZZLED);
-		if (s == "cursed") return static_cast<uint8_t>(CONDITION_CURSED);
-		if (s == "bleeding") return static_cast<uint8_t>(CONDITION_BLEEDING);
+		if (s == "fire")
+			return static_cast<uint32_t>(CONDITION_FIRE);
+		if (s == "energy")
+			return static_cast<uint32_t>(CONDITION_ENERGY);
+		if (s == "poison")
+			return static_cast<uint32_t>(CONDITION_POISON);
+		if (s == "drown")
+			return static_cast<uint32_t>(CONDITION_DROWN);
+		if (s == "freezing")
+			return static_cast<uint32_t>(CONDITION_FREEZING);
+		if (s == "dazzled")
+			return static_cast<uint32_t>(CONDITION_DAZZLED);
+		if (s == "cursed")
+			return static_cast<uint32_t>(CONDITION_CURSED);
+		if (s == "bleeding")
+			return static_cast<uint32_t>(CONDITION_BLEEDING);
 		return std::nullopt;
 	}
 

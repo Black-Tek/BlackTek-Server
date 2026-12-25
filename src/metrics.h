@@ -97,12 +97,12 @@ namespace BlackTek::Metrics
         uint16_t tick_count = 0;
     };
 
-    void ClearConditionSource(uint32_t target_id, uint8_t condition_type) noexcept;
-    void RegisterConditionSource(uint32_t target_id, uint8_t condition_type, const ConditionSource& source);
-    [[nodiscard]] std::optional<ConditionSource> LookupConditionSource(uint32_t target_id, uint8_t condition_type) noexcept;
-    [[nodiscard]] std::optional<ConditionSource> AccumulateConditionTick(uint32_t target_id, uint8_t condition_type, uint32_t tick_damage) noexcept;
+	void											ClearConditionSource(uint32_t target_id, uint32_t condition_type) noexcept;
+	void											RegisterConditionSource(uint32_t target_id, uint32_t condition_type, const ConditionSource& source);
+	[[nodiscard]] std::optional<ConditionSource>	LookupConditionSource(uint32_t target_id, uint32_t condition_type) noexcept;
+	[[nodiscard]] std::optional<ConditionSource>	AccumulateConditionTick(uint32_t target_id, uint32_t condition_type, uint32_t tick_damage) noexcept;
 
-    enum class QuerySource : uint8_t { Session, Window };
+	enum class QuerySource : uint8_t { Session, Window };
 
     struct StrikeFilter
     {
@@ -175,9 +175,9 @@ namespace BlackTek::Metrics
 
     struct ConditionFilter
     {
-        std::optional<uint8_t> situation;
-        std::optional<uint8_t> condition_type;
-    };
+			std::optional<uint8_t>	situation;
+			std::optional<uint32_t>	condition_type;
+	};
 
     enum class ConditionGroupDim : uint8_t { ConditionType, ApplierVocation, TargetVocation, Situation };
 
@@ -192,19 +192,19 @@ namespace BlackTek::Metrics
 
     struct ConditionQueryRow
     {
-        uint8_t condition_type   = 0;
-        uint8_t applier_vocation = 0;
-        uint8_t target_vocation  = 0;
-        uint8_t situation        = 0;
+			uint32_t	condition_type = 0;
+			uint8_t		applier_vocation = 0;
+			uint8_t		target_vocation = 0;
+			uint8_t		situation = 0;
 
-        uint64_t total_applications = 0;
-        double avg_damage_per_app = 0;
-        double avg_damage_per_tick = 0;
-        double avg_ticks_per_app = 0;
-        double completion_rate = 0;
-        double realised_pct = 0;
-        double fatal_tick_rate = 0;
-        uint64_t total_damage = 0;
+			uint64_t total_applications = 0;
+			double avg_damage_per_app = 0;
+			double avg_damage_per_tick = 0;
+			double avg_ticks_per_app = 0;
+			double completion_rate = 0;
+			double realised_pct = 0;
+			double fatal_tick_rate = 0;
+			uint64_t total_damage = 0;
     };
 
     [[nodiscard]] std::vector<ConditionQueryRow> QueryConditions(const ConditionQueryOptions& options);
@@ -212,8 +212,8 @@ namespace BlackTek::Metrics
     struct ConditionEventFilter
     {
         std::optional<uint32_t> target_id;
-        std::optional<uint8_t>  condition_type;
-        std::optional<uint8_t>  record_type;
+		std::optional<uint32_t>	condition_type;
+		std::optional<uint8_t>	record_type;
     };
 
     [[nodiscard]] std::vector<ConditionRecord> QueryConditionEvents(const ConditionEventFilter& filter, uint32_t limit);

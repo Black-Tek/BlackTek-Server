@@ -36,12 +36,18 @@
 
 #include "metrics_config.h"
 
+#include <bit>
 #include <cstdint>
 #include <limits>
 
 namespace BlackTek::Metrics
 {
-    [[nodiscard]] inline int16_t ClampToInt16(int64_t value) noexcept
+	[[nodiscard]] constexpr uint8_t EncodeConditionType(uint32_t conditionType) noexcept
+	{
+		return conditionType == 0 ? static_cast<uint8_t>(0xFF) : static_cast<uint8_t>(std::countr_zero(conditionType));
+	}
+
+	[[nodiscard]] inline int16_t ClampToInt16(int64_t value) noexcept
     {
         if (value < std::numeric_limits<int16_t>::min())
             return std::numeric_limits<int16_t>::min();
@@ -191,8 +197,8 @@ namespace BlackTek::Metrics
 
         uint8_t record_type = 0; // ConditionRecordType
 
-        uint8_t  condition_type = 0;
-        uint16_t combat_type    = 0;
+		uint32_t	condition_type = 0;
+		uint16_t	combat_type    = 0;
 
         uint16_t expected_ticks     = 0;
         uint32_t per_tick_amount    = 0;
@@ -341,19 +347,14 @@ namespace BlackTek::Metrics
         uint8_t  situation        = 0;
         uint8_t  applier_vocation = 0;
         uint8_t  target_vocation  = 0;
-        uint8_t  condition_type   = 0;
-        uint16_t combat_type      = 0;
+		uint32_t	condition_type = 0;
+		uint16_t	combat_type      = 0;
         int16_t  source_combat_id = 0; // clamped to int16 range
 
         [[nodiscard]] uint64_t Pack() const noexcept
         {
-            return (static_cast<uint64_t>(situation)        << 56)
-                 | (static_cast<uint64_t>(applier_vocation)  << 48)
-                 | (static_cast<uint64_t>(target_vocation)   << 40)
-                 | (static_cast<uint64_t>(condition_type)    << 32)
-                 | (static_cast<uint64_t>(combat_type)       << 16)
-                 |  static_cast<uint64_t>(static_cast<uint16_t>(source_combat_id));
-        }
+			return (static_cast<uint64_t>(situation) << 56) | (static_cast<uint64_t>(applier_vocation) << 48) | (static_cast<uint64_t>(target_vocation) << 40) | (static_cast<uint64_t>(EncodeConditionType(condition_type)) << 32) | (static_cast<uint64_t>(combat_type) << 16) | static_cast<uint64_t>(static_cast<uint16_t>(source_combat_id));
+		}
     };
 
     struct ConditionAggregateData
