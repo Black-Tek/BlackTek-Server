@@ -55,12 +55,13 @@ struct ConnectBlock {
 	uint32_t count;
 };
 
-using IpConnectMap = std::map<uint32_t, ConnectBlock>;
+using IpConnectMap = std::map<boost::asio::ip::address, ConnectBlock>;
 
 class Ban
 {
 	public:
 		bool acceptConnection(uint32_t clientIP);
+		bool acceptConnection(const boost::asio::ip::address& clientAddress);
 
 	private:
 		IpConnectMap ipConnectMap;

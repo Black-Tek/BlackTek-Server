@@ -140,15 +140,18 @@ void ServicePort::onAccept(const Connection_ptr& connection, const boost::system
 		boost::system::error_code noDelayError;
 		connection->getSocket().set_option(boost::asio::ip::tcp::no_delay(true), noDelayError);
 
-		auto remote_ip = connection->getIP();
-		if (remote_ip != 0 && g_bans.acceptConnection(remote_ip)) {
+		const auto remoteAddress = connection->getRemoteAddress();
+		if (not remoteAddress.is_unspecified() and g_bans.acceptConnection(remoteAddress))
+		{
 			Service_ptr service = services.front();
 			if (service->is_single_socket()) {
 				connection->accept(service->make_protocol(connection));
 			} else {
 				connection->accept();
 			}
-		} else {
+		}
+		else
+		{
 			connection->close(Connection::FORCE_CLOSE);
 		}
 

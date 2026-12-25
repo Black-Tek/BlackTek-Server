@@ -373,39 +373,61 @@ void Connection::internalSend(const OutputMessage_ptr& msg)
 	}
 }
 
-uint32_t Connection::getIP()
+boost::asio::ip::address Connection::getRemoteAddress()
 {
-	uint32_t cached = cachedIP.load(std::memory_order_relaxed);
-	if (cached != 0)
 	{
-		return cached;
+		std::lock_guard<std::mutex> lock(addressMutex);
+		if (not cachedAddress.is_unspecified())
+		{
+			return cachedAddress;
+		}
 	}
 
 	boost::system::error_code error;
 	const boost::asio::ip::tcp::endpoint endpoint = socket.remote_endpoint(error);
 	if (error)
 	{
-		return 0;
+		return {};
 	}
 
-	const boost::asio::ip::address address = endpoint.address();
-	boost::asio::ip::address_v4 v4Address;
+	boost::asio::ip::address address = endpoint.address();
+	if (address.is_v6())
+	{
+		const boost::asio::ip::address_v6 v6Address = address.to_v6();
+		if (v6Address.is_v4_mapped())
+		{
+			address = boost::asio::ip::make_address_v4(boost::asio::ip::v4_mapped, v6Address);
+		}
+	}
+
+	{
+		std::lock_guard<std::mutex> lock(addressMutex);
+		cachedAddress = address;
+	}
 
 	if (address.is_v4())
 	{
-		v4Address = address.to_v4();
+		cachedIP.store(htonl(address.to_v4().to_uint()), std::memory_order_relaxed);
 	}
-	else
+
+	return address;
+}
+
+uint32_t Connection::getIP()
+{
+	const uint32_t cached = cachedIP.load(std::memory_order_relaxed);
+	if (cached != 0)
 	{
-		const boost::asio::ip::address_v6 v6Address = address.to_v6();
-
-		if (not v6Address.is_v4_mapped())
-			return 0;
-
-		v4Address = boost::asio::ip::make_address_v4(boost::asio::ip::v4_mapped, v6Address);
+		return cached;
 	}
 
-	const uint32_t ip = htonl(v4Address.to_uint());
+	const boost::asio::ip::address address = getRemoteAddress();
+	if (not address.is_v4())
+	{
+		return 0;
+	}
+
+	const uint32_t ip = htonl(address.to_v4().to_uint());
 	cachedIP.store(ip, std::memory_order_relaxed);
 	return ip;
 }

@@ -138,3 +138,13 @@ uint32_t Protocol::getIP() const
 
 	return 0;
 }
+
+boost::asio::ip::address Protocol::getRemoteAddress() const
+{
+	if (auto connection = getConnection())
+	{
+		return connection->getRemoteAddress();
+	}
+
+	return {};
+}

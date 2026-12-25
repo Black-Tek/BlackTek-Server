@@ -71,7 +71,8 @@ class Protocol : public std::enable_shared_from_this<Protocol>
 			return connection.lock();
 		}
 
-		uint32_t getIP() const;
+		uint32_t								getIP() const;
+		[[nodiscard]] boost::asio::ip::address	getRemoteAddress() const;
 
 		//Use this function for autosend messages only
 		OutputMessage_ptr getOutputBuffer(int32_t size);

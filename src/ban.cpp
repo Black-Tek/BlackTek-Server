@@ -48,13 +48,33 @@
 
 bool Ban::acceptConnection(uint32_t clientIP)
 {
+	return acceptConnection(boost::asio::ip::make_address_v4(ntohl(clientIP)));
+}
+
+bool Ban::acceptConnection(const boost::asio::ip::address& clientAddress)
+{
+	if (clientAddress.is_unspecified())
+	{
+		return false;
+	}
+
+	boost::asio::ip::address normalized = clientAddress;
+	if (normalized.is_v6())
+	{
+		const auto v6 = normalized.to_v6();
+		if (v6.is_v4_mapped())
+		{
+			normalized = boost::asio::ip::make_address_v4(boost::asio::ip::v4_mapped, v6);
+		}
+	}
+
 	std::lock_guard<std::recursive_mutex> lockClass(lock);
 
 	uint64_t currentTime = OTSYS_TIME();
 
-	auto it = ipConnectMap.find(clientIP);
+	auto it = ipConnectMap.find(normalized);
 	if (it == ipConnectMap.end()) {
-		ipConnectMap.emplace(clientIP, ConnectBlock(currentTime, 0, 1));
+		ipConnectMap.emplace(normalized, ConnectBlock(currentTime, 0, 1));
 		return true;
 	}
 

@@ -65,7 +65,7 @@ class ProtocolStatus final : public Protocol
 		static const uint64_t start;
 
 	private:
-		static std::map<uint32_t, int64_t> ipConnectMap;
+		static std::map<boost::asio::ip::address, int64_t> ipConnectMap;
 };
 
 #endif

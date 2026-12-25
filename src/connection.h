@@ -108,7 +108,8 @@ class Connection : public std::enable_shared_from_this<Connection>
 
 		void send(const OutputMessage_ptr& msg);
 
-		uint32_t getIP();
+		uint32_t								getIP();
+		[[nodiscard]] boost::asio::ip::address	getRemoteAddress();
 
 	private:
 		void parseHeader(const boost::system::error_code& error);
@@ -126,17 +127,19 @@ class Connection : public std::enable_shared_from_this<Connection>
 		}
 		friend class ServicePort;
 
-		NetworkMessagePtr msg;
-		boost::asio::steady_timer readTimer;
-		boost::asio::steady_timer writeTimer;
+		NetworkMessagePtr				msg;
+		boost::asio::steady_timer		readTimer;
+		boost::asio::steady_timer		writeTimer;
 		boost::asio::strand<boost::asio::io_context::executor_type> strand;
-		std::deque<OutputMessage_ptr> messageQueue;
-		ConstServicePort_ptr service_port;
-		Protocol_ptr protocol;
-		boost::asio::ip::tcp::socket socket;
-		time_t timeConnected;
-		uint32_t packetsSent = 0;
-		std::atomic<uint32_t> cachedIP{0};
+		std::deque<OutputMessage_ptr>	messageQueue;
+		ConstServicePort_ptr			service_port;
+		Protocol_ptr					protocol;
+		boost::asio::ip::tcp::socket	socket;
+		time_t							timeConnected;
+		uint32_t						packetsSent = 0;
+		std::atomic<uint32_t>			cachedIP{0};
+		std::mutex						addressMutex;
+		boost::asio::ip::address		cachedAddress;
 
 		bool closed = false;
 		bool receivedFirst = false;
