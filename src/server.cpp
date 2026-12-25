@@ -61,31 +61,37 @@ void ServiceManager::die()
 
 void ServiceManager::run()
 {
-	assert(!running);
-	running = true;
+	assert(not running.load(std::memory_order_acquire));
+	running.store(true, std::memory_order_release);
 	io_context.run();
 }
 
 void ServiceManager::stop()
 {
-	if (!running) {
+	if (not running.exchange(false, std::memory_order_acq_rel))
+	{
 		return;
 	}
 
-	running = false;
-
-	for (auto& servicePortIt : acceptors) {
-		try {
-			boost::asio::post(io_context, [servicePort = servicePortIt.second]() { servicePort->onStopServer(); });
-		} catch (boost::system::system_error& e) {
-			std::cout << "[ServiceManager::stop] Network Error: " << e.what() << std::endl;
+	boost::asio::post(io_context, [this]()
+	{
+		for (auto& servicePortIt : acceptors)
+		{
+			try
+			{
+				servicePortIt.second->onStopServer();
+			}
+			catch (const boost::system::system_error& e)
+			{
+				BlackTek::Console::Error("[ServiceManager::stop] Network Error: {}", e.what());
+			}
 		}
-	}
 
-	acceptors.clear();
+		acceptors.clear();
 
-	death_timer.expires_after(std::chrono::seconds(3));
-	death_timer.async_wait([this](const boost::system::error_code&) { die(); });
+		death_timer.expires_after(std::chrono::seconds(3));
+		death_timer.async_wait([this](const boost::system::error_code&) { die(); });
+	});
 }
 
 ServicePort::~ServicePort()

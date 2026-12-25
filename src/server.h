@@ -43,8 +43,9 @@
 #include "connection.h"
 #include "signals.h"
 
-#include <memory>
+#include <atomic>
 #include <gtl/phmap.hpp>
+#include <memory>
 
 class Protocol;
 
@@ -139,10 +140,10 @@ class ServiceManager
 
 		gtl::node_hash_map<uint16_t, ServicePort_ptr> acceptors;
 
-		boost::asio::io_context io_context;
-		Signals signals{io_context};
-		boost::asio::steady_timer death_timer { io_context };
-		bool running = false;
+		boost::asio::io_context		io_context;
+		Signals						signals{ io_context };
+		boost::asio::steady_timer	death_timer{ io_context };
+		std::atomic<bool>			running{ false };
 };
 
 template <typename ProtocolType>

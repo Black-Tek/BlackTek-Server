@@ -62,17 +62,20 @@ void ConnectionManager::releaseConnection(const Connection_ptr& connection)
 
 void ConnectionManager::closeAll()
 {
-	connections.for_each([](const Connection_ptr& connection)
+	std::vector<Connection_ptr> snapshot;
+	connections.for_each([&snapshot](const Connection_ptr& connection)
 	{
-		try
-		{
-			boost::system::error_code error;
-			connection->socket.shutdown(boost::asio::ip::tcp::socket::shutdown_both, error);
-			connection->socket.close(error);
-		}
-		catch (boost::system::system_error&) {}
+		snapshot.push_back(connection);
 	});
 	connections.clear();
+
+	for (const auto& connection : snapshot)
+	{
+		if (connection)
+		{
+			connection->close(Connection::FORCE_CLOSE);
+		}
+	}
 }
 
 // Connection
