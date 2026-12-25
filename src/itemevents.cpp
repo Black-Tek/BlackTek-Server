@@ -1287,7 +1287,7 @@ namespace
 							chance = static_cast<uint32_t>(std::min<uint32_t>(skill, 65) * 1.50f + 2);
 							break;
 						case 6:
-							chance = static_cast<uint32_t>(std::min<uint32_t>(skill, 87) * 1.20f) - 4;
+							chance = static_cast<uint32_t>(std::max(0, static_cast<int32_t>(std::min<uint32_t>(skill, 87) * 1.20f) - 4));
 							break;
 						case 7:
 							chance = static_cast<uint32_t>(std::min<uint32_t>(skill, 90) * 1.10f + 1);
@@ -1773,7 +1773,7 @@ bool ItemEvents::useDistanceWeapon(const ItemEvent* event, const PlayerPtr& play
 	if (damageModifier == 0)
 		return false;
 
-	uint32_t chance;
+	int32_t chance;
 
 	if (it.hitChance == 0)
 	{
@@ -1786,16 +1786,16 @@ bool ItemEvents::useDistanceWeapon(const ItemEvent* event, const PlayerPtr& play
 		switch (maxHitChance)
 		{
 			case 75:
-				chance = StandardHitChance::getChance(StandardHitChance::HitChanceModel::MODEL_75, distance, skill);
+				chance = static_cast<int32_t>(StandardHitChance::getChance(StandardHitChance::HitChanceModel::MODEL_75, distance, skill));
 				break;
 			case 90:
-				chance = StandardHitChance::getChance(StandardHitChance::HitChanceModel::MODEL_90, distance, skill);
+				chance = static_cast<int32_t>(StandardHitChance::getChance(StandardHitChance::HitChanceModel::MODEL_90, distance, skill));
 				break;
 			case 100:
-				chance = StandardHitChance::getChance(StandardHitChance::HitChanceModel::MODEL_100, distance, skill);
+				chance = static_cast<int32_t>(StandardHitChance::getChance(StandardHitChance::HitChanceModel::MODEL_100, distance, skill));
 				break;
 			default:
-				chance = maxHitChance;
+				chance = static_cast<int32_t>(maxHitChance);
 				break;
 		}
 	}
@@ -1811,6 +1811,8 @@ bool ItemEvents::useDistanceWeapon(const ItemEvent* event, const PlayerPtr& play
 			chance += bow->getHitChance();
 		}
 	}
+
+	chance = std::clamp(chance, 0, 100);
 
 	if (chance >= uniform_random(1, 100))
 	{
