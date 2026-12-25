@@ -57,7 +57,8 @@ namespace BlackTek
 	extern std::pmr::unsynchronized_pool_resource g_condition_pool;
 }
 
-enum ConditionAttr_t {
+enum ConditionAttr_t
+{
 	CONDITIONATTR_TYPE = 1,
 	CONDITIONATTR_ID,
 	CONDITIONATTR_TICKS,
@@ -88,6 +89,7 @@ enum ConditionAttr_t {
 	CONDITIONATTR_ISAGGRESSIVE,
 	CONDITIONATTR_DISABLEDEFENSE,
 	CONDITIONATTR_SPECIALSKILLS,
+	CONDITIONATTR_DRUNKENNESS,
 
 	//reserved for serialization
 	CONDITIONATTR_END = 254,
@@ -550,6 +552,10 @@ class ConditionDrunk final : public Condition
 		[[nodiscard]] ConditionHandle clone() const override {
 			return ConditionHandle(new ConditionDrunk(*this));
 		}
+
+		//serialization
+		void	serialize(PropWriteStream& propWriteStream) override;
+		bool	unserializeProp(ConditionAttr_t attr, PropStream& propStream) override;
 
 	private:
 		uint8_t drunkenness = 25;

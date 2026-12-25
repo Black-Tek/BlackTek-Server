@@ -218,7 +218,7 @@ void Condition::serialize(PropWriteStream& propWriteStream)
 void Condition::setTicks(int32_t newTicks)
 {
 	ticks = newTicks;
-	endTime = ticks + OTSYS_TIME();
+	endTime = (ticks == -1) ? std::numeric_limits<int64_t>::max() : (ticks + OTSYS_TIME());
 }
 
 bool Condition::executeCondition(CreaturePtr, int32_t interval)
@@ -1857,7 +1857,7 @@ bool ConditionLight::startCondition(const CreaturePtr creature)
 	}
 
 	internalLightTicks = 0;
-	lightChangeInterval = ticks / lightInfo.level;
+	lightChangeInterval = (ticks == -1) ? 0 : (ticks / lightInfo.level);
 	creature->setCreatureLight(lightInfo);
 	g_game.changeLight(creature);
 	return true;
@@ -1865,16 +1865,21 @@ bool ConditionLight::startCondition(const CreaturePtr creature)
 
 bool ConditionLight::executeCondition(const CreaturePtr creature, const int32_t interval)
 {
-	internalLightTicks += interval;
+	if (ticks != -1 and lightChangeInterval > 0)
+	{
+		internalLightTicks += interval;
 
-	if (internalLightTicks >= lightChangeInterval) {
-		internalLightTicks = 0;
-		LightInfo lightInfo = creature->getCreatureLight();
+		if (internalLightTicks >= lightChangeInterval)
+		{
+			internalLightTicks = 0;
+			LightInfo lightInfo = creature->getCreatureLight();
 
-		if (lightInfo.level > 0) {
-			--lightInfo.level;
-			creature->setCreatureLight(lightInfo);
-			g_game.changeLight(creature);
+			if (lightInfo.level > 0)
+			{
+				--lightInfo.level;
+				creature->setCreatureLight(lightInfo);
+				g_game.changeLight(creature);
+			}
 		}
 	}
 
@@ -1899,7 +1904,7 @@ void ConditionLight::addCondition(const CreaturePtr creature, const Condition* c
 
 		lightInfo.level = conditionLight.lightInfo.level;
 		lightInfo.color = conditionLight.lightInfo.color;
-		lightChangeInterval = ticks / lightInfo.level;
+		lightChangeInterval = (ticks == -1) ? 0 : (ticks / lightInfo.level);
 		internalLightTicks = 0;
 		creature->setCreatureLight(lightInfo);
 		g_game.changeLight(creature);
@@ -2063,8 +2068,26 @@ void ConditionDrunk::addCondition(const CreaturePtr creature, const Condition* c
 	}
 
 	const ConditionDrunk* conditionDrunk = static_cast<const ConditionDrunk*>(condition);
+	drunkenness = conditionDrunk->drunkenness;
 	setTicks(conditionDrunk->getTicks());
-	creature->setDrunkenness(conditionDrunk->drunkenness);
+	creature->setDrunkenness(drunkenness);
+}
+
+void ConditionDrunk::serialize(PropWriteStream& propWriteStream)
+{
+	Condition::serialize(propWriteStream);
+
+	propWriteStream.write<uint8_t>(CONDITIONATTR_DRUNKENNESS);
+	propWriteStream.write<uint8_t>(drunkenness);
+}
+
+bool ConditionDrunk::unserializeProp(ConditionAttr_t attr, PropStream& propStream)
+{
+	if (attr == CONDITIONATTR_DRUNKENNESS)
+	{
+		return propStream.read<uint8_t>(drunkenness);
+	}
+	return Condition::unserializeProp(attr, propStream);
 }
 
 void ConditionDrunk::endCondition(const CreaturePtr creature)
