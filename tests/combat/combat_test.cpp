@@ -294,20 +294,24 @@ TEST(CombatLeechEffect, AnyNonZeroFieldCountsAsLeechEffect)
 TEST(CombatDamageModifiers, ApplyCritAddsPercentThenFlatBonus)
 {
 	Combat combat;
+	bool isCritical = false;
 
-	const uint32_t result = combat.applyCrit(/*currentDamage=*/100, /*percent=*/50, /*flat=*/10);
+	const uint32_t result = combat.applyCrit(/*currentDamage=*/100, /*percent=*/50, /*flat=*/10, isCritical);
 
 	EXPECT_EQ(result, 160u); // 100 + 100*50/100 + 10
-	EXPECT_TRUE(combat.GetConfig(Combat::Config::Critical));
+	EXPECT_TRUE(isCritical);
+	EXPECT_FALSE(combat.GetConfig(Combat::Config::Critical));
 }
 
 TEST(CombatDamageModifiers, ApplyCritWithNoBonusLeavesDamageUnchangedAndFlagUnset)
 {
 	Combat combat;
+	bool isCritical = false;
 
-	const uint32_t result = combat.applyCrit(/*currentDamage=*/100, /*percent=*/0, /*flat=*/0);
+	const uint32_t result = combat.applyCrit(/*currentDamage=*/100, /*percent=*/0, /*flat=*/0, isCritical);
 
 	EXPECT_EQ(result, 100u);
+	EXPECT_FALSE(isCritical);
 	EXPECT_FALSE(combat.GetConfig(Combat::Config::Critical));
 }
 
