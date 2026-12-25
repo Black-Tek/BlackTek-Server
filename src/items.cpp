@@ -571,7 +571,7 @@ void Items::parseItemToml(const toml::table& itemTable, uint16_t id)
 		auto parseAttribute = ItemParseAttributesMap.find(keyStr);
 		if (parseAttribute == ItemParseAttributesMap.end())
 		{
-			BlackTek::Console::Warn("Items::parseItemToml: unknown attribute '{}' for item id {}", key, id);
+			BlackTek::Console::Warn("Items::parseItemToml: unknown attribute '{}' for item id {}", key.str(), id);
 			continue;
 		}
 
