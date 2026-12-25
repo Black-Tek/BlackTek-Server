@@ -4029,8 +4029,8 @@ namespace BlackTek
 
 		const float defense_multiplier = target->get_defense_charge_cost_multiplier();
 		const float armor_multiplier   = target->get_armor_charge_cost_multiplier();
-		const float defense_base = static_cast<float>(apply_defense_reduction ? defense_charge_cost : g_config.GetNumber(ConfigManager::DEFAULT_DEFENSE_CHARGE_COST));
-		const float armor_base   = static_cast<float>(apply_armor_reduction   ? armor_charge_cost   : g_config.GetNumber(ConfigManager::DEFAULT_ARMOR_CHARGE_COST));
+		const float defense_base = static_cast<float>(defense_charge_cost != 0 ? defense_charge_cost : g_config.GetNumber(ConfigManager::DEFAULT_DEFENSE_CHARGE_COST));
+		const float armor_base = static_cast<float>(armor_charge_cost != 0 ? armor_charge_cost : g_config.GetNumber(ConfigManager::DEFAULT_ARMOR_CHARGE_COST));
 
 		const uint32_t defense_cost = static_cast<uint32_t>(std::round(defense_base * defense_multiplier));
 		const uint32_t armor_cost   = static_cast<uint32_t>(std::round(armor_base   * armor_multiplier));
@@ -4275,8 +4275,8 @@ namespace BlackTek
 
 		const float defense_multiplier = target->get_defense_charge_cost_multiplier();
 		const float armor_multiplier   = target->get_armor_charge_cost_multiplier();
-		const float defense_base = static_cast<float>(apply_defense_reduction ? defense_charge_cost : g_config.GetNumber(ConfigManager::DEFAULT_DEFENSE_CHARGE_COST));
-		const float armor_base   = static_cast<float>(apply_armor_reduction   ? armor_charge_cost   : g_config.GetNumber(ConfigManager::DEFAULT_ARMOR_CHARGE_COST));
+		const float defense_base = static_cast<float>(defense_charge_cost != 0 ? defense_charge_cost : g_config.GetNumber(ConfigManager::DEFAULT_DEFENSE_CHARGE_COST));
+		const float armor_base = static_cast<float>(armor_charge_cost != 0 ? armor_charge_cost : g_config.GetNumber(ConfigManager::DEFAULT_ARMOR_CHARGE_COST));
 
 		const uint32_t defense_cost = static_cast<uint32_t>(std::round(defense_base * defense_multiplier));
 		const uint32_t armor_cost   = static_cast<uint32_t>(std::round(armor_base   * armor_multiplier));
@@ -4512,8 +4512,8 @@ namespace BlackTek
 		const bool apply_def = config.test(Config::BlockedByDefense);
 		const bool apply_arm = config.test(BlockedByArmor);
 
-		const float defense_base = static_cast<float>(apply_def ? defense_charge_cost : g_config.GetNumber(ConfigManager::DEFAULT_DEFENSE_CHARGE_COST));
-		const float armor_base = static_cast<float>(apply_arm ? armor_charge_cost : g_config.GetNumber(ConfigManager::DEFAULT_ARMOR_CHARGE_COST));
+		const float defense_base = static_cast<float>(defense_charge_cost != 0 ? defense_charge_cost : g_config.GetNumber(ConfigManager::DEFAULT_DEFENSE_CHARGE_COST));
+		const float armor_base = static_cast<float>(armor_charge_cost != 0 ? armor_charge_cost : g_config.GetNumber(ConfigManager::DEFAULT_ARMOR_CHARGE_COST));
 
 		std::vector<size_t> playerIndices;
 		std::vector<size_t> monsterIndices;
