@@ -568,6 +568,9 @@ class Player final : public Creature
 		const bool	hasAugment(const std::string_view augmentName, const bool checkItems);
 		const bool	hasAugment(const std::shared_ptr<BlackTek::Augment>& augmentName, const bool checkItems);
 
+		void applyEquippedAugment(const std::shared_ptr<BlackTek::Augment>& augment) noexcept;
+		void withdrawEquippedAugment(const std::shared_ptr<BlackTek::Augment>& augment) noexcept;
+
 		// more nodiscard
 		bool				isMounted() const							{ return defaultOutfit.lookMount != 0; }
 		bool				isAccountManager() const					{ return guid == 1 or name == "Account Manager"; }

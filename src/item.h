@@ -990,9 +990,10 @@ class Item : public SharedObject
 		uint32_t getDefaultDuration() const { return items[id].decayTime * 1000; }
 
 		[[nodiscard]] uint32_t getAttackModifierCount() const noexcept		{ return attack_modifier_count; }
-		[[nodiscard]] uint32_t getDefenseModifierCount() const noexcept	{ return defense_modifier_count; }
+		[[nodiscard]] uint32_t getDefenseModifierCount() const noexcept		{ return defense_modifier_count; }
 		[[nodiscard]] uint32_t getConversionModifierCount() const noexcept	{ return conversion_modifier_count; }
 		[[nodiscard]] uint32_t getReformModifierCount() const noexcept		{ return reform_modifier_count; }
+		[[nodiscard]] uint32_t getHealingModifierCount() const noexcept		{ return healing_modifier_count; }
 
 		// uint16 declarations
 		uint16_t getSubType() const;
@@ -1421,15 +1422,16 @@ class Item : public SharedObject
 
         std::unique_ptr<ItemAttributes> attributes;
 		std::unique_ptr<std::vector<std::shared_ptr<BlackTek::Augment>>> augments;
-		uint32_t attack_modifier_count = 0;
-		uint32_t defense_modifier_count = 0;
-		uint32_t conversion_modifier_count = 0;
-		uint32_t reform_modifier_count = 0;
-		uint32_t named_modifiers_count = 0;
-		uint32_t damage_modifiers_count = 0;
-		uint32_t origin_modifiers_count = 0;
-		uint32_t creature_modifiers_count = 0;
-		uint32_t race_modifiers_count = 0;
+		uint32_t	attack_modifier_count = 0;
+		uint32_t	defense_modifier_count = 0;
+		uint32_t	conversion_modifier_count = 0;
+		uint32_t	reform_modifier_count = 0;
+		uint32_t	healing_modifier_count = 0;
+		uint32_t	named_modifiers_count = 0;
+		uint32_t	damage_modifiers_count = 0;
+		uint32_t	origin_modifiers_count = 0;
+		uint32_t	creature_modifiers_count = 0;
+		uint32_t	race_modifiers_count = 0;
 
 		TilePtr resolveDestinationTile();
 		Attr_ReadValue readTeleportAttr(AttrTypes_t attr, PropStream& propStream);

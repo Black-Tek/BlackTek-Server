@@ -3884,6 +3884,7 @@ void Player::notifyItemAdded(const ItemPtr& item, const BlackTek::ItemLocation& 
 				defense_modifier_count += item->getDefenseModifierCount();
 				conversion_modifier_count += item->getConversionModifierCount();
 				reform_modifier_count += item->getReformModifierCount();
+				healing_modifier_count += item->getHealingModifierCount();
 
 				for (const auto& augment : *item->getAugments())
 					for (const auto& modifier : augment->getModifiers())
@@ -3958,6 +3959,7 @@ void Player::notifyItemRemoved(const ItemPtr& item, const BlackTek::ItemLocation
 				defense_modifier_count -= item->getDefenseModifierCount();
 				conversion_modifier_count -= item->getConversionModifierCount();
 				reform_modifier_count -= item->getReformModifierCount();
+				healing_modifier_count -= item->getHealingModifierCount();
 
 				for (const auto& augment : *item->getAugments())
 					for (const auto& modifier : augment->getModifiers())
@@ -6114,6 +6116,30 @@ const bool Player::removeAugment(const std::shared_ptr<BlackTek::Augment>& augme
 		return true;
 	}
 	return false;
+}
+
+void Player::applyEquippedAugment(const std::shared_ptr<BlackTek::Augment>& augment) noexcept
+{
+	attack_modifier_count += augment->attack_mod_count();
+	defense_modifier_count += augment->defense_mod_count();
+	conversion_modifier_count += augment->conversion_count();
+	reform_modifier_count += augment->reform_count();
+	healing_modifier_count += augment->healing_mod_count();
+
+	for (const auto& modifier : augment->getModifiers())
+		cacheModifier(modifier);
+}
+
+void Player::withdrawEquippedAugment(const std::shared_ptr<BlackTek::Augment>& augment) noexcept
+{
+	attack_modifier_count -= augment->attack_mod_count();
+	defense_modifier_count -= augment->defense_mod_count();
+	conversion_modifier_count -= augment->conversion_count();
+	reform_modifier_count -= augment->reform_count();
+	healing_modifier_count -= augment->healing_mod_count();
+
+	for (const auto& modifier : augment->getModifiers())
+		uncacheModifier(modifier);
 }
 
 const bool Player::isAugmented() const

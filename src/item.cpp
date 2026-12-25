@@ -2586,12 +2586,18 @@ const bool Item::addAugment(const std::shared_ptr<BlackTek::Augment>& augment)
 		defense_modifier_count += augment->defense_mod_count();
 		conversion_modifier_count += augment->conversion_count();
 		reform_modifier_count += augment->reform_count();
+		healing_modifier_count += augment->healing_mod_count();
 		damage_modifiers_count += augment->damage_triggers();
 		origin_modifiers_count += augment->origin_triggers();
 		creature_modifiers_count += augment->creature_triggers();
 		race_modifiers_count += augment->race_triggers();
 		named_modifiers_count += augment->name_count();
 		augments->push_back(augment);
+		if (isEquipped())
+		{
+			if (const auto holder = getHoldingPlayer())
+				holder->applyEquippedAugment(augment);
+		}
 		g_itemEvents->fireAugment(std::static_pointer_cast<Item>(shared_from_this()), augment);
 		return true;
 	}
@@ -2608,14 +2614,20 @@ const bool Item::addAugment(const std::shared_ptr<BlackTek::Augment>& augment)
 	defense_modifier_count += augment->defense_mod_count();
 	conversion_modifier_count += augment->conversion_count();
 	reform_modifier_count += augment->reform_count();
+	healing_modifier_count += augment->healing_mod_count();
 	damage_modifiers_count += augment->damage_triggers();
 	origin_modifiers_count += augment->origin_triggers();
 	creature_modifiers_count += augment->creature_triggers();
 	race_modifiers_count += augment->race_triggers();
 	named_modifiers_count += augment->name_count();
 	augments->push_back(augment);
-    g_itemEvents->fireAugment(std::static_pointer_cast<Item>(shared_from_this()), augment);
-    return true;
+	if (isEquipped())
+	{
+		if (const auto holder = getHoldingPlayer())
+			holder->applyEquippedAugment(augment);
+	}
+	g_itemEvents->fireAugment(std::static_pointer_cast<Item>(shared_from_this()), augment);
+	return true;
 }
 
 const bool Item::addAugment(std::string_view augmentName)
@@ -2626,7 +2638,7 @@ const bool Item::addAugment(std::string_view augmentName)
 	}
 	if (auto augment = BlackTek::Augments::GetAugment(augmentName); augment)
 	{
-        if (std::ranges::find(*augments, augment) != augments->end())
+		if (std::ranges::any_of(*augments, [&augment](const auto& aug) { return *aug == *augment; }))
 		{
             return false;
         }
@@ -2635,11 +2647,17 @@ const bool Item::addAugment(std::string_view augmentName)
 		defense_modifier_count += augment->defense_mod_count();
 		conversion_modifier_count += augment->conversion_count();
 		reform_modifier_count += augment->reform_count();
+		healing_modifier_count += augment->healing_mod_count();
 		damage_modifiers_count += augment->damage_triggers();
 		origin_modifiers_count += augment->origin_triggers();
 		creature_modifiers_count += augment->creature_triggers();
 		race_modifiers_count += augment->race_triggers();
 		named_modifiers_count += augment->name_count();
+		if (isEquipped())
+		{
+			if (const auto holder = getHoldingPlayer())
+				holder->applyEquippedAugment(augment);
+		}
 		g_itemEvents->fireAugment(std::static_pointer_cast<Item>(shared_from_this()), augment);
 		return true;
 	}
@@ -2660,11 +2678,17 @@ const bool Item::removeAugment(std::shared_ptr<BlackTek::Augment>& augment)
 		defense_modifier_count -= augment->defense_mod_count();
 		conversion_modifier_count -= augment->conversion_count();
 		reform_modifier_count -= augment->reform_count();
+		healing_modifier_count -= augment->healing_mod_count();
 		damage_modifiers_count -= augment->damage_triggers();
 		origin_modifiers_count -= augment->origin_triggers();
 		creature_modifiers_count -= augment->creature_triggers();
 		race_modifiers_count -= augment->race_triggers();
 		named_modifiers_count -= augment->name_count();
+		if (isEquipped())
+		{
+			if (const auto holder = getHoldingPlayer())
+				holder->withdrawEquippedAugment(augment);
+		}
 		g_itemEvents->fireRemoveAugment(std::static_pointer_cast<Item>(shared_from_this()), augment);
 	}
 	return removed;
@@ -2689,6 +2713,7 @@ const bool Item::removeAugment(std::string_view name)
 			defense_modifier_count -= augment->defense_mod_count();
 			conversion_modifier_count -= augment->conversion_count();
 			reform_modifier_count -= augment->reform_count();
+			healing_modifier_count -= augment->healing_mod_count();
 			damage_modifiers_count -= augment->damage_triggers();
 			origin_modifiers_count -= augment->origin_triggers();
 			creature_modifiers_count -= augment->creature_triggers();
@@ -2699,9 +2724,12 @@ const bool Item::removeAugment(std::string_view name)
         return match;
 	});
 
+	const auto holder = isEquipped() ? getHoldingPlayer() : nullptr;
 	const auto self = std::static_pointer_cast<Item>(shared_from_this());
 	for (const auto& augment : removed)
 	{
+		if (holder)
+			holder->withdrawEquippedAugment(augment);
 		g_itemEvents->fireRemoveAugment(self, augment);
 	}
 
