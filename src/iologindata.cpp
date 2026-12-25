@@ -837,30 +837,36 @@ bool IOLoginData::loadPlayer(const PlayerPtr& player, DBResult_ptr result, std::
 	if ((result = db.storeQuery(fmt::format("SELECT `sid`, `pid`, `itemtype`, `count`, `attributes`, `augments`, `skills`, `stats` FROM `player_rewarditems` WHERE `player_id` = {:d} ORDER BY `sid` DESC", player->getGUID()))))
 	{
 		loadItems(itemMap, result);
-		int64_t current_time = time(nullptr);
+		const int64_t current_time = time(nullptr);
 
-		std::set<uint32_t> excludedPids;
-
-		for (ItemMap::const_reverse_iterator it = itemMap.rbegin(), end = itemMap.rend(); it != end; ++it)
+		std::set<int32_t> excludedPids;
+		for (const auto& [sid, pair] : itemMap)
 		{
-			const std::pair<ItemPtr, uint32_t>& pair = it->second;
-			auto& item = pair.first;
-			uint32_t pid = pair.second;
+			const auto& item = pair.first;
+			const int32_t pid = pair.second;
 
-			if (excludedPids.count(pid))
+			if (excludedPids.contains(pid))
 			{
-				excludedPids.insert(it->first);
+				excludedPids.insert(sid);
 				continue;
 			}
 
-			if (auto container = item->getContainer())
+			if (pid == 0 and item->hasAttribute(ITEM_ATTRIBUTE_DATE) and item->getIntAttr(ITEM_ATTRIBUTE_DATE) < current_time)
 			{
-				if (item->getIntAttr(ITEM_ATTRIBUTE_DATE) < current_time)
-				{
-					excludedPids.insert(it->first);
-					continue;
-				}
+				excludedPids.insert(sid);
 			}
+		}
+
+		for (ItemMap::const_reverse_iterator it = itemMap.rbegin(), end = itemMap.rend(); it != end; ++it)
+		{
+			if (excludedPids.contains(it->first))
+			{
+				continue;
+			}
+
+			const std::pair<ItemPtr, int32_t>& pair = it->second;
+			const auto& item = pair.first;
+			const int32_t pid = pair.second;
 
 			if (pid == 0)
 			{
