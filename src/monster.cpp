@@ -316,11 +316,11 @@ void Monster::onCreatureMove(const CreaturePtr& creature, const TilePtr& newTile
 
 					if (dy < 0)
 					{
-						endy += dy;
+						starty = std::min(-dy, mapWalkHeight - 1);
 					}
 					else if (dy > 0)
 					{
-						starty = dy;
+						endy = std::max(0, endy - dy);
 					}
 
 					for (int32_t y = starty; y <= endy; ++y)
@@ -345,11 +345,11 @@ void Monster::onCreatureMove(const CreaturePtr& creature, const TilePtr& newTile
 
 					if (dy < 0)
 					{
-						endy += dy;
+						starty = std::min(-dy, mapWalkHeight - 1);
 					}
 					else if (dy > 0)
 					{
-						starty = dy;
+						endy = std::max(0, endy - dy);
 					}
 
 					for (int32_t y = starty; y <= endy; ++y)
@@ -714,20 +714,27 @@ bool Monster::searchTarget(TargetSearchType_t searchType /*= TARGETSEARCH_DEFAUL
 	}
 	else
 	{
-		CreaturePtr target = nullptr;
-		bool valid = false;
-		do
+		const bool requireAttackRange = (searchType == TARGETSEARCH_ATTACKRANGE);
+		std::vector<CreaturePtr> candidates;
+		candidates.reserve(targetList.size());
+
+		for (const auto& weakCreature : targetList)
 		{
-			auto& selection = targetList[uniform_random(0, targetList.size() - 1)];
-			CreaturePtr creature = selection.lock();
-			valid = (creature and getFollowCreature() != creature and canTarget(creature));
-			if (valid) 
-			{
-				return selectTarget(creature);
-			}
-		} while (valid = false);
+			CreaturePtr creature = weakCreature.lock();
+			if (not creature or getFollowCreature() == creature or not canTarget(creature))
+				continue;
+
+			if (requireAttackRange and not canUseAttack(myPos, creature))
+				continue;
+
+			candidates.push_back(std::move(creature));
+		}
+
+		if (not candidates.empty())
+		{
+			return selectTarget(candidates[uniform_random(0, candidates.size() - 1)]);
+		}
 	}
-	BlackTek::Console::Warn("Monster::searchTarget: random target selection fell through without a valid target ({})", getName());
 	return false;
 }
 
@@ -747,8 +754,13 @@ void Monster::onFollowCreatureComplete(const CreatureConstPtr& creature)
 			if (hasFollowPath) {
 				targetList.insert(targetList.begin(), target);
 			}
-			else if (!isSummon()) {
+			else if (not isSummon())
+			{
 				targetList.push_back(target);
+			}
+			else if (target)
+			{
+				targetSet.erase(target);
 			}
 		}
 	}
@@ -1714,9 +1726,9 @@ void Monster::fleeFromTarget(const Position& target_position, Direction& directi
 		return;
 	}
 
-	if (canWalkTo(monster_position, escape_list[THIRD_ENTRY]))
+	if (canWalkTo(monster_position, escape_three))
 	{
-		direction = escape_list[THIRD_ENTRY];
+		direction = escape_three;
 		return;
 	}
 }
