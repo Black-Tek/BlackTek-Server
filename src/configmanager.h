@@ -40,10 +40,11 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
+#include <shared_mutex>
 #include <string>
 #include <tuple>
 #include <vector>
-#include <cstdint>
 
 using ExperienceStages = std::vector<std::tuple<uint32_t, uint32_t, float>>;
 
@@ -235,7 +236,8 @@ public:
     bool Reload();
 
     const std::string& GetString(StringConfig what) const;
-    int32_t            GetNumber(IntegerConfig what) const;
+	[[nodiscard]] std::string	GetStringCopy(StringConfig what) const;
+	int32_t						GetNumber(IntegerConfig what) const;
     bool               GetBoolean(BooleanConfig what) const;
     float              GetExperienceStage(uint32_t level) const;
     float              GetFloat(FloatConfig what) const;
@@ -253,4 +255,5 @@ private:
 
     ExperienceStages expStages = {};
     bool loaded = false;
+	mutable std::shared_mutex configMutex;
 };

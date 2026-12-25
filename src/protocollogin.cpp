@@ -88,8 +88,25 @@ void ProtocolLogin::getCharacterList(const std::string& accountName, const std::
 		return;
 	}
 
+	std::string resolvedAccountName = accountName;
+	std::string resolvedPassword = password;
+	if (resolvedAccountName.empty() and resolvedPassword.empty())
+	{
+		if (g_config.GetBoolean(ConfigManager::ENABLE_ACCOUNT_MANAGER) and g_config.GetBoolean(ConfigManager::ENABLE_NO_PASS_LOGIN))
+		{
+			resolvedAccountName = g_config.GetString(ConfigManager::ACCOUNT_MANAGER_AUTH);
+			resolvedPassword = resolvedAccountName;
+		}
+		else
+		{
+			disconnectClient("Invalid account name.", version);
+			return;
+		}
+	}
+
 	Account account;
-	if (!IOLoginData::loginserverAuthentication(accountName, password, account)) {
+	if (not IOLoginData::loginserverAuthentication(resolvedAccountName, resolvedPassword, account))
+	{
 		disconnectClient("Account name or password is not correct.", version);
 		return;
 	}
@@ -223,17 +240,13 @@ void ProtocolLogin::onRecvFirstMessage(NetworkMessage& msg)
 	const bool accountNameEmpty = accountName.empty();
 	const bool passwordEmpty = password.empty();
 
-	const bool m_enabled = g_config.GetBoolean(ConfigManager::ENABLE_ACCOUNT_MANAGER);
-	const bool quick_pass = g_config.GetBoolean(ConfigManager::ENABLE_NO_PASS_LOGIN);
-	const auto& quick_auth = g_config.GetString(ConfigManager::ACCOUNT_MANAGER_AUTH);
-
-	if (accountNameEmpty and passwordEmpty and m_enabled and quick_pass) {
-		accountName = quick_auth;
-		password = quick_auth;
-	} else if (accountNameEmpty) {
+	if (accountNameEmpty and not passwordEmpty)
+	{
 		disconnectClient("Invalid account name.", version);
 		return;
-	} else if (passwordEmpty) {
+	}
+	else if (passwordEmpty and not accountNameEmpty)
+	{
 		disconnectClient("Invalid password.", version);
 		return;
 	}

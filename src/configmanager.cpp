@@ -126,8 +126,12 @@ bool ConfigManager::Load()
     auto scriptsTbl  = SafeParseFile("config/scripts.toml");
     auto storeTbl    = SafeParseFile("config/store.toml");
     auto zonesTbl    = SafeParseFile("config/zones.toml");
+	auto newExpStages = LoadExperienceStages();
+	newExpStages.shrink_to_fit();
 
-    // -------------------------------------------------------------------------
+	std::unique_lock<std::shared_mutex> lock(configMutex);
+
+	// -------------------------------------------------------------------------
     // One-time settings: only loaded on the first call to Load().
     // Command-line overrides (SetString/SetNumber) applied before Load() are
     // preserved by skipping empty/zero values below.
@@ -351,10 +355,9 @@ bool ConfigManager::Load()
     integers[STORE_COIN_PACKAGE_SIZE] = static_cast<int32_t>(storeTbl["store"]["coin_package_size"].value_or(int64_t{25}));
 
     // Experience stages
-    expStages = LoadExperienceStages();
-    expStages.shrink_to_fit();
+	expStages = std::move(newExpStages);
 
-    loaded = true;
+	loaded = true;
     return true;
 }
 
@@ -372,108 +375,129 @@ static std::string dummy_str;
 
 const std::string& ConfigManager::GetString(StringConfig what) const
 {
+	std::shared_lock<std::shared_mutex> lock(configMutex);
 	const auto index = static_cast<size_t>(what);
 	if (index >= strings.size())
 	{
 		BlackTek::Console::Warn("[ConfigManager::GetString] Accessing invalid index: {}", index);
 		return dummy_str;
-    }
+	}
+	return strings[index];
+}
+
+std::string ConfigManager::GetStringCopy(StringConfig what) const
+{
+	std::shared_lock<std::shared_mutex> lock(configMutex);
+	const auto index = static_cast<size_t>(what);
+	if (index >= strings.size())
+	{
+		BlackTek::Console::Warn("[ConfigManager::GetStringCopy] Accessing invalid index: {}", index);
+		return {};
+	}
 	return strings[index];
 }
 
 int32_t ConfigManager::GetNumber(IntegerConfig what) const
 {
+	std::shared_lock<std::shared_mutex> lock(configMutex);
 	const auto index = static_cast<size_t>(what);
 	if (index >= integers.size())
 	{
 		BlackTek::Console::Warn("[ConfigManager::GetNumber] Accessing invalid index: {}", index);
 		return 0;
-    }
+	}
 	return integers[index];
 }
 
 bool ConfigManager::GetBoolean(BooleanConfig what) const
 {
+	std::shared_lock<std::shared_mutex> lock(configMutex);
 	const auto index = static_cast<size_t>(what);
 	if (index >= booleans.size())
 	{
 		BlackTek::Console::Warn("[ConfigManager::GetBoolean] Accessing invalid index: {}", index);
 		return false;
-    }
+	}
 	return booleans[index];
 }
 
 float ConfigManager::GetExperienceStage(uint32_t level) const
 {
-    auto it = std::ranges::find_if(expStages, [level](const auto& stage)
-    {
-        auto&& [minLevel, maxLevel, multiplier] = stage;
-        return level >= minLevel and level <= maxLevel;
-    });
+	std::shared_lock<std::shared_mutex> lock(configMutex);
+	auto it = std::ranges::find_if(expStages, [level](const auto& stage)
+	{
+		auto&& [minLevel, maxLevel, multiplier] = stage;
+		return level >= minLevel and level <= maxLevel;
+	});
 
-    if (it == expStages.end())
-    {
-        return static_cast<float>(GetNumber(ConfigManager::RATE_EXPERIENCE));
-    }
+	if (it == expStages.end())
+	{
+		return static_cast<float>(integers[RATE_EXPERIENCE]);
+	}
 
-    return std::get<2>(*it);
+	return std::get<2>(*it);
 }
 
 float ConfigManager::GetFloat(FloatConfig what) const
 {
+	std::shared_lock<std::shared_mutex> lock(configMutex);
 	const auto index = static_cast<size_t>(what);
 	if (index >= floats.size())
 	{
 		BlackTek::Console::Warn("[ConfigManager::GetFloat] Accessing invalid index: {}", index);
 		return 0.0f;
-    }
+	}
 	return floats[index];
 }
 
 bool ConfigManager::SetString(StringConfig what, std::string_view value)
 {
+	std::unique_lock<std::shared_mutex> lock(configMutex);
 	const auto index = static_cast<size_t>(what);
 	if (index >= strings.size())
 	{
 		BlackTek::Console::Warn("[ConfigManager::SetString] Accessing invalid index: {}", index);
 		return false;
-    }
+	}
 	strings[index] = value;
 	return true;
 }
 
 bool ConfigManager::SetNumber(IntegerConfig what, int32_t value)
 {
+	std::unique_lock<std::shared_mutex> lock(configMutex);
 	const auto index = static_cast<size_t>(what);
 	if (index >= integers.size())
 	{
 		BlackTek::Console::Warn("[ConfigManager::SetNumber] Accessing invalid index: {}", index);
 		return false;
-    }
+	}
 	integers[index] = value;
 	return true;
 }
 
 bool ConfigManager::SetBoolean(BooleanConfig what, bool value)
 {
+	std::unique_lock<std::shared_mutex> lock(configMutex);
 	const auto index = static_cast<size_t>(what);
 	if (index >= booleans.size())
 	{
 		BlackTek::Console::Warn("[ConfigManager::SetBoolean] Accessing invalid index: {}", index);
 		return false;
-    }
+	}
 	booleans[index] = value;
 	return true;
 }
 
 bool ConfigManager::SetFloat(FloatConfig what, float value)
 {
+	std::unique_lock<std::shared_mutex> lock(configMutex);
 	const auto index = static_cast<size_t>(what);
 	if (index >= floats.size())
 	{
 		BlackTek::Console::Warn("[ConfigManager::SetFloat] Accessing invalid index: {}", index);
 		return false;
-    }
+	}
 	floats[index] = value;
 	return true;
 }

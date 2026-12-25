@@ -67,7 +67,7 @@ void ProtocolStatus::onRecvFirstMessage(NetworkMessage& msg)
 	if (not remoteAddress.is_unspecified() and not remoteAddress.is_loopback())
 	{
 		const std::string ipStr = remoteAddress.to_string();
-		if (ipStr != g_config.GetString(ConfigManager::IP) and ipStr != g_config.GetString(ConfigManager::IPV6))
+		if (ipStr != g_config.GetStringCopy(ConfigManager::IP) and ipStr != g_config.GetStringCopy(ConfigManager::IPV6))
 		{
 			const auto it = ipConnectMap.find(remoteAddress);
 			if (it != ipConnectMap.end() and (OTSYS_TIME() < (it->second + g_config.GetNumber(ConfigManager::STATUSQUERY_TIMEOUT))))
