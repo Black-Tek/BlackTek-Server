@@ -3864,8 +3864,9 @@ void ProtocolGame::RemoveTileCreature(NetworkMessage& msg, const CreatureConstPt
 	if (stackpos < 10)
 	{
 		RemoveTileThing(msg, pos, stackpos);
+		return;
 	}
-	
+
 	msg.add(ServerCode::RemoveTileThing);
 	msg.add<SpecialCode>(SpecialCode::End);
 	msg.add<uint32_t>(creature->getID());
