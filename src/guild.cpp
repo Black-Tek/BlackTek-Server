@@ -104,17 +104,13 @@ bool Guild::addWar(uint32_t guildId, GuildWar& war)
 	if (isInWar(guildId))
 		return false;
 
-	m_mGuildWars.emplace(guildId, std::move(war));
+	m_mGuildWars.insert_or_assign(guildId, std::move(war));
 	return true;
 }
 
 bool Guild::removeWar(uint32_t guildId)
 {
-	if (!isInWar(guildId))
-		return false;
-
-	m_mGuildWars.erase(guildId);
-	return true;
+	return m_mGuildWars.erase(guildId) > 0;
 }
 
 bool Guild::isWarActive(const GuildWar* war) {
@@ -156,7 +152,7 @@ bool Guild::isInAnyWar()
 bool IOGuild::loadGuilds()
 {
 	Database& db = Database::getInstance();
-	auto result = db.storeQuery("SELECT `id`, `name`, `balance` FROM `guilds`");
+	auto result = db.storeQuery("SELECT `id`, `name`, `balance`, `motd` FROM `guilds`");
 	if (!result) {
 		return false;
 	}
@@ -165,9 +161,11 @@ bool IOGuild::loadGuilds()
 		uint32_t guildId = result->getNumber<uint32_t>("id");
 		auto name = result->getString("name");
 		uint64_t guildBalance = result->getNumber<uint64_t>("balance");
+		std::string motd{ result->getString("motd") };
 
 		auto guild = std::make_shared<Guild>(guildId, name);
 		guild->setGuildBankBalance(guildBalance);
+		guild->setMotd(motd);
 
 		// Load Ranks
 		auto rankResult = db.storeQuery(fmt::format(
@@ -193,12 +191,15 @@ bool IOGuild::loadGuilds()
 Guild_ptr IOGuild::loadGuild(uint32_t guildId)
 {
 	Database& db = Database::getInstance();
-	if (DBResult_ptr result = db.storeQuery(fmt::format("SELECT `name`, `balance` FROM `guilds` WHERE `id` = {:d}", guildId))) {
+	if (DBResult_ptr result = db.storeQuery(fmt::format("SELECT `name`, `balance`, `motd` FROM `guilds` WHERE `id` = {:d}", guildId)))
+	{
 		auto name = result->getString("name");
 		uint64_t guildBalance = result->getNumber<uint64_t>("balance");
+		std::string motd{ result->getString("motd") };
 
 		const auto& guild = std::make_shared<Guild>(guildId, name);
 		guild->setGuildBankBalance(guildBalance);
+		guild->setMotd(motd);
 
 		if ((result = db.storeQuery(fmt::format("SELECT `id`, `name`, `level` FROM `guild_ranks` WHERE `guild_id` = {:d}", guildId)))) {
 			do {
@@ -252,8 +253,8 @@ void IOGuild::getWarList(const Guild_ptr& guild)
 		GuildWar war;
 		war.id = result->getNumber<uint32_t>("id");
 		war.status = result->getNumber<uint8_t>("status");
-		war.frags = result->getNumber<uint8_t>("frags");
-		war.fragsToEnd = result->getNumber<uint8_t>("frags_to_end");
+		war.frags = result->getNumber<uint32_t>("frags");
+		war.fragsToEnd = result->getNumber<uint32_t>("frags_to_end");
 		war.started = result->getNumber<uint64_t>("started");
 		war.ended = result->getNumber<uint64_t>("ended");
 

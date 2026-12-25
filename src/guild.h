@@ -55,10 +55,10 @@ enum WarStatus : uint8_t {
 };
 
 struct GuildWar {
-	uint32_t id = 0;
-	uint8_t status = 0;
-	uint8_t frags = 0;
-	uint8_t fragsToEnd = 0;
+	uint32_t	id = 0;
+	uint8_t		status = 0;
+	uint32_t	frags = 0;
+	uint32_t	fragsToEnd = 0;
 
 	time_t started = 0;
 	time_t ended = 0;
