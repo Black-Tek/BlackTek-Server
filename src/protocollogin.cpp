@@ -252,8 +252,16 @@ void ProtocolLogin::onRecvFirstMessage(NetworkMessage& msg)
 	}
 
 	// read authenticator token and stay logged in flag from last 128 bytes
-	msg.skipBytes((msg.getLength() - 128) - msg.getBufferPosition());
-	if (!Protocol::RSA_decrypt(msg)) {
+	const int32_t remainingBytes = static_cast<int32_t>(msg.getLength()) - static_cast<int32_t>(msg.getBufferPosition());
+	if (remainingBytes < 128)
+	{
+		disconnectClient("Invalid authentication token.", version);
+		return;
+	}
+
+	msg.skipBytes(static_cast<int16_t>(remainingBytes - 128));
+	if (not Protocol::RSA_decrypt(msg))
+	{
 		disconnectClient("Invalid authentication token.", version);
 		return;
 	}

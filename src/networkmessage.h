@@ -100,7 +100,13 @@ class NetworkMessage
 
 		// skips count unknown/unused bytes in an incoming message
 		void skipBytes(int16_t count) {
-			info.position += count;
+			const int32_t nextPos = static_cast<int32_t>(info.position) + count;
+			if (nextPos < 0 or nextPos > NETWORKMESSAGE_MAXSIZE)
+			{
+				info.overrun = true;
+				return;
+			}
+			info.position = static_cast<MsgSize_t>(nextPos);
 		}
 
 		// simply write functions for outgoing message
