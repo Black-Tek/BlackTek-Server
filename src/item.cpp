@@ -796,7 +796,7 @@ void Item::setAccessList(std::string_view textlist)
 
 bool Item::getAccessList(std::string& list) const
 {
-	if (not house)
+	if (not house or not accessList)
 		return false;
 
 	accessList->getList(list);

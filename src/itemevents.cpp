@@ -294,8 +294,10 @@ ReturnValue BlackTek::ItemEvents::Defaults::DeEquipItem(const ItemEvent*, const 
 	const ItemType& it = Item::items[item->getID()];
 	if (it.transformDeEquipTo != 0)
 	{
-		g_game.transformItem(item, it.transformDeEquipTo);
-		g_game.startDecay(item);
+		if (auto newItem = g_game.transformItem(item, it.transformDeEquipTo))
+		{
+			g_game.startDecay(newItem);
+		}
 	}
 
 	if (not it.abilities)
@@ -651,11 +653,9 @@ bool ItemEvents::AddRegistration(ItemEvent& definition)
 		return false;
 	}
 
-	if ((definition.hook == BlackTek::ItemEvents::HookType::OnEquip or definition.hook == BlackTek::ItemEvents::HookType::OnDeEquip) and definition.slot == SLOTP_WHEREEVER and not definition.itemIds.empty())
-		definition.slot = Item::items.getItemType(definition.itemIds.front()).slotPosition;
-
 	const auto hookIdx = static_cast<size_t>(definition.hook);
 	const uint32_t selectMask = BlackTek::ItemEvents::IsSlotSelected(definition.hook) ? definition.slot : BlackTek::ItemEvents::AnySlot;
+	const bool isTileItemHook = definition.tileItem and (definition.hook == BlackTek::ItemEvents::HookType::OnAddItem or definition.hook == BlackTek::ItemEvents::HookType::OnRemoveItem);
 	bool registered = false;
 
 	for (auto id : definition.itemIds)
@@ -672,10 +672,37 @@ bool ItemEvents::AddRegistration(ItemEvent& definition)
 		if (definition.hook == BlackTek::ItemEvents::HookType::OnUseAsWeapon)
 			applyWeaponConfig(definition, id);
 
-		const bool isTileItemHook = definition.tileItem
-			and (definition.hook == BlackTek::ItemEvents::HookType::OnAddItem or definition.hook == BlackTek::ItemEvents::HookType::OnRemoveItem);
+		uint32_t itemSelectMask = selectMask;
+		if ((definition.hook == BlackTek::ItemEvents::HookType::OnEquip or definition.hook == BlackTek::ItemEvents::HookType::OnDeEquip) and definition.slot == SLOTP_WHEREEVER)
+		{
+			itemSelectMask = Item::items.getItemType(id).slotPosition;
+		}
 
 		BlackTek::ItemEvents::RefIndex& refs = isTileItemHook ? tile_item_refs : item_refs;
+		const uint64_t key = BlackTek::ItemEvents::PackKey(id, definition.hook);
+
+		if (const auto* existing = refs.Find(key))
+		{
+			for (const auto& ref : *existing)
+			{
+				if (ref.select_mask == itemSelectMask)
+				{
+					BlackTek::Console::Warn("ItemEvents::addEvent: Duplicate registered item event found for id {}", id);
+					break;
+				}
+			}
+		}
+
+		refs.Add(key, BlackTek::ItemEvents::EventRef{ &definition, itemSelectMask });
+		(isTileItemHook ? tile_item_hook_masks : item_hook_masks).Set(id, definition.hook);
+		++hook_counts[hookIdx];
+		++(isTileItemHook ? tile_item_hook_counts : item_hook_counts)[hookIdx];
+		registered = true;
+	}
+
+	for (auto id : definition.actionIds)
+	{
+		BlackTek::ItemEvents::RefIndex& refs = isTileItemHook ? tile_item_action_refs : action_refs;
 		const uint64_t key = BlackTek::ItemEvents::PackKey(id, definition.hook);
 
 		if (const auto* existing = refs.Find(key))
@@ -691,39 +718,17 @@ bool ItemEvents::AddRegistration(ItemEvent& definition)
 		}
 
 		refs.Add(key, BlackTek::ItemEvents::EventRef{ &definition, selectMask });
-		(isTileItemHook ? tile_item_hook_masks : item_hook_masks).Set(id, definition.hook);
 		++hook_counts[hookIdx];
-		++(isTileItemHook ? tile_item_hook_counts : item_hook_counts)[hookIdx];
-		registered = true;
-	}
-
-	for (auto id : definition.actionIds)
-	{
-		const uint64_t key = BlackTek::ItemEvents::PackKey(id, definition.hook);
-
-		if (const auto* existing = action_refs.Find(key))
-		{
-			for (const auto& ref : *existing)
-			{
-				if (ref.select_mask == selectMask)
-				{
-					BlackTek::Console::Warn("ItemEvents::addEvent: Duplicate registered item event found for id {}", id);
-					break;
-				}
-			}
-		}
-
-		action_refs.Add(key, BlackTek::ItemEvents::EventRef{ &definition, selectMask });
-		++hook_counts[hookIdx];
-		++action_hook_counts[hookIdx];
+		++(isTileItemHook ? tile_item_action_hook_counts : action_hook_counts)[hookIdx];
 		registered = true;
 	}
 
 	for (auto id : definition.uniqueIds)
 	{
+		BlackTek::ItemEvents::RefIndex& refs = isTileItemHook ? tile_item_unique_refs : unique_refs;
 		const uint64_t key = BlackTek::ItemEvents::PackKey(id, definition.hook);
 
-		if (const auto* existing = unique_refs.Find(key))
+		if (const auto* existing = refs.Find(key))
 		{
 			for (const auto& ref : *existing)
 			{
@@ -735,9 +740,9 @@ bool ItemEvents::AddRegistration(ItemEvent& definition)
 			}
 		}
 
-		unique_refs.Add(key, BlackTek::ItemEvents::EventRef{ &definition, selectMask });
+		refs.Add(key, BlackTek::ItemEvents::EventRef{ &definition, selectMask });
 		++hook_counts[hookIdx];
-		++unique_hook_counts[hookIdx];
+		++(isTileItemHook ? tile_item_unique_hook_counts : unique_hook_counts)[hookIdx];
 		registered = true;
 	}
 
@@ -775,7 +780,9 @@ void ItemEvents::RebuildIndexes()
 	item_refs.Clear();
 	tile_item_refs.Clear();
 	action_refs.Clear();
+	tile_item_action_refs.Clear();
 	unique_refs.Clear();
+	tile_item_unique_refs.Clear();
 	position_refs.Clear();
 	category_refs.Clear();
 
@@ -786,7 +793,9 @@ void ItemEvents::RebuildIndexes()
 	item_hook_counts = {};
 	tile_item_hook_counts = {};
 	action_hook_counts = {};
+	tile_item_action_hook_counts = {};
 	unique_hook_counts = {};
+	tile_item_unique_hook_counts = {};
 	position_hook_counts = {};
 	category_hook_counts = {};
 
@@ -975,6 +984,26 @@ const ItemEvent* ItemEvents::getPositionEvent(const Position& pos, BlackTek::Ite
 
 const ItemEvent* ItemEvents::getTileItemEvent(const ItemConstPtr& item, BlackTek::ItemEvents::HookType hook)
 {
+	const auto hookIndex = static_cast<size_t>(hook);
+
+	if (tile_item_unique_hook_counts[hookIndex] != 0 and item->hasAttribute(ITEM_ATTRIBUTE_UNIQUEID))
+	{
+		if (const auto* refs = tile_item_unique_refs.Find(BlackTek::ItemEvents::PackKey(item->getUniqueId(), hook)))
+		{
+			if (const auto* event = BlackTek::ItemEvents::SelectEvent(*refs, BlackTek::ItemEvents::AnySlot))
+				return event;
+		}
+	}
+
+	if (tile_item_action_hook_counts[hookIndex] != 0 and item->hasAttribute(ITEM_ATTRIBUTE_ACTIONID))
+	{
+		if (const auto* refs = tile_item_action_refs.Find(BlackTek::ItemEvents::PackKey(item->getActionId(), hook)))
+		{
+			if (const auto* event = BlackTek::ItemEvents::SelectEvent(*refs, BlackTek::ItemEvents::AnySlot))
+				return event;
+		}
+	}
+
 	const uint16_t itemId = item->getID();
 
 	if (tile_item_hook_masks.Test(itemId, hook))
@@ -1126,10 +1155,17 @@ uint32_t ItemEvents::onCreatureMove(const CreaturePtr& creature, const TilePtr& 
 		return stackItemId.has_value() and item_hook_masks.Test(*stackItemId, type);
 	};
 
+	std::vector<ItemPtr> snapshot;
+	snapshot.reserve(tile->getStackSize());
 	for (const size_t index : std::views::iota(size_t{ 0 }, tile->getStackSize()) | std::views::filter(wantsHook))
 	{
 		if (const auto& tileItem = tile->getGameModelAt(index).item)
-			ret &= fireStep(creature, tileItem, pos, type);
+			snapshot.push_back(tileItem);
+	}
+
+	for (const auto& tileItem : snapshot)
+	{
+		ret &= fireStep(creature, tileItem, pos, type);
 	}
 
 	return ret;
@@ -1148,16 +1184,27 @@ uint32_t ItemEvents::onItemMove(const ItemPtr& item, const TilePtr& tile, bool i
 	uint32_t ret = (position_hook_counts[hookIndex] != 0) ? fireGroundAddRemItem(item, pos, type) : 1;
 	ret &= fireAddRemItem(item, nullptr, pos, type);
 
-	const auto wantsTileItemHook = [this, &tile, type](size_t index)
+	const bool filterById = (tile_item_unique_hook_counts[hookIndex] | tile_item_action_hook_counts[hookIndex]) == 0;
+	const auto wantsTileItemHook = [this, &tile, type, filterById](size_t index)
 	{
+		if (not filterById)
+			return true;
+
 		const std::optional<uint16_t> stackItemId = tile->getItemIdAt(index);
 		return stackItemId.has_value() and tile_item_hook_masks.Test(*stackItemId, type);
 	};
 
+	std::vector<ItemPtr> snapshot;
+	snapshot.reserve(tile->getStackSize());
 	for (const size_t index : std::views::iota(size_t{ 0 }, tile->getStackSize()) | std::views::filter(wantsTileItemHook))
 	{
 		if (const auto& tileItem = tile->getGameModelAt(index).item; tileItem and tileItem != item)
-			ret &= fireTileItemAddRem(item, tileItem, pos, type);
+			snapshot.push_back(tileItem);
+	}
+
+	for (const auto& tileItem : snapshot)
+	{
+		ret &= fireTileItemAddRem(item, tileItem, pos, type);
 	}
 
 	return ret;
@@ -2503,9 +2550,19 @@ bool ItemEvents::useItemEx(const PlayerPtr& player, const Position& fromPos, con
 		? getUseTarget(player, creature, toPos, toStackPos)
 		: rune->getTarget(player, creature, toPos, toStackPos);
 
-	const bool used = event
-		? event->executeUse(player, item, fromPos, useTarget, toPos, isHotkey)
-		: rune->executeUse(player, item, fromPos, useTarget, toPos, isHotkey);
+	bool used = false;
+	if (event)
+	{
+		if (event->isScripted())
+			used = event->executeUse(player, item, fromPos, useTarget, toPos, isHotkey);
+
+		else if (event->actionFunction)
+			used = event->actionFunction(player, item, fromPos, useTarget, toPos, isHotkey);
+	}
+	else
+	{
+		used = rune->executeUse(player, item, fromPos, useTarget, toPos, isHotkey);
+	}
 
 	if (used)
 		return true;

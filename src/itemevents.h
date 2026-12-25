@@ -371,7 +371,9 @@ class ItemEvents final : public BaseEvents
 		BlackTek::ItemEvents::RefIndex item_refs;
 		BlackTek::ItemEvents::RefIndex tile_item_refs;
 		BlackTek::ItemEvents::RefIndex action_refs;
+		BlackTek::ItemEvents::RefIndex tile_item_action_refs;
 		BlackTek::ItemEvents::RefIndex unique_refs;
+		BlackTek::ItemEvents::RefIndex tile_item_unique_refs;
 		BlackTek::ItemEvents::RefIndex position_refs;
 		BlackTek::ItemEvents::RefIndex category_refs;
 
@@ -384,7 +386,9 @@ class ItemEvents final : public BaseEvents
 		BlackTek::ItemEvents::HookCounts item_hook_counts{};
 		BlackTek::ItemEvents::HookCounts tile_item_hook_counts{};
 		BlackTek::ItemEvents::HookCounts action_hook_counts{};
+		BlackTek::ItemEvents::HookCounts tile_item_action_hook_counts{};
 		BlackTek::ItemEvents::HookCounts unique_hook_counts{};
+		BlackTek::ItemEvents::HookCounts tile_item_unique_hook_counts{};
 		BlackTek::ItemEvents::HookCounts position_hook_counts{};
 
 		LuaScriptInterface scriptInterface { "ItemEvent Interface" };
