@@ -1346,12 +1346,12 @@ namespace Zones
                             }
                             else if (const auto& monster = creature->getMonster())
                             {
-                                if (trigger == SpawnTrigger::Death)
-                                {
-                                    auto it = std::find_if(active_creatures.begin(), active_creatures.end(), [&](const auto& kv) { return kv.first == monster->getID(); });
+								if (trigger == SpawnTrigger::Death or trigger == SpawnTrigger::Despawn)
+								{
+									auto it = std::find_if(active_creatures.begin(), active_creatures.end(), [&](const auto& kv) { return kv.first == monster->getID(); });
 
-                                    if (it != active_creatures.end())
-                                    {
+									if (it != active_creatures.end())
+									{
                                         bool isMaster = (monster->getID() == master_creature_id);
                                         auto entry    = it->second;
                                         active_creatures.erase(it);
@@ -1364,9 +1364,9 @@ namespace Zones
                                         if (active_creatures.empty() and not bossCycleEnded)
                                             bossCycleEnded = true;
                                     }
-                                }
-                            }
-                            cb();
+								}
+							}
+							cb();
                         };
                     }
                 };
@@ -1473,12 +1473,12 @@ namespace Zones
                             }
                             else if (const auto& monster = creature->getMonster())
                             {
-                                if (trigger == SpawnTrigger::Death)
-                                {
-                                    auto it = std::find_if(active_creatures.begin(), active_creatures.end(), [&](const auto& kv) { return kv.first == monster->getID(); });
+								if (trigger == SpawnTrigger::Death or trigger == SpawnTrigger::Despawn)
+								{
+									auto it = std::find_if(active_creatures.begin(), active_creatures.end(), [&](const auto& kv) { return kv.first == monster->getID(); });
 
-                                    if (it != active_creatures.end())
-                                    {
+									if (it != active_creatures.end())
+									{
                                         bool isMaster = (monster->getID() == master_creature_id);
                                         auto entry    = it->second;
                                         active_creatures.erase(it);
@@ -1491,9 +1491,9 @@ namespace Zones
                                         if (active_creatures.empty() and not bossCycleEnded)
                                             bossCycleEnded = true;
                                     }
-                                }
-                            }
-                            cb();
+								}
+							}
+							cb();
                         };
                     }
                 };
@@ -1598,12 +1598,12 @@ namespace Zones
                             }
                             else if (const auto& monster = creature->getMonster())
                             {
-                                if (trigger == SpawnTrigger::Death)
-                                {
-                                    auto it = std::find_if(active_creatures.begin(), active_creatures.end(), [&](const auto& kv) { return kv.first == monster->getID(); });
+								if (trigger == SpawnTrigger::Death or trigger == SpawnTrigger::Despawn)
+								{
+									auto it = std::find_if(active_creatures.begin(), active_creatures.end(), [&](const auto& kv) { return kv.first == monster->getID(); });
 
-                                    if (it != active_creatures.end())
-                                    {
+									if (it != active_creatures.end())
+									{
                                         bool isMaster = (monster->getID() == master_creature_id);
                                         auto entry    = it->second;
                                         active_creatures.erase(it);
@@ -1626,9 +1626,9 @@ namespace Zones
                                             }
                                         }
                                     }
-                                }
-                            }
-                            cb();
+								}
+							}
+							cb();
                         };
                     }
                 };
@@ -1736,12 +1736,12 @@ namespace Zones
                             }
                             else if (const auto& monster = creature->getMonster())
                             {
-                                if (trigger == SpawnTrigger::Death)
-                                {
-                                    auto it = std::find_if(active_creatures.begin(), active_creatures.end(), [&](const auto& kv) { return kv.first == monster->getID(); });
+								if (trigger == SpawnTrigger::Death or trigger == SpawnTrigger::Despawn)
+								{
+									auto it = std::find_if(active_creatures.begin(), active_creatures.end(), [&](const auto& kv) { return kv.first == monster->getID(); });
 
-                                    if (it != active_creatures.end())
-                                    {
+									if (it != active_creatures.end())
+									{
                                         bool isMaster = (monster->getID() == master_creature_id);
                                         auto entry    = it->second;
                                         active_creatures.erase(it);
@@ -1754,9 +1754,9 @@ namespace Zones
                                         if (active_creatures.empty() and not bossCycleEnded)
                                             bossCycleEnded = true;
                                     }
-                                }
-                            }
-                            cb();
+								}
+							}
+							cb();
                         };
                     }
                 };
@@ -1780,32 +1780,32 @@ namespace Zones
 
         while (Active())
         {
-            co_await EventAwaiter
-            {
-                [&](auto cb)
-                {
-                    onTrigger = [&, cb](CreaturePtr creature, SpawnTrigger trigger)
-                    {
-                        if (not creature->getPlayer() and trigger == SpawnTrigger::Death)
-                        {
-                            auto it = std::find_if(active_creatures.begin(), active_creatures.end(), [&](const auto& kv) { return kv.first == creature->getID(); });
+			co_await EventAwaiter
+			{
+				[&](auto cb)
+			{
+				onTrigger = [&, cb](CreaturePtr creature, SpawnTrigger trigger)
+				{
+					if (not creature->getPlayer() and (trigger == SpawnTrigger::Death or trigger == SpawnTrigger::Despawn))
+					{
+						auto it = std::find_if(active_creatures.begin(), active_creatures.end(), [&](const auto& kv) { return kv.first == creature->getID(); });
 
-                            if (it != active_creatures.end())
-                            {
-                                auto entry = it->second;
-                                active_creatures.erase(it);
-                                if (entry->interval > 0)
-                                    DelaySpawn(entry->interval, entry, false);
-                            }
-                        }
-                        cb();
-                    };
-                }
-            };
-        }
-    }
+						if (it != active_creatures.end())
+						{
+							auto entry = it->second;
+							active_creatures.erase(it);
+							if (entry->interval > 0)
+								DelaySpawn(entry->interval, entry, false);
+						}
+					}
+					cb();
+				};
+			}
+			};
+		}
+	}
 
-    SpawnCoroTask Zone::RunNpcRelative()
+	SpawnCoroTask Zone::RunNpcRelative()
     {
 		DriverGuard driverGuard{ *this };
 		config.set(static_cast<size_t>(ConfigFlag::Active));
@@ -1836,9 +1836,9 @@ namespace Zones
                                 players.erase(std::remove(players.begin(), players.end(), player), players.end());
                             }
                         }
-                        else if (not creature->getPlayer() and trigger == SpawnTrigger::Death)
-                        {
-                            auto it = std::find_if(active_creatures.begin(), active_creatures.end(), [&](const auto& kv) { return kv.first == creature->getID(); });
+						else if (not creature->getPlayer() and (trigger == SpawnTrigger::Death or trigger == SpawnTrigger::Despawn))
+						{
+							auto it = std::find_if(active_creatures.begin(), active_creatures.end(), [&](const auto& kv) { return kv.first == creature->getID(); });
 
                             if (it != active_creatures.end())
                             {
@@ -1848,8 +1848,8 @@ namespace Zones
                                 if (entry->interval > 0)
                                     DelaySpawn(entry->interval, entry, false);
                             }
-                        }
-                        cb();
+						}
+						cb();
                     };
                 }
             };
@@ -1889,24 +1889,42 @@ namespace Zones
         return zone_pool.TryGetMutable(zone_registry[id]);
     }
 
-    std::optional<ZoneHandle> ZoneManager::GetZoneByName(const std::string& name)
-    {
-        auto it = name_registry.find(name);
-        return (it != name_registry.end()) ? std::optional<ZoneHandle>(it->second) : std::nullopt;
-    }
+	void ZoneManager::TriggerZoneById(int zoneId, const CreaturePtr& creature, SpawnTrigger trigger, const ZoneOverlay* excludeOverlay)
+	{
+		Zone* zone = GetZone(zoneId);
 
-    std::vector<int> ZoneManager::GetZonesByPosition(const Position& position)
-    {
-        std::vector<int> result;
+		if (not zone or not zone->Active() or not zone->onTrigger or zone->dispatching)
+			return;
+
+		const ZoneHandle handle = zone->self;
+		if (excludeOverlay and excludeOverlay->Contains(handle))
+			return;
+
+		auto callback = zone->onTrigger;
+		zone->dispatching = true;
+		callback(creature, trigger);
+		if (Zone* liveZone = TryGetMutable(handle))
+			liveZone->dispatching = false;
+	}
+
+	std::optional<ZoneHandle> ZoneManager::GetZoneByName(const std::string& name)
+	{
+		auto it = name_registry.find(name);
+		return (it != name_registry.end()) ? std::optional<ZoneHandle>(it->second) : std::nullopt;
+	}
+
+	std::vector<int> ZoneManager::GetZonesByPosition(const Position& position)
+	{
+		std::vector<int> result;
         auto range = position_zone_index.equal_range(position);
 
         for (auto it = range.first; it != range.second; ++it)
             result.push_back(it->second);
 
         return result;
-    }
+	}
 
-    std::optional<ZoneHandle> ZoneManager::RegisterZone(Zone&& zone)
+	std::optional<ZoneHandle> ZoneManager::RegisterZone(Zone&& zone)
     {
         if (not zone.name.empty() and name_registry.contains(zone.name))
         {

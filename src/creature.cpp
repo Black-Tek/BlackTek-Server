@@ -715,8 +715,12 @@ void Creature::onDeath()
 
 	bool droppedCorpse = dropCorpse(lastHitCreature, mostDamageCreature, lastHitUnjustified, mostDamageUnjustified);
 
-	if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getPosition()))
+	auto spawnOverlay = Zones::ZoneManager::GetSpawns(getPosition());
+	if (spawnOverlay)
 		spawnOverlay->Trigger(getCreature(), Zones::SpawnTrigger::Death);
+
+	if (const auto monster = getMonster())
+		Zones::ZoneManager::TriggerZoneById(monster->getSpawn(), getCreature(), Zones::SpawnTrigger::Death, spawnOverlay);
 
 	death(lastHitCreature);
 

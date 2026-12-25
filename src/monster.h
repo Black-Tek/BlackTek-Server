@@ -159,8 +159,9 @@ class Monster final : public Creature
 		void setID() override										{ if (id == 0) id = monsterAutoID++; }
 		void setNameDescription(const std::string& nameDescription) { this->nameDescription = nameDescription; };
 
-		void setMasterPos(Position pos)								{ masterPos = pos; }
-		void setSpawn(int zoneId)										{ this->spawnZoneId = zoneId; }
+		void				setMasterPos(Position pos)	{ masterPos = pos; }
+		void				setSpawn(int zoneId)		{ this->spawnZoneId = zoneId; }
+		[[nodiscard]] int	getSpawn() const noexcept	{ return spawnZoneId; }
 
 	private:
 

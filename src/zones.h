@@ -612,10 +612,15 @@ namespace Zones
             return not (*this == other);
         }
 
-        void Trigger(CreaturePtr creature, SpawnTrigger trigger);
-    };
+		[[nodiscard]] bool Contains(ZoneHandle handle) const
+		{
+			return std::find(zones.begin(), zones.end(), handle) != zones.end();
+		}
 
-    class ZoneManager
+		void Trigger(CreaturePtr creature, SpawnTrigger trigger);
+	};
+
+	class ZoneManager
     {
     public:
 
@@ -674,9 +679,16 @@ namespace Zones
 
         static ZoneOverlay* GetSpawns(Position position);
 
-        static size_t SpawnCount();
+		// Dispatches trigger directly to the zone that owns zoneId (a monster's recorded
+		// spawn zone), independent of the creature's current tile. Lets a monster lured
+		// outside its spawn rectangle still clear itself from that zone's active_creatures
+		// on death/despawn. Skipped when excludeOverlay already covers that same zone, so
+		// the tile-local ZoneOverlay::Trigger call doesn't fire it twice.
+		static void TriggerZoneById(int zoneId, const CreaturePtr& creature, SpawnTrigger trigger, const ZoneOverlay* excludeOverlay = nullptr);
 
-        static ParseResult ParseZoneEntry(const std::string& name, const toml::table& zone_table);
+		static size_t SpawnCount();
+
+		static ParseResult ParseZoneEntry(const std::string& name, const toml::table& zone_table);
         static ZoneFlag      ParseZoneFlagString(const std::string& s);
         static SpawnType     ParseSpawnTypeString(const std::string& s);
         static Policy        ParsePolicyString(const std::string& s);

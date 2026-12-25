@@ -702,22 +702,24 @@ bool Game::removeCreature(CreaturePtr creature, bool isLogout/* = true*/)
 	tile->removeCreature(creature);
 	const Position& tilePosition = tile->getPosition();
 
-	if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(tilePosition))
+	Zones::SpawnTrigger removalTrigger = Zones::SpawnTrigger::Leave;
+
+	if (creature->getPlayer())
 	{
-		Zones::SpawnTrigger removalTrigger = Zones::SpawnTrigger::Leave;
-
-		if (creature->getPlayer())
-		{
-			if (isLogout)
-				removalTrigger = Zones::SpawnTrigger::Logout;
-		}
-		else if (creature->getMonster())
-		{
-			removalTrigger = Zones::SpawnTrigger::Despawn;
-		}
-
-		spawnOverlay->Trigger(creature, removalTrigger);
+		if (isLogout)
+			removalTrigger = Zones::SpawnTrigger::Logout;
 	}
+	else if (creature->getMonster())
+	{
+		removalTrigger = Zones::SpawnTrigger::Despawn;
+	}
+
+	auto spawnOverlay = Zones::ZoneManager::GetSpawns(tilePosition);
+	if (spawnOverlay)
+		spawnOverlay->Trigger(creature, removalTrigger);
+
+	if (const auto monster = creature->getMonster())
+		Zones::ZoneManager::TriggerZoneById(monster->getSpawn(), creature, removalTrigger, spawnOverlay);
 
 	//send to client
 	size_t i = 0;
