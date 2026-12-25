@@ -63,6 +63,32 @@ enum RequestedInfo_t : uint16_t {
 
 void ProtocolStatus::onRecvFirstMessage(NetworkMessage& msg)
 {
+	static constexpr size_t MAX_IP_CONNECT_ENTRIES = 16384;
+	static constexpr int64_t CLEANUP_INTERVAL_MS = 60000;
+	static int64_t lastCleanup = 0;
+
+	const int64_t now = OTSYS_TIME();
+	const int64_t statusTimeout = g_config.GetNumber(ConfigManager::STATUSQUERY_TIMEOUT);
+
+	if ((ipConnectMap.size() >= 1024 and (now - lastCleanup) >= CLEANUP_INTERVAL_MS) or ipConnectMap.size() >= MAX_IP_CONNECT_ENTRIES)
+	{
+		lastCleanup = now;
+		std::erase_if(ipConnectMap, [now, statusTimeout](const auto& entry)
+		{
+			return now >= (entry.second + statusTimeout);
+		});
+
+		if (ipConnectMap.size() >= MAX_IP_CONNECT_ENTRIES)
+		{
+			auto oldest = std::min_element(ipConnectMap.begin(), ipConnectMap.end(),
+				[](const auto& a, const auto& b) { return a.second < b.second; });
+			if (oldest != ipConnectMap.end())
+			{
+				ipConnectMap.erase(oldest);
+			}
+		}
+	}
+
 	const boost::asio::ip::address remoteAddress = getRemoteAddress();
 	if (not remoteAddress.is_unspecified() and not remoteAddress.is_loopback())
 	{
@@ -70,7 +96,7 @@ void ProtocolStatus::onRecvFirstMessage(NetworkMessage& msg)
 		if (ipStr != g_config.GetStringCopy(ConfigManager::IP) and ipStr != g_config.GetStringCopy(ConfigManager::IPV6))
 		{
 			const auto it = ipConnectMap.find(remoteAddress);
-			if (it != ipConnectMap.end() and (OTSYS_TIME() < (it->second + g_config.GetNumber(ConfigManager::STATUSQUERY_TIMEOUT))))
+			if (it != ipConnectMap.end() and (now < (it->second + statusTimeout)))
 			{
 				disconnect();
 				return;
@@ -80,7 +106,7 @@ void ProtocolStatus::onRecvFirstMessage(NetworkMessage& msg)
 
 	if (not remoteAddress.is_unspecified())
 	{
-		ipConnectMap[remoteAddress] = OTSYS_TIME();
+		ipConnectMap[remoteAddress] = now;
 	}
 
 	switch (msg.getByte()) {

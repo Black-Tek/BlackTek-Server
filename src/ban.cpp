@@ -70,7 +70,31 @@ bool Ban::acceptConnection(const boost::asio::ip::address& clientAddress)
 
 	std::lock_guard<std::recursive_mutex> lockClass(lock);
 
+	static constexpr size_t MAX_IP_CONNECT_ENTRIES = 16384;
+	static constexpr uint64_t CLEANUP_INTERVAL_MS = 30000;
+	static constexpr uint64_t ENTRY_TTL_MS = 5000;
+
 	uint64_t currentTime = OTSYS_TIME();
+
+	if ((ipConnectMap.size() >= 1024 and currentTime >= lastCleanup + CLEANUP_INTERVAL_MS) or ipConnectMap.size() >= MAX_IP_CONNECT_ENTRIES)
+	{
+		lastCleanup = currentTime;
+		std::erase_if(ipConnectMap, [currentTime](const auto& entry)
+		{
+			const ConnectBlock& block = entry.second;
+			return block.blockTime <= currentTime and currentTime >= block.lastAttempt + ENTRY_TTL_MS;
+		});
+
+		if (ipConnectMap.size() >= MAX_IP_CONNECT_ENTRIES)
+		{
+			auto oldest = std::min_element(ipConnectMap.begin(), ipConnectMap.end(),
+				[](const auto& a, const auto& b) { return a.second.lastAttempt < b.second.lastAttempt; });
+			if (oldest != ipConnectMap.end())
+			{
+				ipConnectMap.erase(oldest);
+			}
+		}
+	}
 
 	auto it = ipConnectMap.find(normalized);
 	if (it == ipConnectMap.end()) {

@@ -64,8 +64,9 @@ class Ban
 		bool acceptConnection(const boost::asio::ip::address& clientAddress);
 
 	private:
-		IpConnectMap ipConnectMap;
-		std::recursive_mutex lock;
+		IpConnectMap			ipConnectMap;
+		std::recursive_mutex	lock;
+		uint64_t				lastCleanup = 0;
 };
 
 class IOBan
