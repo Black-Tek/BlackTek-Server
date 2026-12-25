@@ -186,18 +186,31 @@ Protocol_ptr ServicePort::make_protocol(bool checksummed, NetworkMessage& msg, c
 
 void ServicePort::onStopServer()
 {
+	stopped = true;
 	close();
 }
 
 void ServicePort::openAcceptor(const std::weak_ptr<ServicePort>& weak_service, uint16_t port)
 {
-	if (auto service = weak_service.lock()) {
-		service->open(port);
+	if (auto service = weak_service.lock())
+	{
+		boost::asio::post(service->io_context, [weak_service, port]()
+		{
+			if (auto lockedService = weak_service.lock(); lockedService and not lockedService->stopped)
+			{
+				lockedService->open(port);
+			}
+		});
 	}
 }
 
 void ServicePort::open(uint16_t port)
 {
+	if (stopped)
+	{
+		return;
+	}
+
 	close();
 
 	serverPort = port;

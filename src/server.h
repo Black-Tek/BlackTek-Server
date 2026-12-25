@@ -111,8 +111,9 @@ class ServicePort : public std::enable_shared_from_this<ServicePort>
 		std::unique_ptr<boost::asio::ip::tcp::acceptor> acceptor;
 		std::vector<Service_ptr> services;
 
-		uint16_t serverPort = 0;
-		bool pendingStart = false;
+		uint16_t	serverPort = 0;
+		bool		pendingStart = false;
+		bool		stopped = false;
 };
 
 class ServiceManager
