@@ -372,32 +372,35 @@ static std::string dummy_str;
 
 const std::string& ConfigManager::GetString(StringConfig what) const
 {
-    if (what >= LAST_STRING_CONFIG)
-    {
-        std::cout << "[Warning - ConfigManager::GetString] Accessing invalid index: " << what << "\n";
-        return dummy_str;
+	const auto index = static_cast<size_t>(what);
+	if (index >= strings.size())
+	{
+		BlackTek::Console::Warn("[ConfigManager::GetString] Accessing invalid index: {}", index);
+		return dummy_str;
     }
-    return strings[what];
+	return strings[index];
 }
 
 int32_t ConfigManager::GetNumber(IntegerConfig what) const
 {
-    if (what >= LAST_INTEGER_CONFIG)
-    {
-        std::cout << "[Warning - ConfigManager::GetNumber] Accessing invalid index: " << what << "\n";
-        return 0;
+	const auto index = static_cast<size_t>(what);
+	if (index >= integers.size())
+	{
+		BlackTek::Console::Warn("[ConfigManager::GetNumber] Accessing invalid index: {}", index);
+		return 0;
     }
-    return integers[what];
+	return integers[index];
 }
 
 bool ConfigManager::GetBoolean(BooleanConfig what) const
 {
-    if (what >= LAST_BOOLEAN_CONFIG)
-    {
-        std::cout << "[Warning - ConfigManager::GetBoolean] Accessing invalid index: " << what << "\n";
-        return false;
+	const auto index = static_cast<size_t>(what);
+	if (index >= booleans.size())
+	{
+		BlackTek::Console::Warn("[ConfigManager::GetBoolean] Accessing invalid index: {}", index);
+		return false;
     }
-    return booleans[what];
+	return booleans[index];
 }
 
 float ConfigManager::GetExperienceStage(uint32_t level) const
@@ -418,54 +421,59 @@ float ConfigManager::GetExperienceStage(uint32_t level) const
 
 float ConfigManager::GetFloat(FloatConfig what) const
 {
-    if (what >= LAST_FLOAT_CONFIG)
-    {
-        std::cout << "[Warning - ConfigManager::GetFloat] Accessing invalid index: " << what << "\n";
-        return 0.0f;
+	const auto index = static_cast<size_t>(what);
+	if (index >= floats.size())
+	{
+		BlackTek::Console::Warn("[ConfigManager::GetFloat] Accessing invalid index: {}", index);
+		return 0.0f;
     }
-    return floats[what];
+	return floats[index];
 }
 
 bool ConfigManager::SetString(StringConfig what, std::string_view value)
 {
-    if (what >= LAST_STRING_CONFIG)
-    {
-        std::cout << "[Warning - ConfigManager::SetString] Accessing invalid index: " << what << "\n";
-        return false;
+	const auto index = static_cast<size_t>(what);
+	if (index >= strings.size())
+	{
+		BlackTek::Console::Warn("[ConfigManager::SetString] Accessing invalid index: {}", index);
+		return false;
     }
-    strings[what] = value;
-    return true;
+	strings[index] = value;
+	return true;
 }
 
 bool ConfigManager::SetNumber(IntegerConfig what, int32_t value)
 {
-    if (what >= LAST_INTEGER_CONFIG)
-    {
-        std::cout << "[Warning - ConfigManager::SetNumber] Accessing invalid index: " << what << "\n";
-        return false;
+	const auto index = static_cast<size_t>(what);
+	if (index >= integers.size())
+	{
+		BlackTek::Console::Warn("[ConfigManager::SetNumber] Accessing invalid index: {}", index);
+		return false;
     }
-    integers[what] = value;
-    return true;
+	integers[index] = value;
+	return true;
 }
 
 bool ConfigManager::SetBoolean(BooleanConfig what, bool value)
 {
-    if (what >= LAST_BOOLEAN_CONFIG)
-    {
-        std::cout << "[Warning - ConfigManager::SetBoolean] Accessing invalid index: " << what << "\n";
-        return false;
+	const auto index = static_cast<size_t>(what);
+	if (index >= booleans.size())
+	{
+		BlackTek::Console::Warn("[ConfigManager::SetBoolean] Accessing invalid index: {}", index);
+		return false;
     }
-    booleans[what] = value;
-    return true;
+	booleans[index] = value;
+	return true;
 }
 
 bool ConfigManager::SetFloat(FloatConfig what, float value)
 {
-    if (what >= LAST_FLOAT_CONFIG)
-    {
-        std::cout << "[Warning - ConfigManager::SetFloat] Accessing invalid index: " << what << "\n";
-        return false;
+	const auto index = static_cast<size_t>(what);
+	if (index >= floats.size())
+	{
+		BlackTek::Console::Warn("[ConfigManager::SetFloat] Accessing invalid index: {}", index);
+		return false;
     }
-    floats[what] = value;
-    return true;
+	floats[index] = value;
+	return true;
 }
