@@ -189,6 +189,20 @@ void ProtocolGame::release()
 	cachedIsAccountManager.store(false, std::memory_order_release);
 	cachedIsPublicAccountManager.store(false, std::memory_order_release);
 
+	if (eventConnect != 0)
+	{
+		g_scheduler.stopEvent(eventConnect);
+		eventConnect = 0;
+		if (connectingPlayerId != 0)
+		{
+			if (const auto& connectingPlayer = g_game.getPlayerByID(connectingPlayerId); connectingPlayer and not connectingPlayer->client)
+			{
+				connectingPlayer->isConnecting = false;
+			}
+			connectingPlayerId = 0;
+		}
+	}
+
 	if (player and player->client == shared_from_this()) 
 	{
 		player->client.reset();
@@ -358,6 +372,7 @@ void ProtocolGame::login(uint32_t characterId, uint32_t accountId, OperatingSyst
 		{
 			foundPlayer->disconnect();
 			foundPlayer->isConnecting = true;
+			connectingPlayerId = foundPlayer->getID();
 
 			eventConnect = g_scheduler.addEvent(createSchedulerTask(1000, [=, thisPtr = getThis(), playerID = foundPlayer->getID()]()
 			{
@@ -375,6 +390,7 @@ void ProtocolGame::login(uint32_t characterId, uint32_t accountId, OperatingSyst
 void ProtocolGame::connect(uint32_t playerId, OperatingSystem_t operatingSystem)
 {
 	eventConnect = 0;
+	connectingPlayerId = 0;
 	const auto& foundPlayer = g_game.getPlayerByID(playerId);
 
 	if (not foundPlayer or foundPlayer->client) 
@@ -387,6 +403,7 @@ void ProtocolGame::connect(uint32_t playerId, OperatingSystem_t operatingSystem)
 	{
 		//ProtocolGame::release() has been called at this point and the Connection object
 		//no longer exists, so we return to prevent leakage of the Player.
+		foundPlayer->isConnecting = false;
 		return;
 	}
 

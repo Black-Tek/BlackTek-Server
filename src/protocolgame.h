@@ -487,6 +487,7 @@ class ProtocolGame final : public Protocol
 		uint32_t				character_choice = 0;
 		uint32_t				vocation_id = 0;
 		uint32_t				eventConnect = 0;
+		uint32_t				connectingPlayerId = 0;
 		std::atomic<uint32_t>	cachedPlayerId{ 0 };
 		std::atomic<uint32_t>	challengeTimestamp{ 0 };
 		uint16_t				version = CLIENT_VERSION_MIN;
