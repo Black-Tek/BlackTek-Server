@@ -380,14 +380,77 @@ BedItemConstPtr Item::getBed() const
 ItemPtr Item::clone() const
 {
 	auto item = Item::CreateItem(id, count);
+	if (not item)
+		return nullptr;
+
 	if (container)
 	{
+		// Item::CreateItem only auto-attaches a container for item IDs whose static
+		// type is itself a container; a custom container built via CreateContainerItem
+		// on a non-container type needs its container re-attached here before cloning into it.
+		if (not item->container)
+			item->attachContainer(static_cast<uint16_t>(container->capacity()), container->isUnlocked(), container->hasPagination(), container->getContainerSubType());
+
 		container->cloneInto(*item->container);
 	}
+
+	// Replace any default augments created by Item::CreateItem with deep copies
+	// of this item's exact current augments (without firing onAugment events).
+	item->augments.reset();
+	item->attack_modifier_count = 0;
+	item->defense_modifier_count = 0;
+	item->conversion_modifier_count = 0;
+	item->reform_modifier_count = 0;
+	item->healing_modifier_count = 0;
+	item->damage_modifiers_count = 0;
+	item->origin_modifiers_count = 0;
+	item->creature_modifiers_count = 0;
+	item->race_modifiers_count = 0;
+	item->named_modifiers_count = 0;
+
+	if (augments and not augments->empty())
+	{
+		item->augments = std::make_unique<std::vector<std::shared_ptr<BlackTek::Augment>>>();
+		item->augments->reserve(augments->size());
+		for (const auto& augment : *augments)
+		{
+			if (not augment)
+				continue;
+
+			auto clonedAugment = std::make_shared<BlackTek::Augment>(*augment);
+			item->attack_modifier_count += clonedAugment->attack_mod_count();
+			item->defense_modifier_count += clonedAugment->defense_mod_count();
+			item->conversion_modifier_count += clonedAugment->conversion_count();
+			item->reform_modifier_count += clonedAugment->reform_count();
+			item->healing_modifier_count += clonedAugment->healing_mod_count();
+			item->damage_modifiers_count += clonedAugment->damage_triggers();
+			item->origin_modifiers_count += clonedAugment->origin_triggers();
+			item->creature_modifiers_count += clonedAugment->creature_triggers();
+			item->race_modifiers_count += clonedAugment->race_triggers();
+			item->named_modifiers_count += clonedAugment->name_count();
+			item->augments->push_back(std::move(clonedAugment));
+		}
+	}
+
+	if (not custom_skills.empty())
+	{
+		SkillRegistry clonedSkills;
+		clonedSkills.reserve(custom_skills.size());
+		for (const auto& [skillName, skillPtr] : custom_skills)
+		{
+			if (skillPtr)
+				clonedSkills.emplace(skillName, CustomSkill::make_skill(skillPtr));
+		}
+		item->setCustomSkills(std::move(clonedSkills));
+	}
+
+	if (c_stats)
+		item->setCustomStats(Components::Stats::StatRegistry(*c_stats));
+
 	if (attributes)
 	{
 		item->attributes.reset(new ItemAttributes(*attributes));
-		if (item->getDuration() > 0) 
+		if (item->getDuration() > 0)
 		{
 			item->setDecaying(DECAYING_TRUE);
 			const auto& item_type = Item::items[id];
@@ -397,7 +460,7 @@ ItemPtr Item::clone() const
 			auto expirable_data = Expirable(item, expiration, call_time);
 
 			// Equippable expirable
-            if (item_type.resumable) 
+			if (item_type.resumable)
 			{
                 g_game.equipped_decay_precache.push_back(std::move(expirable_data));
 				return item;

@@ -54,9 +54,6 @@
 using ItemBuff = std::pair<std::string, uint16_t>;
 using namespace Components::Skills;
 
-extern gtl::flat_hash_map<uint32_t, SkillRegistry> item_skills;
-extern gtl::flat_hash_map<uint32_t, ItemBuff> item_buffs, item_debuffs;
-
 enum SlotPositionBits : uint32_t {
 	SLOTP_WHEREEVER = 0xFFFFFFFF,
 	SLOTP_HEAD = 1 << 0,
@@ -451,9 +448,9 @@ class Items
 
 		using CurrencyMap = std::map<uint64_t, uint16_t, std::greater<uint64_t>>;
 
-		static bool addItemSkill(uint32_t item_id, std::string_view skill_name, const std::shared_ptr<CustomSkill>& skill);
+		bool addItemSkill(uint32_t item_id, std::string_view skill_name, const std::shared_ptr<CustomSkill>& skill);
 
-		static std::optional<std::shared_ptr<CustomSkill>> getItemSkill(std::string_view skill_name, uint32_t item_id);
+		std::optional<std::shared_ptr<CustomSkill>> getItemSkill(std::string_view skill_name, uint32_t item_id);
 
 		Items();
 
@@ -496,9 +493,15 @@ class Items
 		CurrencyMap currencyItems;
 
 	private:
-		std::vector<ItemType> items;
-		InventoryVector inventory;
+		std::vector<ItemType>								items;
+		InventoryVector										inventory;
+		gtl::flat_hash_map<uint32_t, SkillRegistry>			item_skills;
+		gtl::flat_hash_map<uint32_t, ItemBuff> item_buffs,	item_debuffs;
 
-		bool unserializeDatItem(ItemType& itemType, std::ifstream& fin);
+		bool					unserializeDatItem(ItemType& itemType, std::ifstream& fin);
+		bool					addItemBuff(uint32_t item_id, const ItemBuff& buff);
+		std::optional<ItemBuff>	getItemBuff(uint32_t item_id);
+		bool					addItemDebuff(uint32_t item_id, const ItemBuff& debuff);
+		std::optional<ItemBuff>	getItemDebuff(uint32_t item_id);
 };
 #endif

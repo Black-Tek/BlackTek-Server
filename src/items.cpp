@@ -55,9 +55,6 @@
 extern ItemEvents* g_itemEvents;
 extern ConfigManager g_config;
 
-gtl::flat_hash_map<uint32_t, SkillRegistry> item_skills;
-gtl::flat_hash_map<uint32_t, ItemBuff> item_buffs, item_debuffs;
-
 const gtl::flat_hash_map<std::string, ItemParseAttributes_t> ItemParseAttributesMap = {
 	{"type", ITEM_PARSE_TYPE},
 	{"description", ITEM_PARSE_DESCRIPTION},
@@ -249,26 +246,26 @@ std::optional<std::shared_ptr<CustomSkill>> Items::getItemSkill(std::string_view
     return std::nullopt;
 }
 
-static bool addItemBuff(uint32_t item_id, const ItemBuff& buff)
+bool Items::addItemBuff(uint32_t item_id, const ItemBuff& buff)
 {
     return item_buffs.try_emplace(item_id, buff).second;
 }
 
-static std::optional<ItemBuff> getItemBuff(uint32_t item_id)
+std::optional<ItemBuff> Items::getItemBuff(uint32_t item_id)
 {
-    if (auto it = item_buffs.find(item_id); it != item_buffs.end()) 
-    {
-        return it->second;
-    }
-    return std::nullopt;
+	if (auto it = item_buffs.find(item_id); it != item_buffs.end())
+	{
+		return it->second;
+	}
+	return std::nullopt;
 }
 
-static bool addItemDebuff(uint32_t item_id, const ItemBuff& debuff)
+bool Items::addItemDebuff(uint32_t item_id, const ItemBuff& debuff)
 {
     return item_debuffs.try_emplace(item_id, debuff).second;
 }
 
-static std::optional<ItemBuff> getItemDebuff(uint32_t item_id)
+std::optional<ItemBuff> Items::getItemDebuff(uint32_t item_id)
 {
     if (auto it = item_debuffs.find(item_id); it != item_debuffs.end())
     {
@@ -290,6 +287,9 @@ void Items::clear()
 	nameToItems.clear();
 	currencyItems.clear();
 	inventory.clear();
+	item_skills.clear();
+	item_buffs.clear();
+	item_debuffs.clear();
 }
 
 bool Items::reload()
@@ -312,6 +312,9 @@ bool Items::reload()
 	nameToItems		= std::move(reloaded.nameToItems);
 	currencyItems	= std::move(reloaded.currencyItems);
 	inventory		= std::move(reloaded.inventory);
+	item_skills = std::move(reloaded.item_skills);
+	item_buffs = std::move(reloaded.item_buffs);
+	item_debuffs = std::move(reloaded.item_debuffs);
 
 	g_itemEvents->reload();
 	return true;
@@ -338,11 +341,13 @@ bool Items::loadFromDat(const std::string& file)
     // Resize items vector
     items.resize(m_loadedItemsCount + 1);
 
-    for (uint16_t id = 100; id < items.size(); ++id) {
-        ItemType& iType = items[id];
-        iType.setID(id);
-        unserializeDatItem(iType, fin);
-    }
+	for (uint32_t id = 100; id < items.size(); ++id)
+	{
+		ItemType& iType = items[id];
+		iType.setID(static_cast<uint16_t>(id));
+		if (not unserializeDatItem(iType, fin))
+			return false;
+	}
 
 	items.shrink_to_fit();
 	return true;
@@ -353,34 +358,40 @@ bool Items::loadFromToml()
     namespace fs = std::filesystem;
     const std::string itemsDir = "data/items/";
     if (!fs::exists(itemsDir)) {
-        std::cout << "[Error - Items::loadFromToml] Directory " << itemsDir << " not found" << std::endl;
-        return false;
-    }
+		BlackTek::Console::Error("Items::loadFromToml: directory {} not found", itemsDir);
+		return false;
+	}
 
-    bool success = true;
-    for (const auto& entry : fs::directory_iterator(itemsDir)) {
-        if (entry.path().extension() != ".toml") {
-            continue;
-        }
+	bool success = true;
+	for (const auto& entry : fs::directory_iterator(itemsDir))
+	{
+		if (entry.path().extension() != ".toml")
+		{
+			continue;
+		}
 
-        try {
-            toml::table tbl = toml::parse_file(entry.path().string());
-            auto itemsArray = tbl["items"].as_array(); // Changed from "item" to "items"
-            if (!itemsArray) {
-                std::cout << "[Warning - Items::loadFromToml] No 'items' array in " << entry.path() << std::endl;
-                continue;
-            }
+		try
+		{
+			toml::table tbl = toml::parse_file(entry.path().string());
+			auto itemsArray = tbl["items"].as_array(); // Changed from "item" to "items"
+			if (not itemsArray) {
+				BlackTek::Console::Warn("Items::loadFromToml: no 'items' array in {}", entry.path().string());
+				continue;
+			}
 
-            for (const auto& item : *itemsArray) {
-                if (!item.is_table()) {
-                    std::cout << "[Warning - Items::loadFromToml] Invalid item entry in " << entry.path() << std::endl;
-                    continue;
-                }
+			for (const auto& item : *itemsArray)
+			{
+				if (not item.is_table())
+				{
+					BlackTek::Console::Warn("Items::loadFromToml: invalid item entry in {}", entry.path().string());
+					continue;
+				}
 
-                const toml::table& itemTable = *item.as_table();
-                if (auto idNode = itemTable["id"]) {
-                    const auto* idValue = idNode.as_integer();
-                    if (not idValue)
+				const toml::table& itemTable = *item.as_table();
+				if (auto idNode = itemTable["id"])
+				{
+					const auto* idValue = idNode.as_integer();
+					if (not idValue)
                     {
                         BlackTek::Console::Warn("Items::loadFromToml: 'id' is not an integer in {}", entry.path().string());
                         continue;
@@ -388,9 +399,11 @@ bool Items::loadFromToml()
 
                     uint16_t id = static_cast<uint16_t>(idValue->get());
                     parseItemToml(itemTable, id);
-                } else if (auto fromIdNode = itemTable["fromid"], toIdNode = itemTable["toid"]; fromIdNode && toIdNode) {
-                    const auto* fromIdValue = fromIdNode.as_integer();
-                    const auto* toIdValue = toIdNode.as_integer();
+				}
+				else if (auto fromIdNode = itemTable["fromid"], toIdNode = itemTable["toid"]; fromIdNode and toIdNode)
+				{
+					const auto* fromIdValue = fromIdNode.as_integer();
+					const auto* toIdValue = toIdNode.as_integer();
                     if (not fromIdValue or not toIdValue)
                     {
                         BlackTek::Console::Warn("Items::loadFromToml: 'fromid' and 'toid' must both be integers in {}", entry.path().string());
@@ -400,28 +413,34 @@ bool Items::loadFromToml()
                     uint16_t fromId = static_cast<uint16_t>(fromIdValue->get());
                     uint16_t toId = static_cast<uint16_t>(toIdValue->get());
                     if (fromId > toId) {
-                        std::cout << "[Warning - Items::loadFromToml] fromid (" << fromId << ") > toid (" << toId << ") in " << entry.path() << std::endl;
-                        continue;
-                    }
-                    for (uint16_t id = fromId; id <= toId; ++id) {
-                        parseItemToml(itemTable, id);
-                    }
-                } else {
-                    std::cout << "[Warning - Items::loadFromToml] Missing id or fromid/toid in " << entry.path() << std::endl;
-                }
-            }
-        } catch (const toml::parse_error& e) {
-            std::cout << "[Error - Items::loadFromToml] Parse error in " << entry.path() << ": " << e.description() << std::endl;
-            success = false;
-        }
-    }
+						BlackTek::Console::Warn("Items::loadFromToml: fromid ({}) > toid ({}) in {}", fromId, toId, entry.path().string());
+						continue;
+					}
+					for (uint32_t id = fromId; id <= toId; ++id)
+					{
+						parseItemToml(itemTable, static_cast<uint16_t>(id));
+					}
+				}
+				else
+				{
+					BlackTek::Console::Warn("Items::loadFromToml: missing id or fromid/toid in {}", entry.path().string());
+				}
+			}
+		}
+		catch (const toml::parse_error& e)
+		{
+			BlackTek::Console::Error("Items::loadFromToml: parse error in {}: {}", entry.path().string(), e.description());
+			success = false;
+		}
+	}
 
-    if (!success) {
-        return false;
-    }
+	if (not success)
+	{
+		return false;
+	}
 
-    buildInventoryList();
-    return true;
+	buildInventoryList();
+	return true;
 }
 
 void Items::buildInventoryList()
@@ -453,13 +472,13 @@ void Items::parseItemToml(const toml::table& itemTable, uint16_t id)
         it.setID(id);
     }
     else if (!it.name.empty()) {
-        std::cout << "[Warning - Items::parseItemToml] Duplicate item definition for id: " << id << std::endl;
-        return;
-    }
+		BlackTek::Console::Warn("Items::parseItemToml: duplicate item definition for id {}", id);
+		return;
+	}
 
-    Abilities abilities{};
+	Abilities abilities{};
 
-    // Process all attributes in a single pass
+	// Process all attributes in a single pass
     for (const auto& [key, value] : itemTable) {
         std::string keyStr = asLowerCaseString(std::string(key));
 
@@ -492,609 +511,832 @@ void Items::parseItemToml(const toml::table& itemTable, uint16_t id)
                     if (skillEntry.is_table()) {
                         const toml::table& skillTable = *skillEntry.as_table();
 
-                        std::string name = skillTable["name"] ? skillTable["name"].as_string()->get() : "";
-                        int level = skillTable["level"] ? static_cast<int>(skillTable["level"].as_integer()->get()) : 1;
-                        int max = skillTable["max"] ? static_cast<int>(skillTable["max"].as_integer()->get()) : 10;
-                        std::string formula_type = skillTable["formula"] ? skillTable["formula"].as_string()->get() : "default";
-                        int threshold = skillTable["threshold"] ? static_cast<int>(skillTable["threshold"].as_integer()->get()) : 10;
-                        int difficulty = skillTable["difficulty"] ? static_cast<int>(skillTable["difficulty"].as_integer()->get()) : 50;
-                        double multiplier = skillTable["multiplier"] ? skillTable["multiplier"].as_floating_point()->get() : 1.0;
-
-                        FormulaType formula = Components::Skills::ParseFormula(formula_type);
-
-                        if (not name.empty()) {
-                            auto customSkill = Components::Skills::CustomSkill::make_skill(level, formula, threshold, difficulty, multiplier);
-                            Items::addItemSkill(id, name, customSkill);
-                            continue;
-                        }
-                    }
-                }
-            }
-            continue;
-        }
-        else if (keyStr == "buffs") {
-            if (value.is_array()) {
-                for (const auto& traitEntry : *value.as_array()) {
-                    if (traitEntry.is_table()) {
-                        const toml::table& buffs = *traitEntry.as_table();
-                        std::string name = buffs["name"] ? buffs["name"].as_string()->get() : "none";
-
-                        if (name == "none")
-                        {
-                            BlackTek::Console::Warn("Items::loadFromToml: skipping buff entry with no 'name' for item id {}", id);
-                            continue;
-                        }
-
-                        int value = buffs["value"] ? static_cast<int>(buffs["value"].as_integer()->get()) : 0;
-
-                        if (auto buff_type = buffs["type"].as_string()->get() == "debuff")
-                        {
-                            addItemDebuff(id, { name, value });
-                            continue;
-                        }
-                        else
-                        {
-                            addItemBuff(id, {name, value});
-                            continue;
-                        }
-                    }
-                }
-            }
-            continue;
-        }
-
-        auto parseAttribute = ItemParseAttributesMap.find(keyStr);
-        if (parseAttribute == ItemParseAttributesMap.end()) {
-            std::cout << "[Warning - Items::parseItemToml] Unknown attribute '" << key << "' for item id: " << id << std::endl;
-            continue;
-        }
-
-        switch (parseAttribute->second) {
-        case ITEM_PARSE_TYPE:
-            if (value.is_string()) {
-                std::string typeStr = asLowerCaseString(value.as_string()->get());
-                if (auto it2 = ItemTypesMap.find(typeStr); it2 != ItemTypesMap.end()) {
-                    it.type = it2->second;
-                    if (it.type == ITEM_TYPE_CONTAINER) {
-                        it.group = ITEM_GROUP_CONTAINER;
-                    }
-                }
-            }
-            break;
-
-        case ITEM_PARSE_DESCRIPTION:
-            if (value.is_string()) it.description = value.as_string()->get();
-            break;
-
-        case ITEM_PARSE_RUNESPELLNAME:
-            if (value.is_string()) it.runeSpellName = value.as_string()->get();
-            break;
-
-        case ITEM_PARSE_WEIGHT:
-            if (value.is_integer()) it.weight = static_cast<uint32_t>(value.as_integer()->get());
-            break;
-
-        case ITEM_PARSE_SHOWCOUNT:
-            if (value.is_boolean()) it.showCount = value.as_boolean()->get();
-            break;
-
-        case ITEM_PARSE_ARMOR:
-            if (value.is_integer()) it.armor = static_cast<int32_t>(value.as_integer()->get());
-            break;
-
-        case ITEM_PARSE_DEFENSE:
-            if (value.is_integer()) it.defense = static_cast<int32_t>(value.as_integer()->get());
-            break;
-
-        case ITEM_PARSE_EXTRADEF:
-            if (value.is_integer()) it.extraDefense = static_cast<int32_t>(value.as_integer()->get());
-            break;
-
-        case ITEM_PARSE_ATTACK:
-            if (value.is_integer()) it.attack = static_cast<int32_t>(value.as_integer()->get());
-            break;
-
-        case ITEM_PARSE_ATTACK_SPEED:
-            if (value.is_integer()) {
-                it.attackSpeed = static_cast<uint32_t>(value.as_integer()->get());
-                if (it.attackSpeed > 0 && it.attackSpeed < 100) {
-                    std::cout << "[Warning - Items::parseItemToml] AttackSpeed < 100 for item " << id << ", setting to 100" << std::endl;
-                    it.attackSpeed = 100;
-                }
-            }
-            break;
-
-        case ITEM_PARSE_CLASSIFICATION:
-            if (value.is_string()) it.classification = value.as_string()->get();
-            break;
-
-        case ITEM_PARSE_TIER:
-            if (value.is_string()) it.tier = value.as_string()->get();
-            break;
-
-        case ITEM_PARSE_ROTATETO:
-            if (value.is_integer()) it.rotateTo = static_cast<int32_t>(value.as_integer()->get());
-            break;
-
-        case ITEM_PARSE_MOVEABLE:
-            if (value.is_boolean()) it.moveable = value.as_boolean()->get();
-            break;
-
-        case ITEM_PARSE_BLOCKPROJECTILE:
-            if (value.is_boolean()) it.blockProjectile = value.as_boolean()->get();
-            break;
-
-        case ITEM_PARSE_PICKUPABLE:
-            if (value.is_boolean()) it.allowPickupable = value.as_boolean()->get();
-            break;
-
-        case ITEM_PARSE_FORCESERIALIZE:
-            if (value.is_boolean()) it.forceSerialize = value.as_boolean()->get();
-            break;
-
-        case ITEM_PARSE_FLOORCHANGE:
-            if (value.is_string()) {
-                std::string floorChangeStr = asLowerCaseString(value.as_string()->get());
-                if (auto it2 = TileStatesMap.find(floorChangeStr); it2 != TileStatesMap.end()) {
-                    it.floorChange |= it2->second;
-                }
-            }
-            break;
-
-        case ITEM_PARSE_CORPSETYPE:
-            if (value.is_string()) {
-                std::string corpseTypeStr = asLowerCaseString(value.as_string()->get());
-                if (auto it2 = RaceTypesMap.find(corpseTypeStr); it2 != RaceTypesMap.end()) {
-                    it.corpseType = it2->second;
-                }
-            }
-            break;
-
-        case ITEM_PARSE_CONTAINERSIZE:
-            if (value.is_integer()) it.maxItems = static_cast<uint16_t>(value.as_integer()->get());
-            break;
-
-        case ITEM_PARSE_FLUIDSOURCE:
-            if (value.is_string()) {
-                std::string fluidSourceStr = asLowerCaseString(value.as_string()->get());
-                if (auto it2 = FluidTypesMap.find(fluidSourceStr); it2 != FluidTypesMap.end()) {
-                    it.fluidSource = it2->second;
-                }
-            }
-            break;
-
-        case ITEM_PARSE_READABLE:
-            if (value.is_boolean()) it.canReadText = value.as_boolean()->get();
-            break;
-
-        case ITEM_PARSE_WRITEABLE:
-            if (value.is_boolean()) {
-                it.canWriteText = value.as_boolean()->get();
-                it.canReadText |= it.canWriteText;
-            }
-            break;
-
-        case ITEM_PARSE_MAXTEXTLEN:
-            if (value.is_integer()) it.maxTextLen = static_cast<uint16_t>(value.as_integer()->get());
-            break;
-
-        case ITEM_PARSE_WRITEONCEITEMID:
-            if (value.is_integer()) it.writeOnceItemId = static_cast<uint16_t>(value.as_integer()->get());
-            break;
-
-        case ITEM_PARSE_WEAPONTYPE:
-            if (value.is_string()) {
-                std::string weaponTypeStr = asLowerCaseString(value.as_string()->get());
-                if (auto it2 = WeaponTypesMap.find(weaponTypeStr); it2 != WeaponTypesMap.end()) {
-                    it.weaponType = it2->second;
-                }
-            }
-            break;
-
-        case ITEM_PARSE_SLOTTYPE:
-            if (value.is_string()) {
-                std::string slotTypeStr = asLowerCaseString(value.as_string()->get());
-                if (slotTypeStr == "head") { it.slotPosition |= SLOTP_HEAD; it.equipSlot = SLOTP_HEAD; }
-                else if (slotTypeStr == "body") { it.slotPosition |= SLOTP_ARMOR; it.equipSlot = SLOTP_ARMOR; }
-                else if (slotTypeStr == "legs") { it.slotPosition |= SLOTP_LEGS; it.equipSlot = SLOTP_LEGS; }
-                else if (slotTypeStr == "feet") { it.slotPosition |= SLOTP_FEET; it.equipSlot = SLOTP_FEET; }
-                else if (slotTypeStr == "backpack") { it.slotPosition |= SLOTP_BACKPACK; it.equipSlot = SLOTP_BACKPACK; }
-                else if (slotTypeStr == "two-handed") { it.slotPosition |= SLOTP_TWO_HAND; it.equipSlot = SLOTP_TWO_HAND; }
-                else if (slotTypeStr == "right-hand") { it.slotPosition &= ~SLOTP_LEFT; it.equipSlot = SLOTP_LEFT; }
-                else if (slotTypeStr == "left-hand") { it.slotPosition &= ~SLOTP_RIGHT; it.equipSlot = SLOTP_RIGHT; }
-                else if (slotTypeStr == "necklace") { it.slotPosition |= SLOTP_NECKLACE; it.equipSlot = SLOTP_NECKLACE; }
-                else if (slotTypeStr == "ring") { it.slotPosition |= SLOTP_RING; it.equipSlot = SLOTP_RING; }
-                else if (slotTypeStr == "ammo") { it.slotPosition |= SLOTP_AMMO; it.equipSlot = SLOTP_AMMO; }
-                else if (slotTypeStr == "hand") { it.slotPosition |= SLOTP_HAND; it.equipSlot = SLOTP_HAND; }
-            }
-            break;
-
-        case ITEM_PARSE_AMMOTYPE:
-            if (value.is_string()) it.ammoType = getAmmoType(asLowerCaseString(value.as_string()->get()));
-            break;
-
-        case ITEM_PARSE_SHOOTTYPE:
-            if (value.is_string()) it.shootType = getShootType(asLowerCaseString(value.as_string()->get()));
-            break;
-
-        case ITEM_PARSE_EFFECT:
-            if (value.is_string()) it.magicEffect = getMagicEffect(asLowerCaseString(value.as_string()->get()));
-            break;
-
-        case ITEM_PARSE_RANGE:
-            if (value.is_integer()) it.shootRange = static_cast<uint16_t>(value.as_integer()->get());
-            break;
-
-        case ITEM_PARSE_STOPDURATION:
-            if (value.is_boolean()) it.stopTime = value.as_boolean()->get();
-            break;
-
-        case ITEM_PARSE_DECAYTO:
-            if (value.is_integer()) it.decayTo = static_cast<int32_t>(value.as_integer()->get());
-            break;
-
-        case ITEM_PARSE_TRANSFORMEQUIPTO:
-            if (value.is_integer()) it.transformEquipTo = static_cast<uint16_t>(value.as_integer()->get());
-            break;
-
-        case ITEM_PARSE_TRANSFORMDEEQUIPTO:
-            if (value.is_integer()) it.transformDeEquipTo = static_cast<uint16_t>(value.as_integer()->get());
-            break;
-
-        case ITEM_PARSE_DURATION:
-            if (value.is_integer()) it.decayTime = static_cast<uint32_t>(value.as_integer()->get());
-            break;
-
-        case ITEM_PARSE_SHOWDURATION:
-            if (value.is_boolean()) it.showDuration = value.as_boolean()->get();
-            break;
-
-        case ITEM_PARSE_CHARGES:
-            if (value.is_integer()) it.charges = static_cast<uint32_t>(value.as_integer()->get());
-            break;
-
-        case ITEM_PARSE_SHOWCHARGES:
-            if (value.is_boolean()) it.showCharges = value.as_boolean()->get();
-            break;
-
-        case ITEM_PARSE_SHOWATTRIBUTES:
-            if (value.is_boolean()) it.showAttributes = value.as_boolean()->get();
-            break;
-
-        case ITEM_PARSE_HITCHANCE:
-            if (value.is_integer()) {
-                int16_t val = static_cast<int16_t>(value.as_integer()->get());
-                it.hitChance = (val < -100) ? -100 : (val > 100) ? 100 : val;
-            }
-            break;
-
-        case ITEM_PARSE_MAXHITCHANCE:
-            if (value.is_integer()) it.maxHitChance = std::min<uint32_t>(100, static_cast<uint32_t>(value.as_integer()->get()));
-            break;
-
-        case ITEM_PARSE_INVISIBLE:
-            if (value.is_boolean()) abilities.invisible = value.as_boolean()->get();
-            break;
-
-        case ITEM_PARSE_SPEED:
-            if (value.is_integer()) abilities.speed = static_cast<int32_t>(value.as_integer()->get());
-            break;
-
-        case ITEM_PARSE_HEALTHGAIN:
-            if (value.is_integer()) {
-                abilities.regeneration = true;
-                abilities.healthGain = static_cast<uint32_t>(value.as_integer()->get());
-            }
-            break;
-
-        case ITEM_PARSE_HEALTHTICKS:
-            if (value.is_integer()) {
-                abilities.regeneration = true;
-                abilities.healthTicks = static_cast<uint32_t>(value.as_integer()->get());
-            }
-            break;
-
-        case ITEM_PARSE_MANAGAIN:
-            if (value.is_integer()) {
-                abilities.regeneration = true;
-                abilities.manaGain = static_cast<uint32_t>(value.as_integer()->get());
-            }
-            break;
-
-        case ITEM_PARSE_MANATICKS:
-            if (value.is_integer()) {
-                abilities.regeneration = true;
-                abilities.manaTicks = static_cast<uint32_t>(value.as_integer()->get());
-            }
-            break;
-
-        case ITEM_PARSE_MANASHIELD:
-            if (value.is_boolean()) abilities.manaShield = value.as_boolean()->get();
-            break;
-
-        case ITEM_PARSE_SKILLSWORD:
-            if (value.is_integer()) abilities.skills[SKILL_SWORD] = static_cast<int32_t>(value.as_integer()->get());
-            break;
-
-        case ITEM_PARSE_SKILLAXE:
-            if (value.is_integer()) abilities.skills[SKILL_AXE] = static_cast<int32_t>(value.as_integer()->get());
-            break;
-
-        case ITEM_PARSE_SKILLCLUB:
-            if (value.is_integer()) abilities.skills[SKILL_CLUB] = static_cast<int32_t>(value.as_integer()->get());
-            break;
-
-        case ITEM_PARSE_SKILLDIST:
-            if (value.is_integer()) abilities.skills[SKILL_DISTANCE] = static_cast<int32_t>(value.as_integer()->get());
-            break;
-
-        case ITEM_PARSE_SKILLFISH:
-            if (value.is_integer()) abilities.skills[SKILL_FISHING] = static_cast<int32_t>(value.as_integer()->get());
-            break;
-
-        case ITEM_PARSE_SKILLSHIELD:
-            if (value.is_integer()) abilities.skills[SKILL_SHIELD] = static_cast<int32_t>(value.as_integer()->get());
-            break;
-
-        case ITEM_PARSE_SKILLFIST:
-            if (value.is_integer()) abilities.skills[SKILL_FIST] = static_cast<int32_t>(value.as_integer()->get());
-            break;
-
-        case ITEM_PARSE_CRITICALHITAMOUNT:
-            if (value.is_integer()) abilities.specialSkills[SPECIALSKILL_CRITICALHITAMOUNT] = static_cast<int32_t>(value.as_integer()->get());
-            break;
-
-        case ITEM_PARSE_CRITICALHITCHANCE:
-            if (value.is_integer()) abilities.specialSkills[SPECIALSKILL_CRITICALHITCHANCE] = static_cast<int32_t>(value.as_integer()->get());
-            break;
-
-        case ITEM_PARSE_MANALEECHAMOUNT:
-            if (value.is_integer()) abilities.specialSkills[SPECIALSKILL_MANALEECHAMOUNT] = static_cast<int32_t>(value.as_integer()->get());
-            break;
-
-        case ITEM_PARSE_MANALEECHCHANCE:
-            if (value.is_integer()) abilities.specialSkills[SPECIALSKILL_MANALEECHCHANCE] = static_cast<int32_t>(value.as_integer()->get());
-            break;
-
-        case ITEM_PARSE_LIFELEECHAMOUNT:
-            if (value.is_integer()) abilities.specialSkills[SPECIALSKILL_LIFELEECHAMOUNT] = static_cast<int32_t>(value.as_integer()->get());
-            break;
-
-        case ITEM_PARSE_LIFELEECHCHANCE:
-            if (value.is_integer()) abilities.specialSkills[SPECIALSKILL_LIFELEECHCHANCE] = static_cast<int32_t>(value.as_integer()->get());
-            break;
-
-        case ITEM_PARSE_MAXHITPOINTS:
-            if (value.is_integer()) abilities.stats[STAT_MAXHITPOINTS] = static_cast<int32_t>(value.as_integer()->get());
-            break;
-
-        case ITEM_PARSE_MAXHITPOINTSPERCENT:
-            if (value.is_integer()) abilities.statsPercent[STAT_MAXHITPOINTS] = static_cast<int32_t>(value.as_integer()->get());
-            break;
-
-        case ITEM_PARSE_MAXMANAPOINTS:
-            if (value.is_integer()) abilities.stats[STAT_MAXMANAPOINTS] = static_cast<int32_t>(value.as_integer()->get());
-            break;
-
-        case ITEM_PARSE_MAXMANAPOINTSPERCENT:
-            if (value.is_integer()) abilities.statsPercent[STAT_MAXMANAPOINTS] = static_cast<int32_t>(value.as_integer()->get());
-            break;
-
-        case ITEM_PARSE_MAGICPOINTS:
-            if (value.is_integer()) abilities.stats[STAT_MAGICPOINTS] = static_cast<int32_t>(value.as_integer()->get());
-            break;
-
-        case ITEM_PARSE_MAGICPOINTSPERCENT:
-            if (value.is_integer()) abilities.statsPercent[STAT_MAGICPOINTS] = static_cast<int32_t>(value.as_integer()->get());
-            break;
-
-        case ITEM_PARSE_SUPPRESSDRUNK:
-            if (value.is_boolean() && value.as_boolean()->get()) abilities.conditionSuppressions |= CONDITION_DRUNK;
-            break;
-
-        case ITEM_PARSE_SUPPRESSENERGY:
-            if (value.is_boolean() && value.as_boolean()->get()) abilities.conditionSuppressions |= CONDITION_ENERGY;
-            break;
-
-        case ITEM_PARSE_SUPPRESSFIRE:
-            if (value.is_boolean() && value.as_boolean()->get()) abilities.conditionSuppressions |= CONDITION_FIRE;
-            break;
-
-        case ITEM_PARSE_SUPPRESSPOISON:
-            if (value.is_boolean() && value.as_boolean()->get()) abilities.conditionSuppressions |= CONDITION_POISON;
-            break;
-
-        case ITEM_PARSE_SUPPRESSDROWN:
-            if (value.is_boolean() && value.as_boolean()->get()) abilities.conditionSuppressions |= CONDITION_DROWN;
-            break;
-
-        case ITEM_PARSE_SUPPRESSPHYSICAL:
-            if (value.is_boolean() && value.as_boolean()->get()) abilities.conditionSuppressions |= CONDITION_BLEEDING;
-            break;
-
-        case ITEM_PARSE_SUPPRESSFREEZE:
-            if (value.is_boolean() && value.as_boolean()->get()) abilities.conditionSuppressions |= CONDITION_FREEZING;
-            break;
-
-        case ITEM_PARSE_SUPPRESSDAZZLE:
-            if (value.is_boolean() && value.as_boolean()->get()) abilities.conditionSuppressions |= CONDITION_DAZZLED;
-            break;
-
-        case ITEM_PARSE_SUPPRESSCURSE:
-            if (value.is_boolean() && value.as_boolean()->get()) abilities.conditionSuppressions |= CONDITION_CURSED;
-            break;
-
-        case ITEM_PARSE_FIELD:
-            if (value.is_table()) {
-                const toml::table& fieldTable = *value.as_table();
-                it.group = ITEM_GROUP_MAGICFIELD;
-                it.type = ITEM_TYPE_MAGICFIELD;
-
-                std::string fieldType = fieldTable["type"] ? asLowerCaseString(fieldTable["type"].as_string()->get()) : "";
-                CombatType_t combatType = COMBAT_NONE;
-                std::unique_ptr<ConditionDamage> conditionDamage;
-
-                if (fieldType == "fire") { combatType = COMBAT_FIREDAMAGE; conditionDamage = std::make_unique<ConditionDamage>(CONDITIONID_COMBAT, CONDITION_FIRE); }
-                else if (fieldType == "energy") { combatType = COMBAT_ENERGYDAMAGE; conditionDamage = std::make_unique<ConditionDamage>(CONDITIONID_COMBAT, CONDITION_ENERGY); }
-                else if (fieldType == "poison") { combatType = COMBAT_EARTHDAMAGE; conditionDamage = std::make_unique<ConditionDamage>(CONDITIONID_COMBAT, CONDITION_POISON); }
-                else if (fieldType == "drown") { combatType = COMBAT_DROWNDAMAGE; conditionDamage = std::make_unique<ConditionDamage>(CONDITIONID_COMBAT, CONDITION_DROWN); }
-                else if (fieldType == "physical") { combatType = COMBAT_PHYSICALDAMAGE; conditionDamage = std::make_unique<ConditionDamage>(CONDITIONID_COMBAT, CONDITION_BLEEDING); }
-
-                if (combatType != COMBAT_NONE) {
-                    it.combatType = combatType;
-                    it.conditionDamage = std::move(conditionDamage);
-
-                    uint32_t ticks = fieldTable["ticks"] ? static_cast<uint32_t>(fieldTable["ticks"].as_integer()->get()) : 0;
-                    int32_t start = fieldTable["start"] ? std::max<int32_t>(0, static_cast<int32_t>(fieldTable["start"].as_integer()->get())) : 0;
-                    int32_t count = fieldTable["count"] ? std::max<int32_t>(1, static_cast<int32_t>(fieldTable["count"].as_integer()->get())) : 1;
-                    int32_t initDamage = fieldTable["initdamage"] ? static_cast<int32_t>(fieldTable["initdamage"].as_integer()->get()) : -1;
-                    int32_t damage = fieldTable["damage"] ? -static_cast<int32_t>(fieldTable["damage"].as_integer()->get()) : 0;
-
-                    if (damage != 0) {
-                        if (start > 0) {
-                            std::vector<int32_t> damageList;
-                            ConditionDamage::generateDamageList(damage, start, damageList);
-                            for (int32_t damageValue : damageList) {
-                                it.conditionDamage->addDamage(1, ticks, -damageValue);
-                            }
-                        }
-                        else {
-                            it.conditionDamage->addDamage(count, ticks, damage);
-                        }
-                    }
-
-                    if (initDamage > 0 || initDamage < -1) {
-                        it.conditionDamage->setInitDamage(-initDamage);
-                    }
-                    else if (initDamage == -1 && start != 0) {
-                        it.conditionDamage->setInitDamage(start);
-                    }
-
-                    it.conditionDamage->setParam(CONDITION_PARAM_FIELD, 1);
-                    if (it.conditionDamage->getTotalDamage() > 0) {
-                        it.conditionDamage->setParam(CONDITION_PARAM_FORCEUPDATE, 1);
-                    }
-                }
-            }
-            break;
-
-        case ITEM_PARSE_REPLACEABLE:
-            if (value.is_boolean()) it.replaceable = value.as_boolean()->get();
-            break;
-
-        case ITEM_PARSE_PARTNERDIRECTION:
-            if (value.is_string()) it.bedPartnerDir = getDirection(value.as_string()->get());
-            break;
-
-        case ITEM_PARSE_LEVELDOOR:
-            if (value.is_integer()) it.levelDoor = static_cast<uint32_t>(value.as_integer()->get());
-            break;
-
-        case ITEM_PARSE_MALETRANSFORMTO:
-        case ITEM_PARSE_FEMALETRANSFORMTO:
-            if (value.is_integer()) {
-                uint16_t transformId = static_cast<uint16_t>(value.as_integer()->get());
-                PlayerSex_t sex = (parseAttribute->second == ITEM_PARSE_MALETRANSFORMTO) ? PLAYERSEX_MALE : PLAYERSEX_FEMALE;
-                it.transformToOnUse[sex] = transformId;
-                ItemType& other = getItemType(transformId);
-                if (other.transformToFree == 0) {
-                    other.transformToFree = it.getID();
-                }
-                if (it.transformToOnUse[sex == PLAYERSEX_MALE ? PLAYERSEX_FEMALE : PLAYERSEX_MALE] == 0) {
-                    it.transformToOnUse[sex == PLAYERSEX_MALE ? PLAYERSEX_FEMALE : PLAYERSEX_MALE] = transformId;
-                }
-            }
-            break;
-
-        case ITEM_PARSE_TRANSFORMTO:
-            if (value.is_integer()) it.transformToFree = static_cast<uint16_t>(value.as_integer()->get());
-            break;
-
-        case ITEM_PARSE_DESTROYTO:
-            if (value.is_integer()) it.destroyTo = static_cast<uint16_t>(value.as_integer()->get());
-            break;
-
-        case ITEM_PARSE_ELEMENTICE:
-            if (value.is_integer()) { abilities.elementDamage = static_cast<uint16_t>(value.as_integer()->get()); abilities.elementType = COMBAT_ICEDAMAGE; }
-            break;
-
-        case ITEM_PARSE_ELEMENTEARTH:
-            if (value.is_integer()) { abilities.elementDamage = static_cast<uint16_t>(value.as_integer()->get()); abilities.elementType = COMBAT_EARTHDAMAGE; }
-            break;
-
-        case ITEM_PARSE_ELEMENTFIRE:
-            if (value.is_integer()) { abilities.elementDamage = static_cast<uint16_t>(value.as_integer()->get()); abilities.elementType = COMBAT_FIREDAMAGE; }
-            break;
-
-        case ITEM_PARSE_ELEMENTENERGY:
-            if (value.is_integer()) { abilities.elementDamage = static_cast<uint16_t>(value.as_integer()->get()); abilities.elementType = COMBAT_ENERGYDAMAGE; }
-            break;
-
-        case ITEM_PARSE_ELEMENTDEATH:
-            if (value.is_integer()) { abilities.elementDamage = static_cast<uint16_t>(value.as_integer()->get()); abilities.elementType = COMBAT_DEATHDAMAGE; }
-            break;
-
-        case ITEM_PARSE_ELEMENTHOLY:
-            if (value.is_integer()) { abilities.elementDamage = static_cast<uint16_t>(value.as_integer()->get()); abilities.elementType = COMBAT_HOLYDAMAGE; }
-            break;
-
-        case ITEM_PARSE_WALKSTACK:
-            if (value.is_boolean()) it.walkStack = value.as_boolean()->get();
-            break;
-
-        case ITEM_PARSE_BLOCKING:
-            if (value.is_boolean()) it.blockSolid = value.as_boolean()->get();
-            break;
-
-        case ITEM_PARSE_ALLOWDISTREAD:
-            if (value.is_string()) it.allowDistRead = booleanString(value.as_string()->get());
-            else if (value.is_boolean()) it.allowDistRead = value.as_boolean()->get();
-            break;
-
-        case ITEM_PARSE_STOREITEM:
-            if (value.is_string()) it.storeItem = booleanString(value.as_string()->get());
-            else if (value.is_boolean()) it.storeItem = value.as_boolean()->get();
-            break;
-
-        case ITEM_PARSE_WORTH:
-            if (value.is_integer()) {
-                uint64_t worth = static_cast<uint64_t>(value.as_integer()->get());
-                if (currencyItems.emplace(worth, id).second) {
-                    it.worth = worth;
-                }
-                else {
-                    std::cout << "[Warning - Items::parseItemToml] Duplicate currency worth " << worth << " for item " << id << std::endl;
-                }
-            }
-            break;
-
-        case ITEM_PARSE_AUGMENT:
-            if (value.is_string()) {
-                it.augments.emplace(value.as_string()->get());
-            }
-            else if (value.is_array()) {
-                for (const auto& aug : *value.as_array()) {
-                    if (aug.is_string()) it.augments.emplace(aug.as_string()->get());
-                }
-            }
-            break;
-
-        case ITEM_PARSE_RESUMABLE:
-            if (value.is_boolean()) it.resumable = value.as_boolean()->get();
-            break;
-
-        default:
-            break;
-        }
-    }
-
-    // Validate transform attributes for non-bed items
-    if ((it.transformToFree || it.transformToOnUse[PLAYERSEX_FEMALE] || it.transformToOnUse[PLAYERSEX_MALE]) && it.type != ITEM_TYPE_BED) {
-        std::cout << "[Warning - Items::parseItemToml] Item " << id << " has transform attributes but is not a bed" << std::endl;
-    }
-
-    if (not (abilities == Abilities{}))
-        it.getAbilities() = abilities;
+						std::string name = skillTable["name"].value_or("");
+						int level = skillTable["level"].value_or(1);
+						int max = skillTable["max"].value_or(10);
+						std::string formula_type = skillTable["formula"].value_or("default");
+						int threshold = skillTable["threshold"].value_or(10);
+						int difficulty = skillTable["difficulty"].value_or(50);
+						double multiplier = skillTable["multiplier"].value_or(1.0);
+
+						FormulaType formula = Components::Skills::ParseFormula(formula_type);
+
+						if (not name.empty())
+						{
+							auto customSkill = Components::Skills::CustomSkill::make_skill(level, formula, threshold, difficulty, multiplier);
+							Items::addItemSkill(id, name, customSkill);
+							continue;
+						}
+					}
+				}
+			}
+			continue;
+		}
+		else if (keyStr == "buffs")
+		{
+			if (value.is_array())
+			{
+				for (const auto& traitEntry : *value.as_array())
+				{
+					if (traitEntry.is_table())
+					{
+						const toml::table& buffs = *traitEntry.as_table();
+						std::string name = buffs["name"].value_or("none");
+
+						if (name == "none")
+						{
+							BlackTek::Console::Warn("Items::loadFromToml: skipping buff entry with no 'name' for item id {}", id);
+							continue;
+						}
+
+						int value = buffs["value"].value_or(0);
+						std::string buffType = buffs["type"].value_or("");
+
+						if (buffType == "debuff")
+						{
+							addItemDebuff(id, { name, value });
+							continue;
+						}
+						else
+						{
+							addItemBuff(id, { name, value });
+							continue;
+						}
+					}
+				}
+			}
+			continue;
+		}
+
+		auto parseAttribute = ItemParseAttributesMap.find(keyStr);
+		if (parseAttribute == ItemParseAttributesMap.end())
+		{
+			BlackTek::Console::Warn("Items::parseItemToml: unknown attribute '{}' for item id {}", key, id);
+			continue;
+		}
+
+		switch (parseAttribute->second)
+		{
+			case ITEM_PARSE_TYPE:
+				if (value.is_string())
+				{
+					std::string typeStr = asLowerCaseString(value.as_string()->get());
+					if (auto it2 = ItemTypesMap.find(typeStr); it2 != ItemTypesMap.end())
+					{
+						it.type = it2->second;
+						if (it.type == ITEM_TYPE_CONTAINER)
+						{
+							it.group = ITEM_GROUP_CONTAINER;
+						}
+					}
+				}
+				break;
+
+			case ITEM_PARSE_DESCRIPTION:
+				if (value.is_string())
+					it.description = value.as_string()->get();
+				break;
+
+			case ITEM_PARSE_RUNESPELLNAME:
+				if (value.is_string())
+					it.runeSpellName = value.as_string()->get();
+				break;
+
+			case ITEM_PARSE_WEIGHT:
+				if (value.is_integer())
+					it.weight = static_cast<uint32_t>(value.as_integer()->get());
+				break;
+
+			case ITEM_PARSE_SHOWCOUNT:
+				if (value.is_boolean())
+					it.showCount = value.as_boolean()->get();
+				break;
+
+			case ITEM_PARSE_ARMOR:
+				if (value.is_integer())
+					it.armor = static_cast<int32_t>(value.as_integer()->get());
+				break;
+
+			case ITEM_PARSE_DEFENSE:
+				if (value.is_integer())
+					it.defense = static_cast<int32_t>(value.as_integer()->get());
+				break;
+
+			case ITEM_PARSE_EXTRADEF:
+				if (value.is_integer())
+					it.extraDefense = static_cast<int32_t>(value.as_integer()->get());
+				break;
+
+			case ITEM_PARSE_ATTACK:
+				if (value.is_integer())
+					it.attack = static_cast<int32_t>(value.as_integer()->get());
+				break;
+
+			case ITEM_PARSE_ATTACK_SPEED:
+				if (value.is_integer())
+				{
+					it.attackSpeed = static_cast<uint32_t>(value.as_integer()->get());
+					if (it.attackSpeed > 0 and it.attackSpeed < 100)
+					{
+						BlackTek::Console::Warn("Items::parseItemToml: attackSpeed < 100 for item {}, setting to 100", id);
+						it.attackSpeed = 100;
+					}
+				}
+				break;
+
+			case ITEM_PARSE_CLASSIFICATION:
+				if (value.is_string())
+					it.classification = value.as_string()->get();
+				break;
+
+			case ITEM_PARSE_TIER:
+				if (value.is_string())
+					it.tier = value.as_string()->get();
+				break;
+
+			case ITEM_PARSE_ROTATETO:
+				if (value.is_integer())
+					it.rotateTo = static_cast<int32_t>(value.as_integer()->get());
+				break;
+
+			case ITEM_PARSE_MOVEABLE:
+				if (value.is_boolean())
+					it.moveable = value.as_boolean()->get();
+				break;
+
+			case ITEM_PARSE_BLOCKPROJECTILE:
+				if (value.is_boolean())
+					it.blockProjectile = value.as_boolean()->get();
+				break;
+
+			case ITEM_PARSE_PICKUPABLE:
+				if (value.is_boolean())
+					it.allowPickupable = value.as_boolean()->get();
+				break;
+
+			case ITEM_PARSE_FORCESERIALIZE:
+				if (value.is_boolean())
+					it.forceSerialize = value.as_boolean()->get();
+				break;
+
+			case ITEM_PARSE_FLOORCHANGE:
+				if (value.is_string())
+				{
+					std::string floorChangeStr = asLowerCaseString(value.as_string()->get());
+					if (auto it2 = TileStatesMap.find(floorChangeStr); it2 != TileStatesMap.end())
+					{
+						it.floorChange |= it2->second;
+					}
+				}
+				break;
+
+			case ITEM_PARSE_CORPSETYPE:
+				if (value.is_string())
+				{
+					std::string corpseTypeStr = asLowerCaseString(value.as_string()->get());
+					if (auto it2 = RaceTypesMap.find(corpseTypeStr); it2 != RaceTypesMap.end())
+					{
+						it.corpseType = it2->second;
+					}
+				}
+				break;
+
+			case ITEM_PARSE_CONTAINERSIZE:
+				if (value.is_integer())
+					it.maxItems = static_cast<uint16_t>(value.as_integer()->get());
+				break;
+
+			case ITEM_PARSE_FLUIDSOURCE:
+				if (value.is_string())
+				{
+					std::string fluidSourceStr = asLowerCaseString(value.as_string()->get());
+					if (auto it2 = FluidTypesMap.find(fluidSourceStr); it2 != FluidTypesMap.end())
+					{
+						it.fluidSource = it2->second;
+					}
+				}
+				break;
+
+			case ITEM_PARSE_READABLE:
+				if (value.is_boolean())
+					it.canReadText = value.as_boolean()->get();
+				break;
+
+			case ITEM_PARSE_WRITEABLE:
+				if (value.is_boolean())
+				{
+					it.canWriteText = value.as_boolean()->get();
+					it.canReadText |= it.canWriteText;
+				}
+				break;
+
+			case ITEM_PARSE_MAXTEXTLEN:
+				if (value.is_integer())
+					it.maxTextLen = static_cast<uint16_t>(value.as_integer()->get());
+				break;
+
+			case ITEM_PARSE_WRITEONCEITEMID:
+				if (value.is_integer())
+					it.writeOnceItemId = static_cast<uint16_t>(value.as_integer()->get());
+				break;
+
+			case ITEM_PARSE_WEAPONTYPE:
+				if (value.is_string())
+				{
+					std::string weaponTypeStr = asLowerCaseString(value.as_string()->get());
+					if (auto it2 = WeaponTypesMap.find(weaponTypeStr); it2 != WeaponTypesMap.end())
+					{
+						it.weaponType = it2->second;
+					}
+				}
+				break;
+
+			case ITEM_PARSE_SLOTTYPE:
+				if (value.is_string())
+				{
+					std::string slotTypeStr = asLowerCaseString(value.as_string()->get());
+					if (slotTypeStr == "head")
+					{
+						it.slotPosition |= SLOTP_HEAD;
+						it.equipSlot = SLOTP_HEAD;
+					}
+					else if (slotTypeStr == "body")
+					{
+						it.slotPosition |= SLOTP_ARMOR;
+						it.equipSlot = SLOTP_ARMOR;
+					}
+					else if (slotTypeStr == "legs")
+					{
+						it.slotPosition |= SLOTP_LEGS;
+						it.equipSlot = SLOTP_LEGS;
+					}
+					else if (slotTypeStr == "feet")
+					{
+						it.slotPosition |= SLOTP_FEET;
+						it.equipSlot = SLOTP_FEET;
+					}
+					else if (slotTypeStr == "backpack")
+					{
+						it.slotPosition |= SLOTP_BACKPACK;
+						it.equipSlot = SLOTP_BACKPACK;
+					}
+					else if (slotTypeStr == "two-handed")
+					{
+						it.slotPosition |= SLOTP_TWO_HAND;
+						it.equipSlot = SLOTP_TWO_HAND;
+					}
+
+					else if (slotTypeStr == "right-hand")
+					{
+						it.slotPosition &= ~SLOTP_LEFT;
+						it.equipSlot = SLOTP_RIGHT;
+					}
+					else if (slotTypeStr == "left-hand")
+					{
+						it.slotPosition &= ~SLOTP_RIGHT;
+						it.equipSlot = SLOTP_LEFT;
+					}
+					else if (slotTypeStr == "necklace")
+					{
+						it.slotPosition |= SLOTP_NECKLACE;
+						it.equipSlot = SLOTP_NECKLACE;
+					}
+					else if (slotTypeStr == "ring")
+					{
+						it.slotPosition |= SLOTP_RING;
+						it.equipSlot = SLOTP_RING;
+					}
+					else if (slotTypeStr == "ammo")
+					{
+						it.slotPosition |= SLOTP_AMMO;
+						it.equipSlot = SLOTP_AMMO;
+					}
+					else if (slotTypeStr == "hand")
+					{
+						it.slotPosition |= SLOTP_HAND;
+						it.equipSlot = SLOTP_HAND;
+					}
+				}
+				break;
+
+			case ITEM_PARSE_AMMOTYPE:
+				if (value.is_string())
+					it.ammoType = getAmmoType(asLowerCaseString(value.as_string()->get()));
+				break;
+
+			case ITEM_PARSE_SHOOTTYPE:
+				if (value.is_string())
+					it.shootType = getShootType(asLowerCaseString(value.as_string()->get()));
+				break;
+
+			case ITEM_PARSE_EFFECT:
+				if (value.is_string())
+					it.magicEffect = getMagicEffect(asLowerCaseString(value.as_string()->get()));
+				break;
+
+			case ITEM_PARSE_RANGE:
+				if (value.is_integer())
+					it.shootRange = static_cast<uint16_t>(value.as_integer()->get());
+				break;
+
+			case ITEM_PARSE_STOPDURATION:
+				if (value.is_boolean())
+					it.stopTime = value.as_boolean()->get();
+				break;
+
+			case ITEM_PARSE_DECAYTO:
+				if (value.is_integer())
+					it.decayTo = static_cast<int32_t>(value.as_integer()->get());
+				break;
+
+			case ITEM_PARSE_TRANSFORMEQUIPTO:
+				if (value.is_integer())
+					it.transformEquipTo = static_cast<uint16_t>(value.as_integer()->get());
+				break;
+
+			case ITEM_PARSE_TRANSFORMDEEQUIPTO:
+				if (value.is_integer())
+					it.transformDeEquipTo = static_cast<uint16_t>(value.as_integer()->get());
+				break;
+
+			case ITEM_PARSE_DURATION:
+				if (value.is_integer())
+					it.decayTime = static_cast<uint32_t>(value.as_integer()->get());
+				break;
+
+			case ITEM_PARSE_SHOWDURATION:
+				if (value.is_boolean())
+					it.showDuration = value.as_boolean()->get();
+				break;
+
+			case ITEM_PARSE_CHARGES:
+				if (value.is_integer())
+					it.charges = static_cast<uint32_t>(value.as_integer()->get());
+				break;
+
+			case ITEM_PARSE_SHOWCHARGES:
+				if (value.is_boolean())
+					it.showCharges = value.as_boolean()->get();
+				break;
+
+			case ITEM_PARSE_SHOWATTRIBUTES:
+				if (value.is_boolean())
+					it.showAttributes = value.as_boolean()->get();
+				break;
+
+			case ITEM_PARSE_HITCHANCE:
+				if (value.is_integer())
+				{
+					int16_t val = static_cast<int16_t>(value.as_integer()->get());
+					it.hitChance = (val < -100) ? -100 : (val > 100) ? 100
+																	 : val;
+				}
+				break;
+
+			case ITEM_PARSE_MAXHITCHANCE:
+				if (value.is_integer())
+					it.maxHitChance = std::min<uint32_t>(100, static_cast<uint32_t>(value.as_integer()->get()));
+				break;
+
+			case ITEM_PARSE_INVISIBLE:
+				if (value.is_boolean())
+					abilities.invisible = value.as_boolean()->get();
+				break;
+
+			case ITEM_PARSE_SPEED:
+				if (value.is_integer())
+					abilities.speed = static_cast<int32_t>(value.as_integer()->get());
+				break;
+
+			case ITEM_PARSE_HEALTHGAIN:
+				if (value.is_integer())
+				{
+					abilities.regeneration = true;
+					abilities.healthGain = static_cast<uint32_t>(value.as_integer()->get());
+				}
+				break;
+
+			case ITEM_PARSE_HEALTHTICKS:
+				if (value.is_integer())
+				{
+					abilities.regeneration = true;
+					abilities.healthTicks = static_cast<uint32_t>(value.as_integer()->get());
+				}
+				break;
+
+			case ITEM_PARSE_MANAGAIN:
+				if (value.is_integer())
+				{
+					abilities.regeneration = true;
+					abilities.manaGain = static_cast<uint32_t>(value.as_integer()->get());
+				}
+				break;
+
+			case ITEM_PARSE_MANATICKS:
+				if (value.is_integer())
+				{
+					abilities.regeneration = true;
+					abilities.manaTicks = static_cast<uint32_t>(value.as_integer()->get());
+				}
+				break;
+
+			case ITEM_PARSE_MANASHIELD:
+				if (value.is_boolean())
+					abilities.manaShield = value.as_boolean()->get();
+				break;
+
+			case ITEM_PARSE_SKILLSWORD:
+				if (value.is_integer())
+					abilities.skills[SKILL_SWORD] = static_cast<int32_t>(value.as_integer()->get());
+				break;
+
+			case ITEM_PARSE_SKILLAXE:
+				if (value.is_integer())
+					abilities.skills[SKILL_AXE] = static_cast<int32_t>(value.as_integer()->get());
+				break;
+
+			case ITEM_PARSE_SKILLCLUB:
+				if (value.is_integer())
+					abilities.skills[SKILL_CLUB] = static_cast<int32_t>(value.as_integer()->get());
+				break;
+
+			case ITEM_PARSE_SKILLDIST:
+				if (value.is_integer())
+					abilities.skills[SKILL_DISTANCE] = static_cast<int32_t>(value.as_integer()->get());
+				break;
+
+			case ITEM_PARSE_SKILLFISH:
+				if (value.is_integer())
+					abilities.skills[SKILL_FISHING] = static_cast<int32_t>(value.as_integer()->get());
+				break;
+
+			case ITEM_PARSE_SKILLSHIELD:
+				if (value.is_integer())
+					abilities.skills[SKILL_SHIELD] = static_cast<int32_t>(value.as_integer()->get());
+				break;
+
+			case ITEM_PARSE_SKILLFIST:
+				if (value.is_integer())
+					abilities.skills[SKILL_FIST] = static_cast<int32_t>(value.as_integer()->get());
+				break;
+
+			case ITEM_PARSE_CRITICALHITAMOUNT:
+				if (value.is_integer())
+					abilities.specialSkills[SPECIALSKILL_CRITICALHITAMOUNT] = static_cast<int32_t>(value.as_integer()->get());
+				break;
+
+			case ITEM_PARSE_CRITICALHITCHANCE:
+				if (value.is_integer())
+					abilities.specialSkills[SPECIALSKILL_CRITICALHITCHANCE] = static_cast<int32_t>(value.as_integer()->get());
+				break;
+
+			case ITEM_PARSE_MANALEECHAMOUNT:
+				if (value.is_integer())
+					abilities.specialSkills[SPECIALSKILL_MANALEECHAMOUNT] = static_cast<int32_t>(value.as_integer()->get());
+				break;
+
+			case ITEM_PARSE_MANALEECHCHANCE:
+				if (value.is_integer())
+					abilities.specialSkills[SPECIALSKILL_MANALEECHCHANCE] = static_cast<int32_t>(value.as_integer()->get());
+				break;
+
+			case ITEM_PARSE_LIFELEECHAMOUNT:
+				if (value.is_integer())
+					abilities.specialSkills[SPECIALSKILL_LIFELEECHAMOUNT] = static_cast<int32_t>(value.as_integer()->get());
+				break;
+
+			case ITEM_PARSE_LIFELEECHCHANCE:
+				if (value.is_integer())
+					abilities.specialSkills[SPECIALSKILL_LIFELEECHCHANCE] = static_cast<int32_t>(value.as_integer()->get());
+				break;
+
+			case ITEM_PARSE_MAXHITPOINTS:
+				if (value.is_integer())
+					abilities.stats[STAT_MAXHITPOINTS] = static_cast<int32_t>(value.as_integer()->get());
+				break;
+
+			case ITEM_PARSE_MAXHITPOINTSPERCENT:
+				if (value.is_integer())
+					abilities.statsPercent[STAT_MAXHITPOINTS] = static_cast<int32_t>(value.as_integer()->get());
+				break;
+
+			case ITEM_PARSE_MAXMANAPOINTS:
+				if (value.is_integer())
+					abilities.stats[STAT_MAXMANAPOINTS] = static_cast<int32_t>(value.as_integer()->get());
+				break;
+
+			case ITEM_PARSE_MAXMANAPOINTSPERCENT:
+				if (value.is_integer())
+					abilities.statsPercent[STAT_MAXMANAPOINTS] = static_cast<int32_t>(value.as_integer()->get());
+				break;
+
+			case ITEM_PARSE_MAGICPOINTS:
+				if (value.is_integer())
+					abilities.stats[STAT_MAGICPOINTS] = static_cast<int32_t>(value.as_integer()->get());
+				break;
+
+			case ITEM_PARSE_MAGICPOINTSPERCENT:
+				if (value.is_integer())
+					abilities.statsPercent[STAT_MAGICPOINTS] = static_cast<int32_t>(value.as_integer()->get());
+				break;
+
+			case ITEM_PARSE_SUPPRESSDRUNK:
+				if (value.is_boolean() and value.as_boolean()->get())
+					abilities.conditionSuppressions |= CONDITION_DRUNK;
+				break;
+
+			case ITEM_PARSE_SUPPRESSENERGY:
+				if (value.is_boolean() and value.as_boolean()->get())
+					abilities.conditionSuppressions |= CONDITION_ENERGY;
+				break;
+
+			case ITEM_PARSE_SUPPRESSFIRE:
+				if (value.is_boolean() and value.as_boolean()->get())
+					abilities.conditionSuppressions |= CONDITION_FIRE;
+				break;
+
+			case ITEM_PARSE_SUPPRESSPOISON:
+				if (value.is_boolean() and value.as_boolean()->get())
+					abilities.conditionSuppressions |= CONDITION_POISON;
+				break;
+
+			case ITEM_PARSE_SUPPRESSDROWN:
+				if (value.is_boolean() and value.as_boolean()->get())
+					abilities.conditionSuppressions |= CONDITION_DROWN;
+				break;
+
+			case ITEM_PARSE_SUPPRESSPHYSICAL:
+				if (value.is_boolean() and value.as_boolean()->get())
+					abilities.conditionSuppressions |= CONDITION_BLEEDING;
+				break;
+
+			case ITEM_PARSE_SUPPRESSFREEZE:
+				if (value.is_boolean() and value.as_boolean()->get())
+					abilities.conditionSuppressions |= CONDITION_FREEZING;
+				break;
+
+			case ITEM_PARSE_SUPPRESSDAZZLE:
+				if (value.is_boolean() and value.as_boolean()->get())
+					abilities.conditionSuppressions |= CONDITION_DAZZLED;
+				break;
+
+			case ITEM_PARSE_SUPPRESSCURSE:
+				if (value.is_boolean() and value.as_boolean()->get())
+					abilities.conditionSuppressions |= CONDITION_CURSED;
+				break;
+
+			case ITEM_PARSE_FIELD:
+				if (value.is_table())
+				{
+					const toml::table& fieldTable = *value.as_table();
+					it.group = ITEM_GROUP_MAGICFIELD;
+					it.type = ITEM_TYPE_MAGICFIELD;
+
+					std::string fieldType = fieldTable["type"] ? asLowerCaseString(fieldTable["type"].as_string()->get()) : "";
+					CombatType_t combatType = COMBAT_NONE;
+					std::unique_ptr<ConditionDamage> conditionDamage;
+
+					if (fieldType == "fire")
+					{
+						combatType = COMBAT_FIREDAMAGE;
+						conditionDamage = std::make_unique<ConditionDamage>(CONDITIONID_COMBAT, CONDITION_FIRE);
+					}
+					else if (fieldType == "energy")
+					{
+						combatType = COMBAT_ENERGYDAMAGE;
+						conditionDamage = std::make_unique<ConditionDamage>(CONDITIONID_COMBAT, CONDITION_ENERGY);
+					}
+					else if (fieldType == "poison")
+					{
+						combatType = COMBAT_EARTHDAMAGE;
+						conditionDamage = std::make_unique<ConditionDamage>(CONDITIONID_COMBAT, CONDITION_POISON);
+					}
+					else if (fieldType == "drown")
+					{
+						combatType = COMBAT_DROWNDAMAGE;
+						conditionDamage = std::make_unique<ConditionDamage>(CONDITIONID_COMBAT, CONDITION_DROWN);
+					}
+					else if (fieldType == "physical")
+					{
+						combatType = COMBAT_PHYSICALDAMAGE;
+						conditionDamage = std::make_unique<ConditionDamage>(CONDITIONID_COMBAT, CONDITION_BLEEDING);
+					}
+
+					if (combatType != COMBAT_NONE)
+					{
+						it.combatType = combatType;
+						it.conditionDamage = std::move(conditionDamage);
+
+						uint32_t ticks = fieldTable["ticks"] ? static_cast<uint32_t>(fieldTable["ticks"].as_integer()->get()) : 0;
+						int32_t start = fieldTable["start"] ? std::max<int32_t>(0, static_cast<int32_t>(fieldTable["start"].as_integer()->get())) : 0;
+						int32_t count = fieldTable["count"] ? std::max<int32_t>(1, static_cast<int32_t>(fieldTable["count"].as_integer()->get())) : 1;
+						int32_t initDamage = fieldTable["initdamage"] ? static_cast<int32_t>(fieldTable["initdamage"].as_integer()->get()) : -1;
+						int32_t damage = fieldTable["damage"] ? -static_cast<int32_t>(fieldTable["damage"].as_integer()->get()) : 0;
+
+						if (damage != 0)
+						{
+							if (start > 0)
+							{
+								std::vector<int32_t> damageList;
+								ConditionDamage::generateDamageList(damage, start, damageList);
+								for (int32_t damageValue : damageList)
+								{
+									it.conditionDamage->addDamage(1, ticks, -damageValue);
+								}
+							}
+							else
+							{
+								it.conditionDamage->addDamage(count, ticks, damage);
+							}
+						}
+
+						if (initDamage > 0 or initDamage < -1)
+						{
+							it.conditionDamage->setInitDamage(-initDamage);
+						}
+						else if (initDamage == -1 and start != 0)
+						{
+							it.conditionDamage->setInitDamage(start);
+						}
+
+						it.conditionDamage->setParam(CONDITION_PARAM_FIELD, 1);
+						if (it.conditionDamage->getTotalDamage() > 0)
+						{
+							it.conditionDamage->setParam(CONDITION_PARAM_FORCEUPDATE, 1);
+						}
+					}
+				}
+				break;
+
+			case ITEM_PARSE_REPLACEABLE:
+				if (value.is_boolean())
+					it.replaceable = value.as_boolean()->get();
+				break;
+
+			case ITEM_PARSE_PARTNERDIRECTION:
+				if (value.is_string())
+					it.bedPartnerDir = getDirection(value.as_string()->get());
+				break;
+
+			case ITEM_PARSE_LEVELDOOR:
+				if (value.is_integer())
+					it.levelDoor = static_cast<uint32_t>(value.as_integer()->get());
+				break;
+
+			case ITEM_PARSE_MALETRANSFORMTO:
+			case ITEM_PARSE_FEMALETRANSFORMTO:
+				if (value.is_integer())
+				{
+					uint16_t transformId = static_cast<uint16_t>(value.as_integer()->get());
+					PlayerSex_t sex = (parseAttribute->second == ITEM_PARSE_MALETRANSFORMTO) ? PLAYERSEX_MALE : PLAYERSEX_FEMALE;
+					it.transformToOnUse[sex] = transformId;
+					if (transformId < items.size())
+					{
+						ItemType& other = getItemType(transformId);
+						if (other.transformToFree == 0)
+						{
+							other.transformToFree = it.getID();
+						}
+					}
+					if (it.transformToOnUse[sex == PLAYERSEX_MALE ? PLAYERSEX_FEMALE : PLAYERSEX_MALE] == 0)
+					{
+						it.transformToOnUse[sex == PLAYERSEX_MALE ? PLAYERSEX_FEMALE : PLAYERSEX_MALE] = transformId;
+					}
+				}
+				break;
+
+			case ITEM_PARSE_TRANSFORMTO:
+				if (value.is_integer())
+					it.transformToFree = static_cast<uint16_t>(value.as_integer()->get());
+				break;
+
+			case ITEM_PARSE_DESTROYTO:
+				if (value.is_integer())
+					it.destroyTo = static_cast<uint16_t>(value.as_integer()->get());
+				break;
+
+			case ITEM_PARSE_ELEMENTICE:
+				if (value.is_integer())
+				{
+					abilities.elementDamage = static_cast<uint16_t>(value.as_integer()->get());
+					abilities.elementType = COMBAT_ICEDAMAGE;
+				}
+				break;
+
+			case ITEM_PARSE_ELEMENTEARTH:
+				if (value.is_integer())
+				{
+					abilities.elementDamage = static_cast<uint16_t>(value.as_integer()->get());
+					abilities.elementType = COMBAT_EARTHDAMAGE;
+				}
+				break;
+
+			case ITEM_PARSE_ELEMENTFIRE:
+				if (value.is_integer())
+				{
+					abilities.elementDamage = static_cast<uint16_t>(value.as_integer()->get());
+					abilities.elementType = COMBAT_FIREDAMAGE;
+				}
+				break;
+
+			case ITEM_PARSE_ELEMENTENERGY:
+				if (value.is_integer())
+				{
+					abilities.elementDamage = static_cast<uint16_t>(value.as_integer()->get());
+					abilities.elementType = COMBAT_ENERGYDAMAGE;
+				}
+				break;
+
+			case ITEM_PARSE_ELEMENTDEATH:
+				if (value.is_integer())
+				{
+					abilities.elementDamage = static_cast<uint16_t>(value.as_integer()->get());
+					abilities.elementType = COMBAT_DEATHDAMAGE;
+				}
+				break;
+
+			case ITEM_PARSE_ELEMENTHOLY:
+				if (value.is_integer())
+				{
+					abilities.elementDamage = static_cast<uint16_t>(value.as_integer()->get());
+					abilities.elementType = COMBAT_HOLYDAMAGE;
+				}
+				break;
+
+			case ITEM_PARSE_WALKSTACK:
+				if (value.is_boolean())
+					it.walkStack = value.as_boolean()->get();
+				break;
+
+			case ITEM_PARSE_BLOCKING:
+				if (value.is_boolean())
+					it.blockSolid = value.as_boolean()->get();
+				break;
+
+			case ITEM_PARSE_ALLOWDISTREAD:
+				if (value.is_string())
+					it.allowDistRead = booleanString(value.as_string()->get());
+
+				else if (value.is_boolean())
+					it.allowDistRead = value.as_boolean()->get();
+				break;
+
+			case ITEM_PARSE_STOREITEM:
+				if (value.is_string())
+					it.storeItem = booleanString(value.as_string()->get());
+
+				else if (value.is_boolean())
+					it.storeItem = value.as_boolean()->get();
+				break;
+
+			case ITEM_PARSE_WORTH:
+				if (value.is_integer())
+				{
+					uint64_t worth = static_cast<uint64_t>(value.as_integer()->get());
+					if (currencyItems.emplace(worth, id).second)
+					{
+						it.worth = worth;
+					}
+					else
+					{
+						BlackTek::Console::Warn("Items::parseItemToml: duplicate currency worth {} for item {}", worth, id);
+					}
+				}
+				break;
+
+			case ITEM_PARSE_AUGMENT:
+				if (value.is_string())
+				{
+					it.augments.emplace(value.as_string()->get());
+				}
+				else if (value.is_array())
+				{
+					for (const auto& aug : *value.as_array())
+					{
+						if (aug.is_string())
+							it.augments.emplace(aug.as_string()->get());
+					}
+				}
+				break;
+
+			case ITEM_PARSE_RESUMABLE:
+				if (value.is_boolean())
+					it.resumable = value.as_boolean()->get();
+				break;
+
+			default:
+				break;
+		}
+	}
+
+	// Validate transform attributes for non-bed items
+	if ((it.transformToFree or it.transformToOnUse[PLAYERSEX_FEMALE] or it.transformToOnUse[PLAYERSEX_MALE]) and it.type != ITEM_TYPE_BED)
+	{
+		BlackTek::Console::Warn("Items::parseItemToml: item {} has transform attributes but is not a bed", id);
+	}
+
+	if (not (abilities == Abilities{}))
+		it.getAbilities() = abilities;
 }
 
 ItemType& Items::getItemType(size_t id)
@@ -1130,7 +1372,13 @@ bool Items::unserializeDatItem(ItemType& iType, std::ifstream& fin)
 	ItemDatFlag flag;
 	do
 	{
-		flag = static_cast<ItemDatFlag>(fin.get());
+		const int rawFlag = fin.get();
+		if (rawFlag == EOF)
+		{
+			BlackTek::Console::Warn("Items::unserializeDatItem: unexpected EOF while reading flags for item id {}", iType.getID());
+			return false;
+		}
+		flag = static_cast<ItemDatFlag>(static_cast<uint8_t>(rawFlag));
 
 		switch (flag)
 		{
@@ -1347,33 +1595,50 @@ bool Items::unserializeDatItem(ItemType& iType, std::ifstream& fin)
         prevFlag = flag;
 	} while (flag != ItemDatFlag::LastFlag);
 
+	if (not fin.good())
+	{
+		BlackTek::Console::Warn("Items::unserializeDatItem: unexpected EOF while reading sprite info for item id {}", iType.getID());
+		return false;
+	}
+
 	// Skip texture/spriteId information
-	uint8_t _width;
-	uint8_t _height;
+	uint8_t _width = 0;
+	uint8_t _height = 0;
 	fin.read(reinterpret_cast<char*>(&_width), sizeof(_width));
 	fin.read(reinterpret_cast<char*>(&_height), sizeof(_height));
-	if (_width > 1 || _height > 1)
+	if (not fin.good())
+	{
+		BlackTek::Console::Warn("Items::unserializeDatItem: unexpected EOF while reading sprite dimensions for item id {}", iType.getID());
+		return false;
+	}
+	if (_width > 1 or _height > 1)
 	{
 		// Skipping exact size.
 		fin.seekg(1, std::ios::cur);
 	}
-	
-	uint8_t _layers, _patternX, _patternY, _patternZ, _frames;
+
+	uint8_t _layers = 0, _patternX = 0, _patternY = 0, _patternZ = 0, _frames = 0;
 	fin.read(reinterpret_cast<char*>(&_layers), sizeof(_layers));
 	fin.read(reinterpret_cast<char*>(&_patternX), sizeof(_patternX));
 	fin.read(reinterpret_cast<char*>(&_patternY), sizeof(_patternY));
 	fin.read(reinterpret_cast<char*>(&_patternZ), sizeof(_patternZ));
 	fin.read(reinterpret_cast<char*>(&_frames), sizeof(_frames));
+	if (not fin.good())
+	{
+		BlackTek::Console::Warn("Items::unserializeDatItem: unexpected EOF while reading sprite metadata for item id {}", iType.getID());
+		return false;
+	}
 	iType.isAnimation = (_frames > 1);
 
-	uint32_t numSprites = static_cast<uint32_t>(_width * _height * _layers * _patternX * _patternY * _patternZ * _frames);
-	if(_frames > 1) { // && frameDurations == true, which is true for 10.98 protocol
+	uint32_t numSprites = static_cast<uint32_t>(_width) * _height * _layers * _patternX * _patternY * _patternZ * _frames;
+	if (_frames > 1)
+	{ // && frameDurations == true, which is true for 10.98 protocol
 		// Skipping frames durations info.
 		fin.seekg(6 + 8 * _frames, std::ios::cur);
 	}
 
 	// Skip uint32_t sprite Ids
-	fin.seekg(4 * numSprites, std::ios::cur);
+	fin.seekg(4 * static_cast<std::streamoff>(numSprites), std::ios::cur);
 
-	return true;
+	return fin.good();
 }

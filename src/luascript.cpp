@@ -8542,7 +8542,7 @@ int LuaScriptInterface::luaItemGiveCustomSkill(lua_State* L)
 		{
 			auto skill_name = getString(L, 2);
 			// Items might have predefined skills based on item type/ID
-			if (auto skill = Items::getItemSkill(skill_name, item->getID()))
+			if (auto skill = Item::items.getItemSkill(skill_name, item->getID()))
 			{
 				if (skill.has_value())
 				{
