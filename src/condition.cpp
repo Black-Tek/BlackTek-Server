@@ -1490,6 +1490,7 @@ bool ConditionDamage::doDamage(CreaturePtr creature, int32_t healthChange) const
 	const auto& source = attacker ? attacker : creature;
 
 	auto handle = BlackTek::g_combat_registry.Create(DamageTypeFromCondition(getType()), damage);
+	handle->setOrigin(BlackTek::Combat::Origin::Condition);
 	handle->setTrueDamage(true);
 	handle->SetConfig(BlackTek::Combat::Config::AttackModified);
 	handle->strike_target(source, creature, true);

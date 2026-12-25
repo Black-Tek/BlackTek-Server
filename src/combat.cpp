@@ -1554,6 +1554,15 @@ namespace BlackTek
 		if (caster->hasFlag(PlayerFlag_CannotAttackMonster))
 			return Combat::TargetCode::CanNotAttackThisMonster;
 
+		if (not caster->hasFlag(PlayerFlag_IgnoreProtectionZone))
+		{
+			if (Zones::ZoneManager::HasWorldFlag(caster->getPosition(), Zones::ZoneFlag::Protection))
+				return Combat::TargetCode::YouAreInProtectionZone;
+
+			if (Zones::ZoneManager::HasWorldFlag(victim->getPosition(), Zones::ZoneFlag::Protection))
+				return Combat::TargetCode::TargetIsInProtectionZone;
+		}
+
 		if (victim->isSummon() and victim->getMaster()->getPlayer() and victim->getZone() == ZONE_NOPVP)
 			return Combat::TargetCode::TargetIsInProtectionZone;
 
@@ -1570,6 +1579,15 @@ namespace BlackTek
 
 		const auto& master = attacker->getMaster();
 		const auto& commander = (master) ? ((master->is_player()) ? master->getPlayer() : nullptr) : nullptr;
+
+		if (not (commander and commander->hasFlag(PlayerFlag_IgnoreProtectionZone)))
+		{
+			if (Zones::ZoneManager::HasWorldFlag(attacker->getPosition(), Zones::ZoneFlag::Protection))
+				return Combat::TargetCode::YouAreInProtectionZone;
+
+			if (Zones::ZoneManager::HasWorldFlag(victim->getPosition(), Zones::ZoneFlag::Protection))
+				return Combat::TargetCode::TargetIsInProtectionZone;
+		}
 
 		if (commander)
 		{
