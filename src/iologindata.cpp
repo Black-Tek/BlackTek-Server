@@ -133,7 +133,7 @@ bool IOLoginData::loginserverAuthentication(const std::string& name, const std::
 
 	account.id = result->getNumber<uint32_t>("id");
 	account.name = result->getString("name");
-	const std::string rawSecret = result->getString("secret");
+	const std::string rawSecret{ result->getString("secret") };
 	account.hasAuthenticator = not rawSecret.empty();
 	account.key = account.hasAuthenticator ? decodeSecret(rawSecret) : std::string{};
 	account.accountType = static_cast<AccountType_t>(result->getNumber<int32_t>("type"));
