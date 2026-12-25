@@ -521,8 +521,13 @@ bool Chat::talkToChannel(const PlayerConstPtr& player, SpeakClasses type, const 
 		} else if (type != TALKTYPE_CHANNEL_Y) {
 			type = TALKTYPE_CHANNEL_Y;
 		}
-	} else if (channelId == CHANNEL_PRIVATE || channelId == CHANNEL_PARTY) {
-		type = TALKTYPE_CHANNEL_Y;
+	}
+	else if (channelId == CHANNEL_PRIVATE or channelId == CHANNEL_PARTY or privateChannels.contains(channelId))
+	{
+		if (not (type == TALKTYPE_CHANNEL_R1 and player->hasFlag(PlayerFlag_CanTalkRedChannel)))
+		{
+			type = TALKTYPE_CHANNEL_Y;
+		}
 	}
 
 	if (!channel->executeOnSpeakEvent(player, type, text)) {
