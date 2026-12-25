@@ -64,7 +64,13 @@ namespace BlackTek::Net
             }
 
             KnownCreatureResult Insert(uint32_t id)
-            {
+			{
+				return Insert(id, [](uint32_t) noexcept { return true; }, 0);
+			}
+
+			template <typename CanEvictFn>
+			KnownCreatureResult Insert(uint32_t id, CanEvictFn&& canEvict, uint32_t protectedId = 0)
+			{
                 std::size_t slot;
                 if (Find(id, slot))
                 {
@@ -80,8 +86,8 @@ namespace BlackTek::Net
                     return { false, 0 };
                 }
 
-                const auto victimSlot = Evict();
-                const auto evictedId = slot_ids[victimSlot];
+				const auto victimSlot = Evict(canEvict, protectedId);
+				const auto evictedId = slot_ids[victimSlot];
                 RemoveFromSlot(victimSlot);
 
                 slot = FirstFreeSlotFrom(HomeSlot(id));
@@ -178,28 +184,58 @@ namespace BlackTek::Net
 
             // Sweeps forward from clock_hand, giving every referenced slot a
             // second chance (clearing the bit) before evicting the first
-            // occupied, unreferenced slot it finds. Empty slots are skipped,
-            // they exist only for the extra probe sequence headroom and are never
-            // eviction candidates.
-            std::size_t Evict()
-            {
-                while (true)
-                {
-                    if (slot_ids[clock_hand] != 0)
-                    {
+			// occupied, unreferenced, evictable slot it finds. Protected entries
+			// (e.g. the local player) are never evicted while any other entry
+			// exists; if every non-protected slot fails canEvict, fall back to
+			// the next non-protected occupied slot.
+			template <typename CanEvictFn>
+			std::size_t Evict(CanEvictFn&& canEvict, uint32_t protectedId)
+			{
+				for (std::size_t steps = 0; steps < TableSize * 2; ++steps)
+				{
+					const uint32_t candidateId = slot_ids[clock_hand];
+					if (candidateId != 0 and candidateId != protectedId)
+					{
                         if (not referenced.test(clock_hand))
                         {
-                            const auto victim = clock_hand;
-                            clock_hand = (clock_hand + 1) & (TableSize - 1);
-                            return victim;
-                        }
+							if (canEvict(candidateId))
+							{
+								const auto victim = clock_hand;
+								clock_hand = (clock_hand + 1) & (TableSize - 1);
+								return victim;
+							}
+						}
+						else
+						{
+							referenced.reset(clock_hand);
+						}
+					}
 
-                        referenced.reset(clock_hand);
-                    }
+					clock_hand = (clock_hand + 1) & (TableSize - 1);
+				}
 
-                    clock_hand = (clock_hand + 1) & (TableSize - 1);
-                }
-            }
+				for (std::size_t steps = 0; steps < TableSize; ++steps)
+				{
+					const uint32_t candidateId = slot_ids[clock_hand];
+					if (candidateId != 0 and candidateId != protectedId)
+					{
+						const auto victim = clock_hand;
+						clock_hand = (clock_hand + 1) & (TableSize - 1);
+						return victim;
+					}
+
+					clock_hand = (clock_hand + 1) & (TableSize - 1);
+				}
+
+				while (slot_ids[clock_hand] == 0)
+				{
+					clock_hand = (clock_hand + 1) & (TableSize - 1);
+				}
+
+				const auto victim = clock_hand;
+				clock_hand = (clock_hand + 1) & (TableSize - 1);
+				return victim;
+			}
 
             std::array<uint32_t, TableSize> slot_ids{};
             std::bitset<TableSize> referenced;

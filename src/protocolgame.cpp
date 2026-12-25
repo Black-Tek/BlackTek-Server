@@ -931,7 +931,12 @@ void ProtocolGame::GetFloorDescription(NetworkMessage& msg, int32_t x, int32_t y
 
 void ProtocolGame::checkCreatureAsKnown(uint32_t id, bool& known, uint32_t& removedKnown)
 {
-	const auto result = knownCreatureSet.Insert(id);
+	const uint32_t selfId = player ? player->getID() : 0;
+	const auto result = knownCreatureSet.Insert(id, [this](uint32_t candidateId) -> bool
+	{
+		const auto& creature = g_game.getCreatureByID(candidateId);
+		return not creature or not canSee(creature);
+	}, selfId);
 	known = result.known;
 	removedKnown = result.evictedId;
 }
