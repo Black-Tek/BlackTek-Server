@@ -511,8 +511,7 @@ void Creature::onCreatureMove(const CreaturePtr& creature, const TilePtr& newTil
 
 		if (not summons.empty())
 		{
-			static thread_local std::vector<CreaturePtr> despawnList;
-			despawnList.clear();
+			std::vector<CreaturePtr> despawnList;
 
 			for (const auto& summon : summons)
 			{
@@ -1336,12 +1335,19 @@ namespace BlackTek
 void Creature::removeCondition(ConditionType_t type, bool force/* = false*/)
 {
 	const auto self = std::static_pointer_cast<Creature>(shared_from_this());
-	auto it = conditions.begin(), end = conditions.end();
-	while (it != end) {
-		if ((*it)->getType() != type) {
-			++it;
+
+	// Snapshot the matching handles before firing any end-condition callbacks below:
+	// those callbacks can reach back in and remove the next condition in the live
+	// list, which would dangle a cached list iterator (matches executeConditions).
+	std::vector<ConditionHandle> matching;
+	for (const auto& handle : conditions)
+		if (handle->getType() == type)
+			matching.push_back(handle);
+
+	for (const ConditionHandle& handle : matching)
+	{
+		if (handle->isRemoved())
 			continue;
-		}
 
 		if (!force && type == CONDITION_PARALYZE) {
 			int64_t walkDelay = getWalkDelay();
@@ -1351,9 +1357,15 @@ void Creature::removeCondition(ConditionType_t type, bool force/* = false*/)
 			}
 		}
 
+		Condition* condition = handle.Get();
+		auto it = std::ranges::find_if(conditions, [condition](const ConditionHandle& h) { return h.Get() == condition; });
+
+		if (it == conditions.end())
+			continue;
+
 		ConditionHandle cond = std::move(*it);
 		cond->markRemoved();
-		it = conditions.erase(it);
+		conditions.erase(it);
 		cond->endCondition(self);
 		onEndCondition(type);
 
@@ -1367,12 +1379,17 @@ void Creature::removeCondition(ConditionType_t type, bool force/* = false*/)
 void Creature::removeCondition(ConditionType_t type, ConditionId_t conditionId, bool force/* = false*/)
 {
 	const auto self = std::static_pointer_cast<Creature>(shared_from_this());
-	auto it = conditions.begin(), end = conditions.end();
-	while (it != end) {
-		if ((*it)->getType() != type || (*it)->getId() != conditionId) {
-			++it;
+
+	// See removeCondition(ConditionType_t, bool) above for why this snapshots first.
+	std::vector<ConditionHandle> matching;
+	for (const auto& handle : conditions)
+		if (handle->getType() == type and handle->getId() == conditionId)
+			matching.push_back(handle);
+
+	for (const ConditionHandle& handle : matching)
+	{
+		if (handle->isRemoved())
 			continue;
-		}
 
 		if (!force && type == CONDITION_PARALYZE) {
 			int64_t walkDelay = getWalkDelay();
@@ -1382,9 +1399,15 @@ void Creature::removeCondition(ConditionType_t type, ConditionId_t conditionId, 
 			}
 		}
 
+		Condition* condition = handle.Get();
+		auto it = std::ranges::find_if(conditions, [condition](const ConditionHandle& h) { return h.Get() == condition; });
+
+		if (it == conditions.end())
+			continue;
+
 		ConditionHandle cond = std::move(*it);
 		cond->markRemoved();
-		it = conditions.erase(it);
+		conditions.erase(it);
 		cond->endCondition(self);
 		onEndCondition(type);
 
