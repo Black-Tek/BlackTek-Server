@@ -271,16 +271,16 @@ bool Map::placeCreature(const Position& centerPos, CreaturePtr creature, bool ex
         ReturnValue ret = RETURNVALUE_NOERROR;
         if (creature->getCreatureSubType() == CreatureSubType::Player)
         {
-            ret = tile->canEnter(std::static_pointer_cast<Player>(creature), FLAG_IGNOREBLOCKITEM);
-        }
+			ret = tile->canEnter(std::static_pointer_cast<Player>(creature), flags);
+		}
         else if (creature->getCreatureSubType() == CreatureSubType::Monster)
         {
-            ret = tile->canEnter(std::static_pointer_cast<Monster>(creature), FLAG_IGNOREBLOCKITEM);
-        }
+			ret = tile->canEnter(std::static_pointer_cast<Monster>(creature), flags);
+		}
         else if (creature->getCreatureSubType() == CreatureSubType::Npc)
         {
-            ret = tile->canEnter(std::static_pointer_cast<Npc>(creature), FLAG_IGNOREBLOCKITEM);
-        }
+			ret = tile->canEnter(std::static_pointer_cast<Npc>(creature), flags);
+		}
 		foundTile = forceLogin || ret == RETURNVALUE_NOERROR || ret == RETURNVALUE_PLAYERISNOTINVITED;
 	} else {
 		placeInPZ = false;
@@ -288,12 +288,13 @@ bool Map::placeCreature(const Position& centerPos, CreaturePtr creature, bool ex
 	}
 
 	if (!foundTile) {
-		static std::vector<std::pair<int32_t, int32_t>> extendedRelList {
-			                   {0, -2},
-			         {2,   0}, {0,  2}, {-2, 0},
-			{-1, -1},{0,  -1},          {1, -1}, {-1, 0},
-			         {1,   1}, {-1, 1}, {0,  1},
-			                   {1,  1}
+		static std::vector<std::pair<int32_t, int32_t>> extendedRelList
+		{
+			{ 0, -2 },
+			{ 2, 0 }, { 0, 2 }, { -2, 0 },
+			{ -1, -1 }, { 0, -1 }, { 1, -1 }, { -1, 0 },
+			{ 1, 0 }, { -1, 1 }, { 0, 1 },
+			{ 1, 1 }
 		};
 
 		static std::vector<std::pair<int32_t, int32_t>> normalRelList {
