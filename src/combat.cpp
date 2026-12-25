@@ -4505,140 +4505,218 @@ namespace BlackTek
 			return;
 		}
 
-		const uint8_t situation_index = (attacker and attacker->getCreatureSubType() == CreatureSubType::Player) ? 0u : 2u;
-
-		const SituationFormulas& formulas = config.test(Config::HasFormulaCache)
-			? formula_cache->situations[situation_index]
-			: g_default_situation_formulas[situation_index];
-
-		// Compute base damage once (same for all targets with same formula + attacker stats)
-		uint32_t base_damage = damage;
-		if (config.test(Config::HasFormulaCache) and attacker and attacker->is_player())
-		{
-			const int32_t stat = static_cast<int32_t>(attacker->getPlayer()->getLevel())
-			                   + static_cast<int32_t>(attacker->getPlayer()->getMagicLevel()) * 3;
-			base_damage = static_cast<uint32_t>(std::abs(calculate_output(formulas.output, stat)));
-		}
-		else if (attacker and attacker->getCreatureSubType() == CreatureSubType::Monster)
-		{
-			int32_t min_value = 0, max_value = 0;
-			if (const auto mon = attacker->getMonster(); mon and mon->getCombatValues(min_value, max_value))
-			{
-				const int32_t lower = std::min(std::abs(min_value), std::abs(max_value));
-				const int32_t upper = std::max(std::abs(min_value), std::abs(max_value));
-				base_damage = static_cast<uint32_t>(uniform_random(lower, upper));
-			}
-		}
+		const bool attackerIsPlayer = attacker and attacker->getCreatureSubType() == CreatureSubType::Player;
+		const uint8_t playerSituation = attackerIsPlayer ? 0u : 2u;
+		const uint8_t monsterSituation = attackerIsPlayer ? 1u : 3u;
 
 		const bool apply_def = config.test(Config::BlockedByDefense);
 		const bool apply_arm = config.test(BlockedByArmor);
 
-		// Gather defense stats (0 for targets that can't defend — formula maps 0 stat to 0 resistance)
-		batch_stats_scratch.resize(n);
+		const float defense_base = static_cast<float>(apply_def ? defense_charge_cost : g_config.GetNumber(ConfigManager::DEFAULT_DEFENSE_CHARGE_COST));
+		const float armor_base = static_cast<float>(apply_arm ? armor_charge_cost : g_config.GetNumber(ConfigManager::DEFAULT_ARMOR_CHARGE_COST));
+
+		std::vector<size_t> playerIndices;
+		std::vector<size_t> monsterIndices;
+		playerIndices.reserve(n);
+		monsterIndices.reserve(n);
+
 		for (size_t k = 0; k < n; ++k)
 		{
-			const auto& tc = targets[k];
-			if (not apply_def) { batch_stats_scratch[k] = 0; continue; }
-			switch (tc->getCreatureSubType())
+			const auto subtype = targets[k]->getCreatureSubType();
+			if (subtype == CreatureSubType::Player)
 			{
-				case CreatureSubType::Player:
-				{
-					const auto pl = PlayerCast(tc);
-					batch_stats_scratch[k] = pl->can_use_defense() ? pl->getDefense() : 0;
-					break;
-				}
-				case CreatureSubType::Monster:
-				{
-					const auto mo = MonsterCast(tc);
-					batch_stats_scratch[k] = mo->can_use_defense() ? mo->getDefense() : 0;
-					break;
-				}
-				default:
-					batch_stats_scratch[k] = 0;
-					break;
+				playerIndices.push_back(k);
 			}
-		}
-
-		// SIMD batch defense resistance
-		batch_resistance_scratch.resize(n);
-		if (formulas.defense.formula_type == ResistanceFormula::LinearRandom
-		    or formulas.defense.formula_type == ResistanceFormula::Parity)
-		{
-			batch_rng_scratch.resize(n);
-			for (size_t k = 0; k < n; ++k)
-				batch_rng_scratch[k] = static_cast<int32_t>(uniform_random(0, INT32_MAX));
-			SIMD::batch_resistance(batch_stats_scratch.data(), n, formulas.defense,
-				batch_rng_scratch.data(), batch_resistance_scratch.data());
-		}
-		else
-		{
-			SIMD::batch_resistance(batch_stats_scratch.data(), n, formulas.defense,
-				nullptr, batch_resistance_scratch.data());
-		}
-
-		// SIMD defense resolution: after_defense[k] = resolve(base_damage, defense_resist[k])
-		// Use batch_rng_scratch as the intermediate damage int32_t buffer
-		batch_rng_scratch.resize(n);
-		std::fill(batch_rng_scratch.begin(), batch_rng_scratch.end(), static_cast<int32_t>(base_damage));
-		SIMD::batch_resolve(batch_rng_scratch.data(), batch_resistance_scratch.data(), n,
-			formulas.resolution, batch_rng_scratch.data());
-
-		// Determine defensive blocks + gather armor stats
-		for (size_t k = 0; k < n; ++k)
-		{
-			if (batch_rng_scratch[k] <= 0)
+			else if (subtype == CreatureSubType::Monster)
 			{
-				out_block_types[k] = BlockType::Defensive;
-				batch_stats_scratch[k] = 0;  // armor doesn't apply when defensively blocked
+				monsterIndices.push_back(k);
 			}
 			else
 			{
+				out_damages[k] = damage;
 				out_block_types[k] = BlockType::NoBlock;
-				if (not apply_arm) { batch_stats_scratch[k] = 0; continue; }
-				const auto& tc = targets[k];
-				switch (tc->getCreatureSubType())
-				{
-					case CreatureSubType::Player:
-						batch_stats_scratch[k] = PlayerCast(tc)->getArmor();
-						break;
-					case CreatureSubType::Monster:
-						batch_stats_scratch[k] = MonsterCast(tc)->getArmor();
-						break;
-					default:
-						batch_stats_scratch[k] = 0;
-						break;
-				}
 			}
 		}
 
-		// SIMD batch armor resistance
-		if (formulas.armor.formula_type == ResistanceFormula::LinearRandom
-		    or formulas.armor.formula_type == ResistanceFormula::Parity)
+		auto runSituationBatch = [&](const uint8_t situation_index, std::span<const size_t> indices, const bool isPlayerTargets)
 		{
-			batch_resistance_scratch.resize(n);
-			for (size_t k = 0; k < n; ++k)
-				batch_resistance_scratch[k] = static_cast<int32_t>(uniform_random(0, INT32_MAX));
-			// reuse batch_resistance_scratch as rng, then as armor resistance output
-			SIMD::batch_resistance(batch_stats_scratch.data(), n, formulas.armor,
-				batch_resistance_scratch.data(), batch_resistance_scratch.data());
-		}
-		else
-		{
-			SIMD::batch_resistance(batch_stats_scratch.data(), n, formulas.armor,
-				nullptr, batch_resistance_scratch.data());
-		}
+			const size_t m = indices.size();
+			if (m == 0)
+				return;
 
-		// SIMD armor resolution: final_damage[k] = resolve(after_defense[k], armor_resist[k])
-		SIMD::batch_resolve(batch_rng_scratch.data(), batch_resistance_scratch.data(), n,
-			formulas.resolution, batch_rng_scratch.data());
+			const SituationFormulas& formulas = config.test(Config::HasFormulaCache)
+				? formula_cache->situations[situation_index]
+				: g_default_situation_formulas[situation_index];
 
-		// Copy final results and assign Armor block type where armor fully mitigated
-		for (size_t k = 0; k < n; ++k)
-		{
-			out_damages[k] = static_cast<uint32_t>(std::max(0, batch_rng_scratch[k]));
-			if (out_block_types[k] == BlockType::NoBlock and out_damages[k] == 0)
-				out_block_types[k] = BlockType::Armor;
-		}
+			// Compute base damage once for this situation
+			uint32_t base_damage = damage;
+			if (config.test(Config::HasFormulaCache) and attacker and attacker->is_player())
+			{
+				const int32_t stat = static_cast<int32_t>(attacker->getPlayer()->getLevel()) + static_cast<int32_t>(attacker->getPlayer()->getMagicLevel()) * 3;
+				base_damage = static_cast<uint32_t>(std::abs(calculate_output(formulas.output, stat)));
+			}
+			else if (attacker and attacker->getCreatureSubType() == CreatureSubType::Monster)
+			{
+				int32_t min_value = 0, max_value = 0;
+				if (const auto mon = attacker->getMonster(); mon and mon->getCombatValues(min_value, max_value))
+				{
+					const int32_t lower = std::min(std::abs(min_value), std::abs(max_value));
+					const int32_t upper = std::max(std::abs(min_value), std::abs(max_value));
+					base_damage = static_cast<uint32_t>(uniform_random(lower, upper));
+				}
+			}
+
+			std::vector<int32_t> damages(m, static_cast<int32_t>(base_damage));
+			std::vector<int32_t> resolved(m, 0);
+			std::vector<uint8_t> eligible(m, 0);
+
+			for (size_t i = 0; i < m; ++i)
+				out_block_types[indices[i]] = BlockType::NoBlock;
+
+			if (apply_def)
+			{
+				batch_stats_scratch.resize(m);
+				bool anyDefEligible = false;
+
+				for (size_t i = 0; i < m; ++i)
+				{
+					const auto& tc = targets[indices[i]];
+					bool canDefend = false;
+					int32_t defStat = 0;
+
+					if (isPlayerTargets)
+					{
+						const auto pl = PlayerCast(tc);
+						const uint32_t defCost = static_cast<uint32_t>(std::round(defense_base * pl->get_defense_charge_cost_multiplier()));
+						canDefend = pl->can_use_defense() and (defCost == 0 or pl->get_defense_charges() >= defCost);
+						if (canDefend)
+							defStat = pl->getDefense();
+					}
+					else
+					{
+						const auto mo = MonsterCast(tc);
+						const uint32_t defCost = static_cast<uint32_t>(std::round(defense_base * mo->get_defense_charge_cost_multiplier()));
+						canDefend = mo->can_use_defense() and (defCost == 0 or mo->get_defense_charges() >= defCost);
+						if (canDefend)
+							defStat = mo->getDefense();
+					}
+
+					eligible[i] = canDefend ? 1u : 0u;
+					batch_stats_scratch[i] = defStat;
+					anyDefEligible = anyDefEligible or canDefend;
+				}
+
+				if (anyDefEligible)
+				{
+					batch_resistance_scratch.resize(m);
+					if (formulas.defense.formula_type == ResistanceFormula::LinearRandom or formulas.defense.formula_type == ResistanceFormula::Parity)
+					{
+						batch_rng_scratch.resize(m);
+						for (size_t i = 0; i < m; ++i)
+							batch_rng_scratch[i] = static_cast<int32_t>(uniform_random(0, INT32_MAX));
+						SIMD::batch_resistance(batch_stats_scratch.data(), m, formulas.defense,
+							batch_rng_scratch.data(), batch_resistance_scratch.data());
+					}
+					else
+					{
+						SIMD::batch_resistance(batch_stats_scratch.data(), m, formulas.defense,
+							nullptr, batch_resistance_scratch.data());
+					}
+
+					SIMD::batch_resolve(damages.data(), batch_resistance_scratch.data(), m,
+						formulas.resolution, resolved.data());
+
+					for (size_t i = 0; i < m; ++i)
+					{
+						if (eligible[i])
+						{
+							damages[i] = std::max(0, resolved[i]);
+							if (damages[i] == 0)
+								out_block_types[indices[i]] = BlockType::Defensive;
+						}
+					}
+				}
+			}
+
+			if (apply_arm)
+			{
+				batch_stats_scratch.resize(m);
+				bool anyArmEligible = false;
+
+				for (size_t i = 0; i < m; ++i)
+				{
+					const size_t k = indices[i];
+					if (out_block_types[k] == BlockType::Defensive)
+					{
+						eligible[i] = 0u;
+						batch_stats_scratch[i] = 0;
+						continue;
+					}
+
+					const auto& tc = targets[k];
+					bool canArmor = false;
+					int32_t armStat = 0;
+
+					if (isPlayerTargets)
+					{
+						const auto pl = PlayerCast(tc);
+						const uint32_t armCost = static_cast<uint32_t>(std::round(armor_base * pl->get_armor_charge_cost_multiplier()));
+						canArmor = armCost == 0 or pl->get_armor_charges() >= armCost;
+						if (canArmor)
+							armStat = pl->getArmor();
+					}
+					else
+					{
+						const auto mo = MonsterCast(tc);
+						const uint32_t armCost = static_cast<uint32_t>(std::round(armor_base * mo->get_armor_charge_cost_multiplier()));
+						canArmor = armCost == 0 or mo->get_armor_charges() >= armCost;
+						if (canArmor)
+							armStat = mo->getArmor();
+					}
+
+					eligible[i] = canArmor ? 1u : 0u;
+					batch_stats_scratch[i] = armStat;
+					anyArmEligible = anyArmEligible or canArmor;
+				}
+
+				if (anyArmEligible)
+				{
+					batch_resistance_scratch.resize(m);
+					if (formulas.armor.formula_type == ResistanceFormula::LinearRandom or formulas.armor.formula_type == ResistanceFormula::Parity)
+					{
+						batch_rng_scratch.resize(m);
+						for (size_t i = 0; i < m; ++i)
+							batch_rng_scratch[i] = static_cast<int32_t>(uniform_random(0, INT32_MAX));
+						SIMD::batch_resistance(batch_stats_scratch.data(), m, formulas.armor,
+							batch_rng_scratch.data(), batch_resistance_scratch.data());
+					}
+					else
+					{
+						SIMD::batch_resistance(batch_stats_scratch.data(), m, formulas.armor,
+							nullptr, batch_resistance_scratch.data());
+					}
+
+					SIMD::batch_resolve(damages.data(), batch_resistance_scratch.data(), m,
+						formulas.resolution, resolved.data());
+
+					for (size_t i = 0; i < m; ++i)
+					{
+						if (eligible[i])
+						{
+							damages[i] = std::max(0, resolved[i]);
+							if (damages[i] == 0)
+								out_block_types[indices[i]] = BlockType::Armor;
+						}
+					}
+				}
+			}
+
+			for (size_t i = 0; i < m; ++i)
+				out_damages[indices[i]] = static_cast<uint32_t>(std::max(0, damages[i]));
+		};
+
+		runSituationBatch(playerSituation, playerIndices, true);
+		runSituationBatch(monsterSituation, monsterIndices, false);
 	}
 
 	uint32_t Combat::collect_notice_data(const CreaturePtr& target) const noexcept
