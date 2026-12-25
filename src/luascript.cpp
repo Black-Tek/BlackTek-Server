@@ -7694,22 +7694,22 @@ int LuaScriptInterface::luaItemGetTopParent(lua_State* L)
 	}
 
 	const bool nested = (topContainerItem != item);
-	const auto topLocation = nested ? BlackTek::ItemLocation{} : topContainerItem->getLocation();
+	const auto topLocation = topContainerItem->getLocation();
 
 	if (topLocation.player)
 	{
 		pushSharedPtr(L, topLocation.player);
 		setCreatureMetatable(L, -1, topLocation.player);
 	}
-	else if (nested)
-	{
-		pushSharedPtr(L, topContainerItem);
-		setItemMetatable(L, -1, topContainerItem);
-	}
 	else if (topLocation.tile)
 	{
 		pushSharedPtr(L, topLocation.tile);
 		setMetatable(L, -1, "Tile");
+	}
+	else if (nested)
+	{
+		pushSharedPtr(L, topContainerItem);
+		setItemMetatable(L, -1, topContainerItem);
 	}
 	else if (topContainerItem->isScriptDetached())
 	{
