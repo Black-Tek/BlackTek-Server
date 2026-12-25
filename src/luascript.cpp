@@ -13278,10 +13278,13 @@ int LuaScriptInterface::luaPlayerShowTextDialog(lua_State* L)
 	}
 
 	ItemPtr item;
+	bool createdTemporaryItem = false;
 	if (isNumber(L, 2)) {
 		item = Item::CreateItem(getNumber<uint16_t>(L, 2));
+		createdTemporaryItem = true;
 	} else if (isString(L, 2)) {
 		item = Item::CreateItem(Item::items.getItemIdByName(getString(L, 2)));
+		createdTemporaryItem = true;
 	} else if (isUserdata(L, 2)) {
 		if (getUserdataType(L, 2) != LuaData_Item) {
 			pushBoolean(L, false);
@@ -13307,7 +13310,10 @@ int LuaScriptInterface::luaPlayerShowTextDialog(lua_State* L)
 		item->setText(text);
 		length = std::max<int32_t>(text.size(), length);
 	}
-	item->setInventoryOwner(player);
+	if (createdTemporaryItem)
+	{
+		item->setInventoryOwner(player);
+	}
 	player->windowTextId++;
 	player->writeItem = item;
 	player->maxWriteLen = length;
