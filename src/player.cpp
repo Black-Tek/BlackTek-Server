@@ -3290,6 +3290,35 @@ ReturnValue Player::canAddItem(const int32_t index, const ItemPtr& item, const u
 	else if ((slotPosition & SLOTP_RIGHT) or (slotPosition & SLOTP_LEFT))
 		ret = usingClassicSlots ? RETURNVALUE_PUTTHISOBJECTINYOURHAND : RETURNVALUE_CANNOTBEDRESSED;
 
+	auto isDualWieldCompatible = [&](const ItemConstPtr& candidate) -> bool
+	{
+		if (not vocation or not vocation->dualWield.enabled or not candidate)
+			return false;
+
+		if (candidate->getSlotPosition() & SLOTP_TWO_HAND)
+			return false;
+
+		const WeaponType_t wt = candidate->getWeaponType();
+		if (wt == WEAPON_NONE or wt == WEAPON_SHIELD or wt == WEAPON_AMMO or wt == WEAPON_QUIVER)
+			return false;
+
+		const auto& cfg = vocation->dualWield;
+		if (cfg.allowed_weapon_mask != 0 and not (cfg.allowed_weapon_mask & (1u << static_cast<uint8_t>(wt))))
+			return false;
+
+		if (wt == WEAPON_DISTANCE and cfg.throwable_only)
+		{
+			const ItemType& it = Item::items[candidate->getID()];
+			return it.ammoType == AMMO_NONE;
+		}
+		return true;
+	};
+
+	auto isWeaponType = [](WeaponType_t wt) noexcept -> bool
+	{
+		return wt != WEAPON_NONE and wt != WEAPON_SHIELD and wt != WEAPON_AMMO and wt != WEAPON_QUIVER;
+	};
+
 	switch (index)
 	{
 		case CONST_SLOT_HEAD:
@@ -3305,19 +3334,24 @@ ReturnValue Player::canAddItem(const int32_t index, const ItemPtr& item, const u
 
 		case CONST_SLOT_RIGHT:
 		{
-			if (slotPosition & SLOTP_RIGHT)
+			if ((slotPosition & SLOTP_RIGHT) or (isDualWieldCompatible(item) and (slotPosition & SLOTP_LEFT)))
 			{
 				ret = RETURNVALUE_NOERROR;
 
 				if (not usingClassicSlots)
 				{
-					if (item->getWeaponType() != WEAPON_SHIELD and item->getWeaponType() != WEAPON_QUIVER)
+					const WeaponType_t type = item->getWeaponType();
+					const bool dualWieldItem = isDualWieldCompatible(item);
+					if (type != WEAPON_SHIELD and type != WEAPON_QUIVER and not dualWieldItem)
 						return RETURNVALUE_CANNOTBEDRESSED;
 
 					const auto& leftItem = inventory[CONST_SLOT_LEFT];
 
-					if ((leftItem and (leftItem->getSlotPosition() | slotPosition) & SLOTP_TWO_HAND) and (leftItem->getWeaponType() != WEAPON_DISTANCE or item->getWeaponType() != WEAPON_QUIVER))
-							return RETURNVALUE_BOTHHANDSNEEDTOBEFREE;
+					if ((leftItem and (leftItem->getSlotPosition() | slotPosition) & SLOTP_TWO_HAND) and (leftItem->getWeaponType() != WEAPON_DISTANCE or type != WEAPON_QUIVER))
+						return RETURNVALUE_BOTHHANDSNEEDTOBEFREE;
+
+					if (dualWieldItem and leftItem and leftItem != item and isWeaponType(leftItem->getWeaponType()) and not isDualWieldCompatible(leftItem))
+						return RETURNVALUE_CANONLYUSEONEWEAPON;
 				}
 				else if (slotPosition & SLOTP_TWO_HAND)
 				{
@@ -3341,10 +3375,7 @@ ReturnValue Player::canAddItem(const int32_t index, const ItemPtr& item, const u
 						if (leftType == WEAPON_SHIELD and type == WEAPON_SHIELD)
 							return RETURNVALUE_CANONLYUSEONESHIELD;
 
-						else if (leftType != WEAPON_NONE and type != WEAPON_NONE
-							and leftType != WEAPON_SHIELD and type != WEAPON_SHIELD
-							and leftType != WEAPON_AMMO and type != WEAPON_AMMO
-							and leftType != WEAPON_QUIVER and type != WEAPON_QUIVER)
+						else if (isWeaponType(leftType) and isWeaponType(type) and not (isDualWieldCompatible(item) and isDualWieldCompatible(leftItem)))
 							return RETURNVALUE_CANONLYUSEONEWEAPON;
 					}
 				}
@@ -3354,7 +3385,7 @@ ReturnValue Player::canAddItem(const int32_t index, const ItemPtr& item, const u
 
 		case CONST_SLOT_LEFT:
 		{
-			if (slotPosition & SLOTP_LEFT)
+			if ((slotPosition & SLOTP_LEFT) or (isDualWieldCompatible(item) and (slotPosition & SLOTP_RIGHT)))
 			{
 				ret = RETURNVALUE_NOERROR;
 
@@ -3367,14 +3398,17 @@ ReturnValue Player::canAddItem(const int32_t index, const ItemPtr& item, const u
 						return RETURNVALUE_CANNOTBEDRESSED;
 
 					if ((rightItem and (slotPosition & SLOTP_TWO_HAND)) and (type != WEAPON_DISTANCE or rightItem->getWeaponType() != WEAPON_QUIVER))
-							return RETURNVALUE_BOTHHANDSNEEDTOBEFREE;
+						return RETURNVALUE_BOTHHANDSNEEDTOBEFREE;
+
+					if (rightItem and rightItem != item and isWeaponType(rightItem->getWeaponType()) and not (isDualWieldCompatible(item) and isDualWieldCompatible(rightItem)))
+						return RETURNVALUE_CANONLYUSEONEWEAPON;
 				}
 				else if (slotPosition & SLOTP_TWO_HAND)
 				{
 					const auto& rightItem = inventory[CONST_SLOT_RIGHT];
 
 					if ((rightItem and rightItem != item) and (item->getWeaponType() != WEAPON_DISTANCE or rightItem->getWeaponType() != WEAPON_QUIVER))
-							return RETURNVALUE_BOTHHANDSNEEDTOBEFREE;
+						return RETURNVALUE_BOTHHANDSNEEDTOBEFREE;
 				}
 				else if (inventory[CONST_SLOT_RIGHT])
 				{
@@ -3391,10 +3425,7 @@ ReturnValue Player::canAddItem(const int32_t index, const ItemPtr& item, const u
 						if (rightType == WEAPON_SHIELD and type == WEAPON_SHIELD)
 							return RETURNVALUE_CANONLYUSEONESHIELD;
 
-						else if (rightType != WEAPON_NONE and type != WEAPON_NONE
-							and rightType != WEAPON_SHIELD and type != WEAPON_SHIELD
-							and rightType != WEAPON_AMMO and type != WEAPON_AMMO
-							and rightType != WEAPON_QUIVER and type != WEAPON_QUIVER)
+						else if (isWeaponType(rightType) and isWeaponType(type) and not (isDualWieldCompatible(item) and isDualWieldCompatible(rightItem)))
 							return RETURNVALUE_CANONLYUSEONEWEAPON;
 					}
 				}
