@@ -4156,11 +4156,11 @@ namespace BlackTek
 				{
 					context.pipeline_a = static_cast<int32_t>(computed_damage);
 					context.pipeline_b = defense_value;
-					computed_damage = static_cast<uint32_t>((*formula)(context));
+					computed_damage = static_cast<uint32_t>(std::max(0.0, (*formula)(context)));
 				}
 				else
 				{
-					computed_damage = static_cast<uint32_t>(calculate_resolution(formulas.resolution, static_cast<int32_t>(computed_damage), defense_value));
+					computed_damage = static_cast<uint32_t>(std::max<int32_t>(0, calculate_resolution(formulas.resolution, static_cast<int32_t>(computed_damage), defense_value)));
 				}
 
 				if constexpr (Metrics::ENABLED and Metrics::CAPTURE_PIPELINE)
@@ -4221,11 +4221,11 @@ namespace BlackTek
 				{
 					context.pipeline_a = static_cast<int32_t>(computed_damage);
 					context.pipeline_b = armor_value;
-					computed_damage = static_cast<uint32_t>((*formula)(context));
+					computed_damage = static_cast<uint32_t>(std::max(0.0, (*formula)(context)));
 				}
 				else
 				{
-					computed_damage = static_cast<uint32_t>(calculate_resolution(formulas.resolution, static_cast<int32_t>(computed_damage), armor_value));
+					computed_damage = static_cast<uint32_t>(std::max<int32_t>(0, calculate_resolution(formulas.resolution, static_cast<int32_t>(computed_damage), armor_value)));
 				}
 
 				if constexpr (Metrics::ENABLED and Metrics::CAPTURE_PIPELINE)
@@ -4377,11 +4377,11 @@ namespace BlackTek
 				{
 					context.pipeline_a = static_cast<int32_t>(computed_damage);
 					context.pipeline_b = defense_value;
-					computed_damage = static_cast<uint32_t>((*formula)(context));
+					computed_damage = static_cast<uint32_t>(std::max(0.0, (*formula)(context)));
 				}
 				else
 				{
-					computed_damage = static_cast<uint32_t>(calculate_resolution(formulas.resolution, static_cast<int32_t>(computed_damage), defense_value));
+					computed_damage = static_cast<uint32_t>(std::max<int32_t>(0, calculate_resolution(formulas.resolution, static_cast<int32_t>(computed_damage), defense_value)));
 				}
 
 				if constexpr (Metrics::ENABLED and Metrics::CAPTURE_PIPELINE)
@@ -4418,11 +4418,11 @@ namespace BlackTek
 				{
 					context.pipeline_a = static_cast<int32_t>(computed_damage);
 					context.pipeline_b = armor_value;
-					computed_damage = static_cast<uint32_t>((*formula)(context));
+					computed_damage = static_cast<uint32_t>(std::max(0.0, (*formula)(context)));
 				}
 				else
 				{
-					computed_damage = static_cast<uint32_t>(calculate_resolution(formulas.resolution, static_cast<int32_t>(computed_damage), armor_value));
+					computed_damage = static_cast<uint32_t>(std::max<int32_t>(0, calculate_resolution(formulas.resolution, static_cast<int32_t>(computed_damage), armor_value)));
 				}
 
 				if constexpr (Metrics::ENABLED and Metrics::CAPTURE_PIPELINE)
