@@ -114,16 +114,15 @@ TalkActionResult_t TalkActions::playerSaySpell(const PlayerPtr& player, SpeakCla
 			}
 			trim_left(param, ' ');
 
-			std::string separator = it->second.getSeparator();
-			if (separator != " ") {
-				if (!param.empty()) {
-					if (param != separator) {
-						++it;
-						continue;
-					} else {
-						param.erase(param.begin());
-					}
+			const std::string& separator = it->second.getSeparator();
+			if (separator != " " and not separator.empty() and not param.empty())
+			{
+				if (not param.starts_with(separator))
+				{
+					++it;
+					continue;
 				}
+				param.erase(0, separator.size());
 			}
 		}
 
