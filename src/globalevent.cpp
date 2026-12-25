@@ -37,10 +37,12 @@
  * in the project root for the full texts.
  */
 
+#include "globalevent.h"
+
 #include "otpch.h"
 
 #include "configmanager.h"
-#include "globalevent.h"
+#include "console.h"
 #include "scheduler.h"
 #include "tools.h"
 
@@ -137,73 +139,113 @@ void GlobalEvents::save() const
 
 void GlobalEvents::timer()
 {
+	timerEventId = 0;
 	time_t now = time(nullptr);
 
 	int64_t nextScheduledTime = std::numeric_limits<int64_t>::max();
+	std::vector<std::string> dueNames;
 
-	auto it = timerMap.begin();
-	while (it != timerMap.end()) {
-		GlobalEvent& globalEvent = it->second;
-
+	for (const auto& [name, globalEvent] : timerMap)
+	{
 		int64_t nextExecutionTime = globalEvent.getNextExecution() - now;
 		if (nextExecutionTime > 0) {
 			if (nextExecutionTime < nextScheduledTime) {
 				nextScheduledTime = nextExecutionTime;
 			}
+		}
+		else
+		{
+			dueNames.push_back(name);
+		}
+	}
 
-			++it;
+	for (const std::string& name : dueNames)
+	{
+		auto it = timerMap.find(name);
+		if (it == timerMap.end())
+		{
 			continue;
 		}
 
-		if (!globalEvent.executeEvent()) {
-			it = timerMap.erase(it);
+		const bool keepEvent = it->second.executeEvent();
+
+		it = timerMap.find(name);
+		if (it == timerMap.end())
+		{
 			continue;
 		}
 
-		nextExecutionTime = 86400;
+		if (not keepEvent)
+		{
+			timerMap.erase(it);
+			continue;
+		}
+
+		constexpr int64_t nextExecutionTime = 86400;
 		if (nextExecutionTime < nextScheduledTime) {
 			nextScheduledTime = nextExecutionTime;
 		}
 
-		globalEvent.setNextExecution(globalEvent.getNextExecution() + nextExecutionTime);
-
-		++it;
+		it->second.setNextExecution(it->second.getNextExecution() + nextExecutionTime);
 	}
 
-	if (nextScheduledTime != std::numeric_limits<int64_t>::max()) {
+	if (timerEventId == 0 and nextScheduledTime != std::numeric_limits<int64_t>::max() and not timerMap.empty())
+	{
 		timerEventId = g_scheduler.addEvent(createSchedulerTask(std::max<int64_t>(1000, nextScheduledTime * 1000), [this]() { timer(); }));
 	}
 }
 
 void GlobalEvents::think()
 {
+	thinkEventId = 0;
 	int64_t now = OTSYS_TIME();
 
 	int64_t nextScheduledTime = std::numeric_limits<int64_t>::max();
-	for (auto& it : thinkMap) {
-		GlobalEvent& globalEvent = it.second;
+	std::vector<std::string> dueNames;
 
+	for (const auto& [name, globalEvent] : thinkMap)
+	{
 		int64_t nextExecutionTime = globalEvent.getNextExecution() - now;
 		if (nextExecutionTime > 0) {
 			if (nextExecutionTime < nextScheduledTime) {
 				nextScheduledTime = nextExecutionTime;
 			}
+		}
+		else
+		{
+			dueNames.push_back(name);
+		}
+	}
+
+	for (const std::string& name : dueNames)
+	{
+		auto it = thinkMap.find(name);
+		if (it == thinkMap.end())
+		{
 			continue;
 		}
 
-		if (!globalEvent.executeEvent()) {
-			std::cout << "[Error - GlobalEvents::think] Failed to execute event: " << globalEvent.getName() << std::endl;
+		if (not it->second.executeEvent())
+		{
+			BlackTek::Console::Error("[GlobalEvents::think] Failed to execute event: {}", name);
 		}
 
-		nextExecutionTime = globalEvent.getInterval();
+		it = thinkMap.find(name);
+		if (it == thinkMap.end())
+		{
+			continue;
+		}
+
+		const int64_t nextExecutionTime = it->second.getInterval();
 		if (nextExecutionTime < nextScheduledTime) {
 			nextScheduledTime = nextExecutionTime;
 		}
 
-		globalEvent.setNextExecution(globalEvent.getNextExecution() + nextExecutionTime);
+		it->second.setNextExecution(it->second.getNextExecution() + nextExecutionTime);
 	}
 
-	if (nextScheduledTime != std::numeric_limits<int64_t>::max()) {
+	if (thinkEventId == 0 and nextScheduledTime != std::numeric_limits<int64_t>::max() and not thinkMap.empty())
+	{
 		thinkEventId = g_scheduler.addEvent(createSchedulerTask(nextScheduledTime, [this]() { think(); }));
 	}
 }

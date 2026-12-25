@@ -8246,6 +8246,8 @@ bool Game::reload(const ReloadTypes_t reloadType)
 				}
 				lua_pop(L, 1);
 			}
+			g_scripts->getScriptInterface().reInitState();
+			g_scripts->loadScripts("scripts/lib", true, true);
 			g_scripts->loadScripts("scripts", false, true);
 
             for (CreatureEvent* invalidEvent : g_creatureEvents->getInvalidEvents())

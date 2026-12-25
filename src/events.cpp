@@ -65,6 +65,7 @@ bool Events::load()
 		return false;
 	}
 
+	scriptInterface.reInitState();
 	info = {};
 
 	std::set<std::string> classes;
