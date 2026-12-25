@@ -197,6 +197,7 @@ namespace BlackTek
 		constexpr static auto		HealTypes		= 4u;
 		std::array<ModifierSum, AttackMods>		during_main_attack{};	// todo: make the critical chance and value stored here, show in client
 		std::array<ModifierSum, AttackMods>		post_main_attack{};
+		std::array<ModifierSum, AttackMods>		post_main_attack_steal{};
 		std::array<ModifierSum, DefenseMods>	main_defense{};
 		CachedModifierBucket					during_filtered_attack;
 		CachedModifierBucket					post_filtered_attack;
@@ -434,6 +435,12 @@ class Player final : public Creature
 		{
 			static constexpr std::array<BlackTek::ModifierSum, AttackModArrayCount> empty{};
 			return m_modifier_cache ? m_modifier_cache->post_main_attack : empty;
+		}
+
+		[[nodiscard]] const std::array<BlackTek::ModifierSum, AttackModArrayCount>& getMainAttackModPostStealSums() const noexcept
+		{
+			static constexpr std::array<BlackTek::ModifierSum, AttackModArrayCount> empty{};
+			return m_modifier_cache ? m_modifier_cache->post_main_attack_steal : empty;
 		}
 
 		[[nodiscard]] const std::array<BlackTek::ModifierSum, DefenseModArrayCount>& getMainDefenseModSums() const noexcept

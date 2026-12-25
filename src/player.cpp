@@ -5891,8 +5891,18 @@ void Player::cacheModifier(const BlackTek::DamageModifier& modifier) noexcept
 		}
 		else if (modifier.getType() < BlackTek::ModifierCache::AttackMods)
 		{
-			post ? cache.post_main_attack[modifier.getType()].add(modifier)
-			     : cache.during_main_attack[modifier.getType()].add(modifier);
+			if (post)
+			{
+				if (modifier.true_leech)
+					cache.post_main_attack_steal[modifier.getType()].add(modifier);
+
+				else
+					cache.post_main_attack[modifier.getType()].add(modifier);
+			}
+			else
+			{
+				cache.during_main_attack[modifier.getType()].add(modifier);
+			}
 		}
 	}
 	else
@@ -5964,8 +5974,18 @@ void Player::uncacheModifier(const BlackTek::DamageModifier& modifier) noexcept
 		}
 		else if (modifier.getType() < BlackTek::ModifierCache::AttackMods)
 		{
-			post ? cache.post_main_attack[modifier.getType()].subtract(modifier)
-			     : cache.during_main_attack[modifier.getType()].subtract(modifier);
+			if (post)
+			{
+				if (modifier.true_leech)
+					cache.post_main_attack_steal[modifier.getType()].subtract(modifier);
+
+				else
+					cache.post_main_attack[modifier.getType()].subtract(modifier);
+			}
+			else
+			{
+				cache.during_main_attack[modifier.getType()].subtract(modifier);
+			}
 		}
 	}
 	else

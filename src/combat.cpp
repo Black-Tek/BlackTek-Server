@@ -2484,10 +2484,29 @@ namespace BlackTek
 		auto percent_pierce = main_attack_sums[std::to_underlying(DamageModifier::AttackType::Piercing)].percent;
 		auto flat_pierce    = main_attack_sums[std::to_underlying(DamageModifier::AttackType::Piercing)].flat;
 
-		if (caster->hasFilteredAttackMods())
+		auto addPostSums = [](const auto& sums, LeechData& target_data) noexcept
 		{
-			auto attack_view = caster->getFilteredAttackMods() | std::views::filter(applied);
-			for (const auto& modifier : attack_view)
+			const auto& life = sums[std::to_underlying(DamageModifier::AttackType::Lifesteal)];
+			const auto& mana = sums[std::to_underlying(DamageModifier::AttackType::Manasteal)];
+			const auto& stamina = sums[std::to_underlying(DamageModifier::AttackType::Staminasteal)];
+			const auto& soul = sums[std::to_underlying(DamageModifier::AttackType::Soulsteal)];
+
+			target_data.percent_health += static_cast<int32_t>(life.percent);
+			target_data.flat_health += static_cast<int32_t>(life.flat);
+			target_data.percent_mana += static_cast<int32_t>(mana.percent);
+			target_data.flat_mana += static_cast<int32_t>(mana.flat);
+			target_data.percent_stamina += static_cast<int32_t>(stamina.percent);
+			target_data.flat_stamina += static_cast<int32_t>(stamina.flat);
+			target_data.percent_soul += static_cast<int32_t>(soul.percent);
+			target_data.flat_soul += static_cast<int32_t>(soul.flat);
+		};
+
+		addPostSums(caster->getMainAttackModPostSums(), leech_data);
+		addPostSums(caster->getMainAttackModPostStealSums(), steal_data);
+
+		auto accumulateDuring = [&](std::span<const DamageModifier> mods) noexcept
+		{
+			for (const auto& modifier : mods | std::views::filter(applied))
 			{
 				const auto mod_type = static_cast<DamageModifier::AttackType>(modifier.mod_type);
 				if (mod_type == DamageModifier::AttackType::Critical)
@@ -2501,12 +2520,11 @@ namespace BlackTek
 					flat_pierce    += modifier.isFlatValue() ? modifier.getValue() : 0;
 				}
 			}
-		}
+		};
 
-		if (caster->hasFilteredAttackPostMods())
+		auto accumulatePost = [&](std::span<const DamageModifier> mods) noexcept
 		{
-			auto post_view = caster->getFilteredAttackPostMods() | std::views::filter(applied);
-			for (const auto& modifier : post_view)
+			for (const auto& modifier : mods | std::views::filter(applied))
 			{
 				const auto mod_type = static_cast<DamageModifier::AttackType>(modifier.mod_type);
 				auto& target_data = modifier.true_leech ? steal_data : leech_data;
@@ -2533,7 +2551,19 @@ namespace BlackTek
 						break;
 				}
 			}
-		}
+		};
+
+		if (caster->hasFilteredAttackMods())
+			accumulateDuring(caster->getFilteredAttackMods());
+
+		if (caster->hasNamedAttackMods())
+			accumulateDuring(caster->getNamedAttackMods());
+
+		if (caster->hasFilteredAttackPostMods())
+			accumulatePost(caster->getFilteredAttackPostMods());
+
+		if (caster->hasNamedAttackPostMods())
+			accumulatePost(caster->getNamedAttackPostMods());
 
 		if (not config.test(Config::TrueDamage) and (percent_pierce or flat_pierce))
 		{
