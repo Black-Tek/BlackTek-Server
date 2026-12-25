@@ -2063,30 +2063,34 @@ ReturnValue Game::internalMoveItem(BlackTek::ItemLocation fromLocation,
 		return retMaxCount;
 	}
 
-	// is there an instance where this is needed?
-	// I don't think so, so we will disable for now and see what happens
-	if (moveItem and moveItem->getDuration() > 0)
+	if (moveItem and moveItem->canDecay() and moveItem->getDuration() > 0)
 	{
-		const auto& item_type = Item::items[item->getID()];
-		const uint32_t duration = item->getDuration();
-		const int64_t call_time = Expirable::Now();
-		const int64_t expiration = duration + call_time;
-		auto expirable_data = Expirable(item, expiration, call_time);
-		bool toIsPlayer = toLocation.player != nullptr;
-		if (moveItem->getDecaying() != DECAYING_TRUE)
+		const auto& item_type = Item::items[moveItem->getID()];
+		const bool toIsPlayer = toLocation.player != nullptr;
+		if (item_type.resumable)
 		{
-			if (toIsPlayer and item_type.resumable)
+			if (toIsPlayer)
 			{
+				if (moveItem->getDecaying() != DECAYING_TRUE)
+				{
+					startDecay(moveItem);
+				}
+			}
+			else if (moveItem->getDecaying() == DECAYING_TRUE)
+			{
+				const auto fake_proxy = Expirable(moveItem, 0, 0);
+				if (auto it = decaying_eq.find(fake_proxy); it != decaying_eq.end())
+				{
+					const int64_t remaining = std::max<int64_t>(0, it->getExpiration() - Expirable::Now());
+					moveItem->setDuration(static_cast<int32_t>(remaining));
+					decaying_eq.erase(it);
+				}
 				moveItem->setDecaying(DECAYING_FALSE);
 			}
-			else
-			{
-				moveItem->setDecaying(DECAYING_TRUE);
-			}
 		}
-		else if (toIsPlayer and item_type.resumable)
+		else if (moveItem->getDecaying() != DECAYING_TRUE)
 		{
-			g_game.equipped_decay_precache.push_back(std::move(expirable_data));
+			startDecay(moveItem);
 		}
 	}
 
@@ -2480,7 +2484,7 @@ ReturnValue Game::internalRemoveItem(ItemPtr item, int32_t count /*= -1*/, bool 
 			item->onRemoved();
 			if (item->canDecay())
 			{
-				decayItems->remove(item);
+				decaying_eq.erase(Expirable(item, 0, 0));
 			}
 		}
 

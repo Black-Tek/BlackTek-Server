@@ -828,7 +828,6 @@ class Game
 		std::array<std::list<CreaturePtr>, MaxCreatureThinkSlots> slots_;
         size_t current_slot_ = 0;
 
-		std::list<ItemPtr> decayItems[EVENT_DECAY_BUCKETS];
 		std::vector<TilePtr> loaded_tiles;
 		std::vector<ItemPtr> loaded_tile_items;
 		std::vector<CharacterOption> character_options;
