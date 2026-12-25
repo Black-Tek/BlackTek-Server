@@ -40,10 +40,12 @@
 #ifndef FS_SPELLS_H
 #define FS_SPELLS_H
 
-#include "player.h"
-#include "talkaction.h"
+#include "otpch.h"
+
 #include "baseevents.h"
 #include "gamemodel.h"
+#include "player.h"
+#include "talkaction.h"
 
 class InstantSpell;
 class RuneSpell;

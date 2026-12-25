@@ -40,6 +40,10 @@
 #ifndef FS_POSITION_H
 #define FS_POSITION_H
 
+#include <cstdint>
+#include <cstdlib>
+#include <iosfwd>
+
 enum Direction : uint8_t {
 	DIRECTION_NORTH = 0,
 	DIRECTION_EAST = 1,

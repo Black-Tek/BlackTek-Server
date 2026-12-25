@@ -40,6 +40,8 @@
 #ifndef FS_PARTY_H
 #define FS_PARTY_H
 
+#include "otpch.h"
+
 #include "declarations.h"
 #include "monsters.h"
 

@@ -40,6 +40,8 @@
 #ifndef FS_GROUPS_H
 #define FS_GROUPS_H
 
+#include "otpch.h"
+
 #include <gtl/phmap.hpp>
 
 struct Group {

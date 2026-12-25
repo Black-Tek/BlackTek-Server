@@ -38,9 +38,10 @@
 
 #include <array>
 #include <cstddef>
-#include <optional>
-#include <vector>
 #include <gtl/phmap.hpp>
+#include <optional>
+#include <utility>
+#include <vector>
 
 namespace BlackTek::Metrics
 {

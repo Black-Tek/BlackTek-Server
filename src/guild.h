@@ -39,6 +39,9 @@
 
 #ifndef FS_GUILD_H
 #define FS_GUILD_H
+
+#include "otpch.h"
+
 #include "creature.h"
 
 class Player;
