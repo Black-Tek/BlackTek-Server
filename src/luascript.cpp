@@ -14753,8 +14753,7 @@ int LuaScriptInterface::luaMonsterAddTarget(lua_State* L)
 		return 1;
 	}
 
-	monster->selectTarget(creature);
-	pushBoolean(L, true);
+	pushBoolean(L, monster->selectTarget(creature));
 	return 1;
 }
 
@@ -14775,8 +14774,7 @@ int LuaScriptInterface::luaMonsterRemoveTarget(lua_State* L)
 		return 1;
 	}
 
-	monster->removeTarget(creature);
-	pushBoolean(L, true);
+	pushBoolean(L, monster->removeTarget(creature));
 	return 1;
 }
 
@@ -20730,18 +20728,43 @@ int LuaScriptInterface::luaMonsterTypeGetAttackList(lua_State* L)
 {
 	// monsterType:getAttackList()
 	MonsterType* monsterType = getUserdata<MonsterType>(L, 1);
-	if (!monsterType) {
+
+	if (not monsterType)
+	{
 		lua_pushnil(L);
 		return 1;
 	}
 
-	const auto& abilities = monsterType->info.arsenal.attack_abilities;
-	lua_createtable(L, abilities.size(), 0);
+	const auto& arsenal = monsterType->info.arsenal;
+	const std::size_t total = arsenal.melee_attacks.size() + arsenal.ranged_attacks.size() + arsenal.attack_abilities.size() + arsenal.attack_fields.size() + arsenal.attack_spells.size();
+	lua_createtable(L, static_cast<int>(total), 0);
 
 	int index = 0;
-	for (const auto& entry : abilities) {
-		lua_createtable(L, 0, 12);
 
+	const auto pushAutoAttack = [&](const MonsterType::Scheduled<MonsterType::AutoAttack>& entry, const std::string_view kind, const bool isMelee)
+	{
+		lua_createtable(L, 0, 8);
+		setField(L, "kind", kind);
+		setField(L, "chance", static_cast<uint32_t>(entry.data.chance));
+		setField(L, "interval", entry.interval);
+		setField(L, "minimum", entry.data.minimum);
+		setField(L, "maximum", entry.data.maximum);
+		setField(L, "range", static_cast<uint32_t>(entry.data.range));
+		setField(L, "damageType", entry.data.damage_type);
+		setField(L, "isMelee", isMelee ? 1 : 0);
+		lua_rawseti(L, -2, ++index);
+	};
+
+	for (const auto& entry : arsenal.melee_attacks)
+		pushAutoAttack(entry, "melee", true);
+
+	for (const auto& entry : arsenal.ranged_attacks)
+		pushAutoAttack(entry, "ranged", false);
+
+	for (const auto& entry : arsenal.attack_abilities)
+	{
+		lua_createtable(L, 0, 12);
+		setField(L, "kind", std::string_view{ "ability" });
 		setField(L, "chance", static_cast<uint32_t>(entry.data.chance));
 		setField(L, "interval", entry.interval);
 		setField(L, "minimum", entry.data.minimum);
@@ -20752,9 +20775,41 @@ int LuaScriptInterface::luaMonsterTypeGetAttackList(lua_State* L)
 		setField(L, "spread", static_cast<uint32_t>(entry.data.spread));
 		setField(L, "damageType", entry.data.damage_type);
 		setField(L, "needsTarget", entry.data.needs_target ? 1 : 0);
-
+		setField(L, "isMelee", entry.data.is_melee ? 1 : 0);
 		lua_rawseti(L, -2, ++index);
 	}
+
+	for (const auto& entry : arsenal.attack_fields)
+	{
+		lua_createtable(L, 0, 9);
+		setField(L, "kind", std::string_view{ "field" });
+		setField(L, "itemId", entry.data.item_id);
+		setField(L, "chance", static_cast<uint32_t>(entry.data.chance));
+		setField(L, "interval", entry.interval);
+		setField(L, "range", static_cast<uint32_t>(entry.data.range));
+		setField(L, "radius", static_cast<uint32_t>(entry.data.radius));
+		setField(L, "length", static_cast<uint32_t>(entry.data.length));
+		setField(L, "spread", static_cast<uint32_t>(entry.data.spread));
+		setField(L, "needsTarget", entry.data.needs_target ? 1 : 0);
+		lua_rawseti(L, -2, ++index);
+	}
+
+	for (const auto& entry : arsenal.attack_spells)
+	{
+		lua_createtable(L, 0, 10);
+		setField(L, "kind", std::string_view{ "spell" });
+		setField(L, "spell", entry.data.instant_name);
+		setField(L, "script", entry.data.script_name);
+		setField(L, "chance", static_cast<uint32_t>(entry.data.chance));
+		setField(L, "interval", entry.interval);
+		setField(L, "minimum", entry.data.minimum);
+		setField(L, "maximum", entry.data.maximum);
+		setField(L, "range", static_cast<uint32_t>(entry.data.range));
+		setField(L, "needsTarget", entry.data.needs_target ? 1 : 0);
+		setField(L, "needsDirection", entry.data.needs_direction ? 1 : 0);
+		lua_rawseti(L, -2, ++index);
+	}
+
 	return 1;
 }
 
@@ -20762,18 +20817,23 @@ int LuaScriptInterface::luaMonsterTypeGetDefenseList(lua_State* L)
 {
 	// monsterType:getDefenseList()
 	MonsterType* monsterType = getUserdata<MonsterType>(L, 1);
-	if (!monsterType) {
+
+	if (not monsterType)
+	{
 		lua_pushnil(L);
 		return 1;
 	}
 
-	const auto& abilities = monsterType->info.arsenal.defense_abilities;
-	lua_createtable(L, abilities.size(), 0);
+	const auto& arsenal = monsterType->info.arsenal;
+	const std::size_t total = arsenal.defense_abilities.size() + arsenal.defense_fields.size() + arsenal.defense_spells.size();
+	lua_createtable(L, static_cast<int>(total), 0);
 
 	int index = 0;
-	for (const auto& entry : abilities) {
-		lua_createtable(L, 0, 12);
 
+	for (const auto& entry : arsenal.defense_abilities)
+	{
+		lua_createtable(L, 0, 12);
+		setField(L, "kind", std::string_view{ "ability" });
 		setField(L, "chance", static_cast<uint32_t>(entry.data.chance));
 		setField(L, "interval", entry.interval);
 		setField(L, "minimum", entry.data.minimum);
@@ -20784,9 +20844,41 @@ int LuaScriptInterface::luaMonsterTypeGetDefenseList(lua_State* L)
 		setField(L, "spread", static_cast<uint32_t>(entry.data.spread));
 		setField(L, "damageType", entry.data.damage_type);
 		setField(L, "needsTarget", entry.data.needs_target ? 1 : 0);
-
+		setField(L, "isMelee", entry.data.is_melee ? 1 : 0);
 		lua_rawseti(L, -2, ++index);
 	}
+
+	for (const auto& entry : arsenal.defense_fields)
+	{
+		lua_createtable(L, 0, 9);
+		setField(L, "kind", std::string_view{ "field" });
+		setField(L, "itemId", entry.data.item_id);
+		setField(L, "chance", static_cast<uint32_t>(entry.data.chance));
+		setField(L, "interval", entry.interval);
+		setField(L, "range", static_cast<uint32_t>(entry.data.range));
+		setField(L, "radius", static_cast<uint32_t>(entry.data.radius));
+		setField(L, "length", static_cast<uint32_t>(entry.data.length));
+		setField(L, "spread", static_cast<uint32_t>(entry.data.spread));
+		setField(L, "needsTarget", entry.data.needs_target ? 1 : 0);
+		lua_rawseti(L, -2, ++index);
+	}
+
+	for (const auto& entry : arsenal.defense_spells)
+	{
+		lua_createtable(L, 0, 10);
+		setField(L, "kind", std::string_view{ "spell" });
+		setField(L, "spell", entry.data.instant_name);
+		setField(L, "script", entry.data.script_name);
+		setField(L, "chance", static_cast<uint32_t>(entry.data.chance));
+		setField(L, "interval", entry.interval);
+		setField(L, "minimum", entry.data.minimum);
+		setField(L, "maximum", entry.data.maximum);
+		setField(L, "range", static_cast<uint32_t>(entry.data.range));
+		setField(L, "needsTarget", entry.data.needs_target ? 1 : 0);
+		setField(L, "needsDirection", entry.data.needs_direction ? 1 : 0);
+		lua_rawseti(L, -2, ++index);
+	}
+
 	return 1;
 }
 
@@ -20989,15 +21081,16 @@ int LuaScriptInterface::luaMonsterTypeAddSummon(lua_State* L)
 		const int32_t rawSpeed = getNumber<int32_t>(L, 3);
 		summon.speed = static_cast<uint32_t>(rawSpeed > 0 ? rawSpeed : 1000);
 		summon.chance = getNumber<uint32_t>(L, 4);
-		const int32_t rawMax = getNumber<int32_t>(L, 5, -1);
-		summon.max = rawMax < 0 ? std::numeric_limits<uint32_t>::max() : static_cast<uint32_t>(rawMax);
+		const int32_t rawMax = getNumber<int32_t>(L, 5, 0);
+		summon.max = rawMax > 0 ? static_cast<uint32_t>(rawMax) : 0u;
 		summon.effect = getNumber<MagicEffectClasses>(L, 6, CONST_ME_TELEPORT);
 		summon.masterEffect = getNumber<MagicEffectClasses>(L, 7, CONST_ME_NONE);
+
 		if (lua_gettop(L) >= 8 and not lua_isnil(L, 8))
 			summon.summonable = getBoolean(L, 8);
 
 		else
-			summon.summonable = summon.max != 0;
+			summon.summonable = true;
 		monsterType->info.summons.push_back(std::move(summon));
 		monsterType->InvalidateBrainSnapshot();
 		pushBoolean(L, true);

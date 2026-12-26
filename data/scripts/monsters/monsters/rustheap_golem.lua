@@ -31,8 +31,8 @@ monster.attacks = {
     {
         name = "melee",
         interval = 2000,
-        attack = 50,
-        skill = 118,
+        minDamage = 0,
+        maxDamage = -320,
     },
     {
         name = "war golem electrify",

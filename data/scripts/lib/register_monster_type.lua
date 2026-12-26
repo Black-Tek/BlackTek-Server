@@ -492,8 +492,15 @@ local function AbilityTableToObject(ability, monsterName)
 	end
 
 	if name == "melee" then
-		if (ability.attack ~= nil or ability.skill ~= nil) and ability.minDamage == nil and ability.maxDamage == nil then
+		local minDamage = ability.minDamage
+		local maxDamage = ability.maxDamage
+
+		if (ability.attack ~= nil or ability.skill ~= nil) and minDamage == nil and maxDamage == nil then
 			print(('[Warning - registerMonsterType] Deprecated melee attack/skill formula on monster "%s"; use minDamage/maxDamage instead.'):format(monsterName or "unknown"))
+			local attack = ability.attack or 0
+			local skill = ability.skill or 0
+			minDamage = 0
+			maxDamage = -math.ceil((skill * (attack * 0.05)) + (attack * 0.5))
 		end
 
 		if ability.radius ~= nil or ability.length ~= nil then
@@ -501,8 +508,8 @@ local function AbilityTableToObject(ability, monsterName)
 			{
 				damageType = "physical",
 				melee = true,
-				minimum = ability.minDamage,
-				maximum = ability.maxDamage,
+				minimum = minDamage,
+				maximum = maxDamage,
 				interval = ability.interval,
 				chance = ability.chance,
 				range = ability.range or 1,
@@ -518,8 +525,8 @@ local function AbilityTableToObject(ability, monsterName)
 
 		return MonsterBasicAttack
 		{
-			minimum = ability.minDamage,
-			maximum = ability.maxDamage,
+			minimum = minDamage,
+			maximum = maxDamage,
 			interval = ability.interval,
 			chance = ability.chance,
 			effect = ability.effect,

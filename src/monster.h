@@ -582,11 +582,7 @@ class Monster final : public Creature
 
 		const Position&	getMasterPos() const noexcept	{ return masterPos; }
 		MonsterType*	getMonsterType() const noexcept	{ return mType; }
-		void setMonsterType(MonsterType* newType) noexcept
-		{
-			if (newType)
-				mType = newType;
-		}
+		void setMonsterType(MonsterType* newType) noexcept;
 
 		[[nodiscard]] const CountMap&	getDamageMap() const noexcept override;
 		[[nodiscard]] uint32_t			getLastHitCreatureId() const noexcept override;
@@ -629,7 +625,7 @@ class Monster final : public Creature
 		[[nodiscard]] bool						isIdle() const noexcept;
 		void									setIdle(bool idle) noexcept;
 		bool									selectTarget(const CreaturePtr& creature);
-		bool									removeTarget(const CreaturePtr& creature) noexcept;
+		bool									removeTarget(const CreaturePtr& creature);
 		void									searchTarget() noexcept;
 		[[nodiscard]] std::vector<CreaturePtr>	getTargetList() const;
 		[[nodiscard]] std::size_t				getTargetCount() const noexcept;

@@ -1877,13 +1877,8 @@ namespace BlackTek::MonsterAi
 		const bool allowRanged = ownerMonster ? ownerMonster->hasFlag(Monster::Flag::UsesRangedAttacks) : UsesRangedAttacks(data.behavior.think_level);
 		const bool hasMelee = not data.melee_attacks.empty();
 
-		std::size_t summonSlots = 0;
-
-		for (const auto& summon : data.summons)
-		{
-			if (summon.summonable or summon.max > 0)
-				++summonSlots;
-		}
+		auto summonableEntries = data.summons | std::views::filter([](const summonBlock_t& summon) { return summon.summonable; });
+		const std::size_t summonSlots = static_cast<std::size_t>(std::ranges::distance(summonableEntries));
 
 		const std::size_t yellSlots = (data.yell_speed_ticks > 0 and not data.voices.empty()) ? 1 : 0;
 
@@ -2049,13 +2044,10 @@ namespace BlackTek::MonsterAi
 			}));
 		}
 
-		for (const auto& summon : data.summons)
+		for (const auto& summon : summonableEntries)
 		{
-			if (summon.summonable or summon.max > 0)
-			{
-				const std::size_t idx = brain.AddSlot(SlotRole::Summon, 0);
-				brain.AttachSlot(idx, MakeSummonSlot(brain, idx, summon));
-			}
+			const std::size_t idx = brain.AddSlot(SlotRole::Summon, 0);
+			brain.AttachSlot(idx, MakeSummonSlot(brain, idx, summon));
 		}
 
 		if (yellSlots > 0)
@@ -2859,6 +2851,15 @@ namespace BlackTek::MonsterAi
 
 				if (std::exchange(brain.force_idle, false))
 					state = ThinkState::Idle;
+
+				if (gotAllegiance and monster->isSummon())
+				{
+					challengers.Clear();
+					wasChallenged = false;
+
+					if (const auto master = monster->getMaster(); master and brain.explicit_target_id == master->getID())
+						brain.explicit_target_id = 0;
+				}
 
 				const bool canFight = monster->isSummon() or monster->isHostile();
 				const bool isPlayerSummon = monster->isSummon() and monster->getMaster() and monster->getMaster()->getPlayer();
@@ -4148,6 +4149,24 @@ void Monster::initBehaviorFlags() noexcept
 	behavior.flag_overrides.ApplyTo(self_config);
 }
 
+void Monster::setMonsterType(MonsterType* newType) noexcept
+{
+	if (not newType)
+		return;
+
+	const bool hadSummon = hasFlag(Flag::HasSummon);
+	const bool wasSummoned = hasFlag(Flag::Summoned);
+	const bool hadSpawn = hasFlag(Flag::HasSpawn);
+
+	mType = newType;
+	thinkLevel = mType->info.behavior.think_level;
+	initBehaviorFlags();
+
+	self_config.set(BlackTek::MonsterAi::BaseCast(Flag::HasSummon), hadSummon);
+	self_config.set(BlackTek::MonsterAi::BaseCast(Flag::Summoned), wasSummoned);
+	self_config.set(BlackTek::MonsterAi::BaseCast(Flag::HasSpawn), hadSpawn);
+}
+
 void Monster::setFlag(const Flag flag, const bool enabled) noexcept
 {
 	self_config.set(BlackTek::MonsterAi::BaseCast(flag), enabled);
@@ -4240,21 +4259,30 @@ bool Monster::selectTarget(const CreaturePtr& creature)
 	return setAttackedCreature(creature);
 }
 
-bool Monster::removeTarget(const CreaturePtr& creature) noexcept
+bool Monster::removeTarget(const CreaturePtr& creature)
 {
 	if (not creature)
 		return false;
 
 	auto* brain = BlackTek::MonsterAi::g_registry.Find(getID());
 
-	if (not brain or brain->explicit_target_id != creature->getID())
+	if (not brain)
 		return false;
 
-	brain->explicit_target_id = 0;
+	const uint32_t targetId = creature->getID();
+	const bool wasExplicit = brain->explicit_target_id == targetId;
+	const bool wasTracked = brain->view.HasTarget(targetId) or getAttackedCreature() == creature;
+
+	if (not wasExplicit and not wasTracked)
+		return false;
+
+	if (wasExplicit)
+		brain->explicit_target_id = 0;
 
 	if (getAttackedCreature() == creature)
 		applyResolvedTarget(nullptr);
 
+	BlackTek::MonsterAi::g_registry.Notify(getID(), Trigger::Disappear, targetId);
 	return true;
 }
 

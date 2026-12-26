@@ -31,15 +31,15 @@ monster.attacks = {
     {
         name = "melee",
         interval = 2000,
-        attack = 50,
-        skill = 60,
+        minDamage = 0,
+        maxDamage = -175,
     },
     {
         name = "melee",
         interval = 2000,
         chance = 2,
-        attack = 100,
-        skill = 86,
+        minDamage = 0,
+        maxDamage = -480,
     },
     {
         name = "energy",

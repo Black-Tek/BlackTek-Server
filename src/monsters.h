@@ -97,7 +97,7 @@ struct summonBlock_t {
 	MagicEffectClasses	effect = CONST_ME_TELEPORT;
 	MagicEffectClasses	masterEffect = CONST_ME_NONE;
 	bool				force = false;
-	bool				summonable = false;
+	bool				summonable = true;
 };
 
 class CombatSpell;
@@ -454,10 +454,16 @@ class MonsterType
 					attack_range = std::max(attack_range, attack.data.range);
 
 				for (const auto& ability : attack_abilities)
-					spell_range = std::max(spell_range, ability.data.range);
+				{
+					const uint8_t reach = ability.data.range > 0 ? ability.data.range : (ability.data.length > 0 ? ability.data.length : ability.data.radius);
+					spell_range = std::max(spell_range, reach);
+				}
 
 				for (const auto& field : attack_fields)
-					spell_range = std::max(spell_range, field.data.range);
+				{
+					const uint8_t reach = field.data.range > 0 ? field.data.range : (field.data.length > 0 ? field.data.length : field.data.radius);
+					spell_range = std::max(spell_range, reach);
+				}
 
 				for (const auto& spell : attack_spells)
 					spell_range = std::max(spell_range, spell.data.range);

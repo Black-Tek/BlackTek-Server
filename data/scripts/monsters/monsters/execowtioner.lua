@@ -31,8 +31,8 @@ monster.attacks = {
     {
         name = "melee",
         interval = 2000,
-        attack = 80,
-        skill = 90,
+        minDamage = 0,
+        maxDamage = -400,
     },
     {
         name = "lifedrain",

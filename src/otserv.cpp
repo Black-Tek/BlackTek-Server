@@ -322,8 +322,6 @@ int main(int argc, char* argv[])
 	{
 		Console::printError("No services running. The server is NOT online.");
 
-		BlackTek::MonsterAi::g_registry.Shutdown();
-
 		g_scheduler.shutdown();
 		g_databaseTasks.shutdown();
 		g_dispatcher.shutdown();
@@ -333,6 +331,10 @@ int main(int argc, char* argv[])
 		g_databaseTasks.join();
 		g_dispatcher.join();
 		g_utility_boss.join();
+
+		BlackTek::MonsterAi::g_registry.Shutdown();
+		g_monsters.ReleaseSnapshots();
+		BlackTek::Common::FrameArena::Unbind();
 
 		BlackTek::Console::Shutdown();
 
