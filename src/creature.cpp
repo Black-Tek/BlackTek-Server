@@ -1271,12 +1271,26 @@ bool Creature::setMaster(const CreaturePtr& newMaster)
 	master = newMaster;
 
 	if (oldMaster)
+	{
 		oldMaster->summons.erase(this->getCreature());
+
+		if (const auto oldMasterMonster = oldMaster->getMonster())
+			oldMasterMonster->setFlag(Monster::Flag::HasSummon, not oldMaster->summons.empty());
+	}
+
+	if (newMaster)
+	{
+		if (const auto newMasterMonster = newMaster->getMonster())
+			newMasterMonster->setFlag(Monster::Flag::HasSummon, not newMaster->summons.empty());
+	}
 
 	BlackTek::MonsterAi::g_registry.NotifySpectators(getPosition(), BlackTek::MonsterAi::Trigger::Allegiance, getID());
 
-	if (getMonster())
+	if (const auto selfMonster = getMonster())
+	{
+		selfMonster->setFlag(Monster::Flag::Summoned, newMaster != nullptr);
 		BlackTek::MonsterAi::g_registry.Notify(getID(), BlackTek::MonsterAi::Trigger::Allegiance, newMaster ? newMaster->getID() : 0);
+	}
 
 	return true;
 }

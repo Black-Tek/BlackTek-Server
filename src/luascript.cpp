@@ -2232,6 +2232,7 @@ void LuaScriptInterface::registerFunctions()
 	registerEnumIn("configKeys", ConfigManager::DEFAULT_WALKTOSPAWNRADIUS);
 	registerEnumIn("configKeys", ConfigManager::REMOVE_ON_DESPAWN);
 	registerEnumIn("configKeys", ConfigManager::LAZY_MONSTER_LOOT);
+	registerEnumIn("configKeys", ConfigManager::DEFAULT_ALPHA_SYSTEM);
 	registerEnumIn("configKeys", ConfigManager::RATE_EXPERIENCE);
 	registerEnumIn("configKeys", ConfigManager::RATE_SKILL);
 	registerEnumIn("configKeys", ConfigManager::RATE_LOOT);
@@ -2990,6 +2991,12 @@ void LuaScriptInterface::registerFunctions()
 
 	registerMethod("Monster", "isWalkingToSpawn", luaMonsterIsWalkingToSpawn);
 	registerMethod("Monster", "walkToSpawn", luaMonsterWalkToSpawn);
+	registerMethod("Monster", "getBehaviorFlag", luaMonsterGetBehaviorFlag);
+	registerMethod("Monster", "setBehaviorFlag", luaMonsterSetBehaviorFlag);
+	registerMethod("Monster", "isAlpha", luaMonsterIsAlpha);
+	registerMethod("Monster", "setAlpha", luaMonsterSetAlpha);
+	registerMethod("Monster", "getAlpha", luaMonsterGetAlpha);
+	registerMethod("Monster", "isPlayingDead", luaMonsterIsPlayingDead);
 
 	// Npc
 	registerClass("Npc", "Creature", luaNpcCreate);
@@ -3651,10 +3658,14 @@ void LuaScriptInterface::registerFunctions()
 	registerMethod("MonsterType", "thinkLevel", luaMonsterTypeThinkLevel);
 	registerMethod("MonsterType", "temperament", luaMonsterTypeTemperament);
 	registerMethod("MonsterType", "vision", luaMonsterTypeVision);
+	registerMethod("MonsterType", "territoryRange", luaMonsterTypeTerritoryRange);
 	registerMethod("MonsterType", "searchType", luaMonsterTypeSearchType);
 	registerMethod("MonsterType", "friends", luaMonsterTypeFriends);
 	registerMethod("MonsterType", "addFriend", luaMonsterTypeAddFriend);
 	registerMethod("MonsterType", "targetPriority", luaMonsterTypeTargetPriority);
+	registerMethod("MonsterType", "behaviorFlag", luaMonsterTypeBehaviorFlag);
+	registerMethod("MonsterType", "behaviorFlags", luaMonsterTypeBehaviorFlags);
+	registerMethod("MonsterType", "isAlpha", luaMonsterTypeIsAlpha);
 
 	// Loot
 	registerClass("Loot", "", luaCreateLoot);
@@ -14705,6 +14716,155 @@ int LuaScriptInterface::luaMonsterWalkToSpawn(lua_State* L)
 	return 1;
 }
 
+namespace
+{
+	[[nodiscard]] std::optional<MonsterType::Flag> ReadLuaBehaviorFlag(lua_State* L, const int32_t index)
+	{
+		if (lua_type(L, index) == LUA_TSTRING)
+			return BlackTek::MonsterLoad::ParseBehaviorFlag(asLowerCaseString(LuaScriptInterface::getString(L, index)));
+
+		if (lua_isnumber(L, index))
+		{
+			const uint8_t raw = LuaScriptInterface::getNumber<uint8_t>(L, index);
+
+			if (raw <= static_cast<uint8_t>(MonsterType::Flag::PlaysDeadNeverBreaks))
+				return static_cast<MonsterType::Flag>(raw);
+		}
+
+		return std::nullopt;
+	}
+}
+
+int LuaScriptInterface::luaMonsterGetBehaviorFlag(lua_State* L)
+{
+	// monster:getBehaviorFlag(flag)
+	const auto monster = getSharedPtr<Monster>(L, 1);
+
+	if (not monster)
+	{
+		lua_pushnil(L);
+		return 1;
+	}
+
+	const auto flag = ReadLuaBehaviorFlag(L, 2);
+
+	if (not flag)
+	{
+		lua_pushnil(L);
+		return 1;
+	}
+
+	pushBoolean(L, monster->hasFlag(*flag));
+	return 1;
+}
+
+int LuaScriptInterface::luaMonsterSetBehaviorFlag(lua_State* L)
+{
+	// monster:setBehaviorFlag(flag, enabled)
+	const auto monster = getSharedPtr<Monster>(L, 1);
+
+	if (not monster)
+	{
+		lua_pushnil(L);
+		return 1;
+	}
+
+	const auto flag = ReadLuaBehaviorFlag(L, 2);
+
+	if (not flag)
+	{
+		pushBoolean(L, false);
+		return 1;
+	}
+
+	const bool enabled = getBoolean(L, 3);
+
+	if (*flag == MonsterType::Flag::IsAlpha)
+		monster->setAlpha(enabled);
+
+	else
+		monster->setFlag(*flag, enabled);
+
+	pushBoolean(L, true);
+	return 1;
+}
+
+int LuaScriptInterface::luaMonsterIsAlpha(lua_State* L)
+{
+	// monster:isAlpha()
+	const auto monster = getSharedPtr<Monster>(L, 1);
+
+	if (not monster)
+	{
+		lua_pushnil(L);
+		return 1;
+	}
+
+	pushBoolean(L, monster->isAlpha());
+	return 1;
+}
+
+int LuaScriptInterface::luaMonsterSetAlpha(lua_State* L)
+{
+	// monster:setAlpha(enabled)
+	const auto monster = getSharedPtr<Monster>(L, 1);
+
+	if (not monster)
+	{
+		lua_pushnil(L);
+		return 1;
+	}
+
+	monster->setAlpha(getBoolean(L, 2, true));
+	pushBoolean(L, true);
+	return 1;
+}
+
+int LuaScriptInterface::luaMonsterGetAlpha(lua_State* L)
+{
+	// monster:getAlpha()
+	const auto monster = getSharedPtr<Monster>(L, 1);
+
+	if (not monster)
+	{
+		lua_pushnil(L);
+		return 1;
+	}
+
+	const uint32_t alphaId = monster->getAlphaId();
+
+	if (alphaId == 0)
+	{
+		lua_pushnil(L);
+		return 1;
+	}
+
+	if (const auto alpha = g_game.getMonsterByID(alphaId))
+	{
+		pushSharedPtr(L, alpha);
+		setMetatable(L, -1, "Monster");
+		return 1;
+	}
+
+	lua_pushnil(L);
+	return 1;
+}
+
+int LuaScriptInterface::luaMonsterIsPlayingDead(lua_State* L)
+{
+	// monster:isPlayingDead()
+	const auto monster = getSharedPtr<Monster>(L, 1);
+
+	if (not monster)
+	{
+		lua_pushnil(L);
+		return 1;
+	}
+
+	pushBoolean(L, monster->isPlayingDead());
+	return 1;
+}
+
 // Npc
 int LuaScriptInterface::luaNpcCreate(lua_State* L)
 {
@@ -21135,7 +21295,7 @@ int LuaScriptInterface::luaMonsterTypeTemperament(lua_State* L)
 
 int LuaScriptInterface::luaMonsterTypeVision(lua_State* L)
 {
-	// get: monsterType:vision() set: monsterType:vision({ vision = ..., aggro = ..., pursuit = ..., path = ..., search = ... })
+	// get: monsterType:vision() set: monsterType:vision({ vision = ..., aggro = ..., pursuit = ..., path = ..., search = ..., territory = ... })
 	MonsterType* monsterType = getUserdata<MonsterType>(L, 1);
 
 	if (not monsterType)
@@ -21148,12 +21308,13 @@ int LuaScriptInterface::luaMonsterTypeVision(lua_State* L)
 
 	if (lua_gettop(L) == 1)
 	{
-		lua_createtable(L, 0, 6);
+		lua_createtable(L, 0, 7);
 		setField(L, "vision", static_cast<uint32_t>(vision.vision_range));
 		setField(L, "aggro", static_cast<uint32_t>(vision.aggro_range));
 		setField(L, "pursuit", static_cast<uint32_t>(vision.pursuit_range));
 		setField(L, "path", static_cast<uint32_t>(vision.path_range));
 		setField(L, "search", static_cast<uint32_t>(vision.search_range));
+		setField(L, "territory", static_cast<uint32_t>(vision.territory_range));
 		setField(L, "searchType", static_cast<uint32_t>(vision.search_type));
 		return 1;
 	}
@@ -21181,6 +21342,7 @@ int LuaScriptInterface::luaMonsterTypeVision(lua_State* L)
 		readRange("pursuit", "pursuitRange", vision.pursuit_range);
 		readRange("path", "pathRange", vision.path_range);
 		readRange("search", "searchRange", vision.search_range);
+		readRange("territory", "territoryRange", vision.territory_range);
 
 		lua_getfield(L, 2, "searchType");
 		if (lua_type(L, -1) == LUA_TSTRING)
@@ -21218,6 +21380,35 @@ int LuaScriptInterface::luaMonsterTypeVision(lua_State* L)
 	}
 
 	pushBoolean(L, false);
+	return 1;
+}
+
+int LuaScriptInterface::luaMonsterTypeTerritoryRange(lua_State* L)
+{
+	// get: monsterType:territoryRange() set: monsterType:territoryRange(range)
+	MonsterType* monsterType = getUserdata<MonsterType>(L, 1);
+
+	if (not monsterType)
+	{
+		lua_pushnil(L);
+		return 1;
+	}
+
+	if (lua_gettop(L) == 1)
+	{
+		lua_pushinteger(L, static_cast<lua_Integer>(monsterType->info.vision.territory_range));
+		return 1;
+	}
+
+	if (not lua_isnumber(L, 2))
+	{
+		pushBoolean(L, false);
+		return 1;
+	}
+
+	monsterType->info.vision.territory_range = getNumber<uint8_t>(L, 2);
+	monsterType->InvalidateBrainSnapshot();
+	pushBoolean(L, true);
 	return 1;
 }
 
@@ -21431,6 +21622,122 @@ int LuaScriptInterface::luaMonsterTypeTargetPriority(lua_State* L)
 	parseOrder("primaryOrder", profile.primary_order);
 	parseFocusType("secondary", profile.secondary);
 	parseOrder("secondaryOrder", profile.secondary_order);
+
+	monsterType->InvalidateBrainSnapshot();
+	pushBoolean(L, true);
+	return 1;
+}
+
+int LuaScriptInterface::luaMonsterTypeBehaviorFlag(lua_State* L)
+{
+	// get: monsterType:behaviorFlag(flag)
+	// set: monsterType:behaviorFlag(flag, enabled | nil)
+	MonsterType* monsterType = getUserdata<MonsterType>(L, 1);
+
+	if (not monsterType)
+	{
+		lua_pushnil(L);
+		return 1;
+	}
+
+	const auto flag = ReadLuaBehaviorFlag(L, 2);
+
+	if (not flag)
+	{
+		BlackTek::Console::Warn("MonsterType:behaviorFlag: unknown behavior flag for monster '{}'", monsterType->name);
+		lua_pushnil(L);
+		return 1;
+	}
+
+	auto& overrides = monsterType->info.behavior.flag_overrides;
+
+	if (lua_gettop(L) == 2)
+	{
+		if (not overrides.HasOverride(*flag))
+		{
+			lua_pushnil(L);
+			return 1;
+		}
+
+		pushBoolean(L, overrides.Value(*flag));
+		return 1;
+	}
+
+	if (lua_isnil(L, 3))
+		overrides.Clear(*flag);
+
+	else
+		overrides.Set(*flag, getBoolean(L, 3));
+
+	monsterType->InvalidateBrainSnapshot();
+	pushBoolean(L, true);
+	return 1;
+}
+
+int LuaScriptInterface::luaMonsterTypeBehaviorFlags(lua_State* L)
+{
+	// monsterType:behaviorFlags({ playsDead = true, stepsDiagonally = false, ... })
+	MonsterType* monsterType = getUserdata<MonsterType>(L, 1);
+
+	if (not monsterType or not lua_istable(L, 2))
+	{
+		pushBoolean(L, false);
+		return 1;
+	}
+
+	auto& overrides = monsterType->info.behavior.flag_overrides;
+	lua_pushnil(L);
+
+	while (lua_next(L, 2) != 0)
+	{
+		if (lua_type(L, -2) == LUA_TSTRING)
+		{
+			const std::string key = asLowerCaseString(getString(L, -2));
+
+			if (const auto flag = BlackTek::MonsterLoad::ParseBehaviorFlag(key))
+				overrides.Set(*flag, getBoolean(L, -1));
+
+			else
+				BlackTek::Console::Warn("MonsterType:behaviorFlags: unknown behavior flag '{}' for monster '{}'", key, monsterType->name);
+		}
+		else if (lua_isnumber(L, -2))
+		{
+			if (const auto flag = ReadLuaBehaviorFlag(L, -2))
+				overrides.Set(*flag, getBoolean(L, -1));
+		}
+
+		lua_pop(L, 1);
+	}
+
+	monsterType->InvalidateBrainSnapshot();
+	pushBoolean(L, true);
+	return 1;
+}
+
+int LuaScriptInterface::luaMonsterTypeIsAlpha(lua_State* L)
+{
+	// get: monsterType:isAlpha() set: monsterType:isAlpha(enabled)
+	MonsterType* monsterType = getUserdata<MonsterType>(L, 1);
+
+	if (not monsterType)
+	{
+		lua_pushnil(L);
+		return 1;
+	}
+
+	auto& overrides = monsterType->info.behavior.flag_overrides;
+
+	if (lua_gettop(L) == 1)
+	{
+		pushBoolean(L, overrides.HasOverride(MonsterType::Flag::IsAlpha) and overrides.Value(MonsterType::Flag::IsAlpha));
+		return 1;
+	}
+
+	if (lua_isnil(L, 2))
+		overrides.Clear(MonsterType::Flag::IsAlpha);
+
+	else
+		overrides.Set(MonsterType::Flag::IsAlpha, getBoolean(L, 2));
 
 	monsterType->InvalidateBrainSnapshot();
 	pushBoolean(L, true);

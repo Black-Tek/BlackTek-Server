@@ -236,6 +236,12 @@ registerMonsterType.vision = function(mtype, mask)
 	end
 end
 
+registerMonsterType.territoryRange = function(mtype, mask)
+	if mask.territoryRange ~= nil then
+		mtype:territoryRange(mask.territoryRange)
+	end
+end
+
 registerMonsterType.searchType = function(mtype, mask)
 	if mask.searchType ~= nil then
 		mtype:searchType(mask.searchType)
@@ -251,6 +257,18 @@ end
 registerMonsterType.targetPriority = function(mtype, mask)
 	if type(mask.targetPriority) == "table" then
 		mtype:targetPriority(mask.targetPriority)
+	end
+end
+
+registerMonsterType.behaviorFlags = function(mtype, mask)
+	if type(mask.behaviorFlags) == "table" then
+		mtype:behaviorFlags(mask.behaviorFlags)
+	end
+end
+
+registerMonsterType.isAlpha = function(mtype, mask)
+	if mask.isAlpha ~= nil then
+		mtype:isAlpha(mask.isAlpha)
 	end
 end
 

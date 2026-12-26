@@ -303,11 +303,12 @@ ReturnValue CreatureContainer::canEnter(const MonsterPtr& monster, uint32_t flag
     {
         if (hasBitSet(FLAG_IGNOREFIELDDAMAGE, flags))
         {
-            if (not (monster->canWalkOnFieldType(combatType) or monster->isIgnoringFieldDamage()))
-                return RETURNVALUE_NOTPOSSIBLE;
-            else
-                return RETURNVALUE_NOERROR;
-        }
+			if (not (monster->canWalkOnFieldType(combatType) or monster->isIgnoringFieldDamage() or monster->hasFlag(Monster::Flag::WalksThroughFields) or not monster->hasFlag(Monster::Flag::AvoidsFieldHazards)))
+				return RETURNVALUE_NOTPOSSIBLE;
+
+			else
+				return RETURNVALUE_NOERROR;
+		}
 		else
 		{
 			return RETURNVALUE_NOTPOSSIBLE;

@@ -1531,6 +1531,12 @@ class LuaScriptInterface
 
 		static int luaMonsterIsWalkingToSpawn(lua_State* L);
 		static int luaMonsterWalkToSpawn(lua_State* L);
+		static int luaMonsterGetBehaviorFlag(lua_State* L);
+		static int luaMonsterSetBehaviorFlag(lua_State* L);
+		static int luaMonsterIsAlpha(lua_State* L);
+		static int luaMonsterSetAlpha(lua_State* L);
+		static int luaMonsterGetAlpha(lua_State* L);
+		static int luaMonsterIsPlayingDead(lua_State* L);
 
 		// Npc
 		static int luaNpcCreate(lua_State* L);
@@ -1957,10 +1963,14 @@ class LuaScriptInterface
 		static int luaMonsterTypeThinkLevel(lua_State* L);
 		static int luaMonsterTypeTemperament(lua_State* L);
 		static int luaMonsterTypeVision(lua_State* L);
+		static int luaMonsterTypeTerritoryRange(lua_State* L);
 		static int luaMonsterTypeSearchType(lua_State* L);
 		static int luaMonsterTypeFriends(lua_State* L);
 		static int luaMonsterTypeAddFriend(lua_State* L);
 		static int luaMonsterTypeTargetPriority(lua_State* L);
+		static int luaMonsterTypeBehaviorFlag(lua_State* L);
+		static int luaMonsterTypeBehaviorFlags(lua_State* L);
+		static int luaMonsterTypeIsAlpha(lua_State* L);
 
 		// Loot
 		static int luaCreateLoot(lua_State* L);

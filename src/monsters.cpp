@@ -467,6 +467,88 @@ uint16_t BlackTek::MonsterLoad::ResolveFieldItem(const std::string_view name) no
 	return 0;
 }
 
+std::optional<MonsterType::Flag> BlackTek::MonsterLoad::ParseBehaviorFlag(const std::string_view name) noexcept
+{
+	using Flag = MonsterType::Flag;
+
+	if (name == "default")
+		return Flag::Default;
+
+	if (name == "lineofsightcached" or name == "line_of_sight_cached")
+		return Flag::LineOfSightCached;
+
+	if (name == "ishomebound" or name == "is_home_bound" or name == "homebound")
+		return Flag::IsHomeBound;
+
+	if (name == "fleeonlowhealth" or name == "flee_on_low_health")
+		return Flag::FleeOnLowHealth;
+
+	if (name == "killstosurvive" or name == "kills_to_survive")
+		return Flag::KillsToSurvive;
+
+	if (name == "playsdead" or name == "plays_dead")
+		return Flag::PlaysDead;
+
+	if (name == "hassummon" or name == "has_summon")
+		return Flag::HasSummon;
+
+	if (name == "summoned")
+		return Flag::Summoned;
+
+	if (name == "hasspawn" or name == "has_spawn")
+		return Flag::HasSpawn;
+
+	if (name == "walksthroughfields" or name == "walks_through_fields")
+		return Flag::WalksThroughFields;
+
+	if (name == "stepsdiagonally" or name == "steps_diagonally" or name == "canstepdiagonally")
+		return Flag::StepsDiagonally;
+
+	if (name == "avoidsfieldhazards" or name == "avoids_field_hazards" or name == "avoidshazards")
+		return Flag::AvoidsFieldHazards;
+
+	if (name == "usespathfinding" or name == "uses_pathfinding")
+		return Flag::UsesPathfinding;
+
+	if (name == "usesrangedattacks" or name == "uses_ranged_attacks")
+		return Flag::UsesRangedAttacks;
+
+	if (name == "rememberslosttarget" or name == "remembers_lost_target")
+		return Flag::RemembersLostTarget;
+
+	if (name == "fightswhencornered" or name == "fights_when_cornered")
+		return Flag::FightsWhenCornered;
+
+	if (name == "noticesescapeonmove" or name == "notices_escape_on_move" or name == "noticesescapeontargetmove")
+		return Flag::NoticesEscapeOnMove;
+
+	if (name == "forcesthroughfields" or name == "forces_through_fields" or name == "canforcethroughfields")
+		return Flag::ForcesThroughFields;
+
+	if (name == "respondstoallydistress" or name == "responds_to_ally_distress")
+		return Flag::RespondsToAllyDistress;
+
+	if (name == "usestargetpriority" or name == "uses_target_priority" or name == "canusetargetpriority")
+		return Flag::UsesTargetPriority;
+
+	if (name == "evadesthreats" or name == "evades_threats" or name == "evades")
+		return Flag::EvadesThreats;
+
+	if (name == "isalpha" or name == "is_alpha" or name == "alpha")
+		return Flag::IsAlpha;
+
+	if (name == "playsdeadbreakondamage" or name == "plays_dead_break_on_damage")
+		return Flag::PlaysDeadBreakOnDamage;
+
+	if (name == "playsdeadbreakonescape" or name == "plays_dead_break_on_escape")
+		return Flag::PlaysDeadBreakOnEscape;
+
+	if (name == "playsdeadneverbreaks" or name == "plays_dead_never_breaks")
+		return Flag::PlaysDeadNeverBreaks;
+
+	return std::nullopt;
+}
+
 bool Monsters::addAbility(MonsterType& type, const MonsterType::Scheduled<MonsterType::Ability>& entry, const MonsterType::ConditionData& condition, const bool defensive)
 {
 	auto& arsenal = type.info.arsenal;

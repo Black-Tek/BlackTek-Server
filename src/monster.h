@@ -73,6 +73,13 @@ namespace BlackTek::MonsterAi
 		int32_t y = 0;
 	};
 
+	struct ThreatWeight
+	{
+		Position	pos{};
+		int32_t		weight = 0;
+		uint32_t	id = 0;
+	};
+
 	[[nodiscard]] inline Position operator+(const Position& pos, const PositionOffset& offset) noexcept
 	{
 		return Position(static_cast<uint16_t>(pos.x + offset.x), static_cast<uint16_t>(pos.y + offset.y), pos.z);
@@ -106,6 +113,10 @@ namespace BlackTek::MonsterAi
 		return level >= MonsterType::ThinkLevel::Advanced;
 	}
 	[[nodiscard]] constexpr bool FightsWhenCornered(const MonsterType::ThinkLevel level) noexcept
+	{
+		return level >= MonsterType::ThinkLevel::Normal;
+	}
+	[[nodiscard]] constexpr bool NoticesEscapeOnTargetMove(const MonsterType::ThinkLevel level) noexcept
 	{
 		return level >= MonsterType::ThinkLevel::Advanced;
 	}
@@ -213,7 +224,8 @@ namespace BlackTek::MonsterAi
 	{
 		Offense = 0,
 		Defense = 1,
-		Ambient = 2
+		Ambient = 2,
+		Summon = 3
 	};
 
 	struct FocusHash
@@ -283,14 +295,18 @@ namespace BlackTek::MonsterAi
 		uint32_t		target_id = 0;
 		const Targets*	targets = nullptr;
 		const Friends*	friends = nullptr;
+		uint32_t		alpha_id = 0;
 		ThinkState		state = ThinkState::Idle;
 		bool			fleeing = false;
 		bool			has_challenger = false;
+		bool			is_alpha = false;
+		bool			playing_dead = false;
 
 		[[nodiscard]] bool HasTarget(uint32_t creatureId) const noexcept;
 		[[nodiscard]] bool HasFriend(uint32_t creatureId) const noexcept;
-		[[nodiscard]] bool		IsAlpha() const noexcept	{ return false; }
-		[[nodiscard]] uint32_t	AlphaOf() const noexcept	{ return 0; }
+		[[nodiscard]] bool		IsAlpha() const noexcept		{ return is_alpha; }
+		[[nodiscard]] uint32_t	AlphaOf() const noexcept		{ return alpha_id; }
+		[[nodiscard]] bool		IsPlayingDead() const noexcept	{ return playing_dead; }
 	};
 
 	struct ScopedCombatValues;
@@ -383,10 +399,11 @@ namespace BlackTek::MonsterAi
 				BlackTek::Common::BrainTask	tree_task;
 				Parkable					tree_slot;
 				std::vector<Slot>			slots;
-				std::array<bool, 3>			role_open{};
+				std::array<bool, 4>			role_open{};
 				uint32_t					active_target_id = 0;
 				uint32_t					follow_intent_id = 0;
 				uint64_t					path_wait_gen = 0;
+				uint64_t					alpha_roll = 0;
 				bool						alive = true;
 				bool						waiting_path = false;
 				bool						walk_to_spawn_intent = false;
@@ -397,7 +414,7 @@ namespace BlackTek::MonsterAi
 
 				[[nodiscard]] std::size_t	AddSlot(SlotRole role, uint8_t range);
 				void						AttachSlot(std::size_t index, BlackTek::Common::SlotTask task) noexcept;
-				void						UpdateRoles(Registry& registry, uint32_t targetId, bool engaged, bool activeAmbient);
+				void						UpdateRoles(Registry& registry, uint32_t targetId, bool engaged, bool activeAmbient, bool activeSummon);
 				void						WakeRangeWaiters(Registry& registry);
 				void						InvalidateAll() noexcept;
 			};
@@ -408,6 +425,7 @@ namespace BlackTek::MonsterAi
 			void NotifyChallenge(uint32_t monsterId, uint32_t challengerId, uint32_t durationMs);
 			void NotifySpectators(const Position& pos, Trigger trigger, uint32_t sourceId);
 			void NotifyFriends(const Monster& distressed, uint32_t attackerId);
+			void NotifyHivePack(const Monster& alpha, Trigger trigger, uint32_t sourceId = 0);
 			void NotifyTargetMoved(uint32_t monsterId, uint32_t targetId, const Position& newPos);
 			void NotifySelfMoved(uint32_t monsterId);
 			void WakePathGranted(uint32_t monsterId, uint64_t generation);
@@ -498,19 +516,7 @@ class Monster final : public Creature
 		using Attackers = BlackTek::MonsterAi::Attackers;
 		using Friends = BlackTek::MonsterAi::Friends;
 
-		enum class Flag : uint8_t
-		{
-			Default,
-			LineOfSightCached,
-			IsHomeBound,
-			FleeOnLowHealth,
-			KillsToSurvive,
-			PlaysDead,
-			HasSummon,
-			Summoned,
-			HasSpawn,
-			WalksThroughFields
-		};
+		using Flag = MonsterType::Flag;
 
 		using DamageCondition		= MonsterType::DamageCondition;
 		using SpeedCondition		= MonsterType::SpeedCondition;
@@ -581,13 +587,20 @@ class Monster final : public Creature
 		[[nodiscard]] bool isWalkingToSpawn() const						{ return walkingToSpawn; }
 		[[nodiscard]] bool hasExtraSwing() override						{ return lastMeleeAttack == 0; }
 		[[nodiscard]] bool isFleeing() const;
-		[[nodiscard]] bool isTargetNearby() const noexcept			{ return targetProximityDistance >= 0 and targetProximityDistance <= 1; }
-		[[nodiscard]] bool isIgnoringFieldDamage() const noexcept	{ return ignoreFieldDamage; }
-		[[nodiscard]] bool hasSightTo(const Position& fromPos, const Position& toPos);
-		[[nodiscard]] bool isInSpawnRange(const Position& pos) const;
-		[[nodiscard]] bool isFriend(const CreatureConstPtr& creature) const;
-		[[nodiscard]] bool isOpponent(const CreatureConstPtr& creature) const;
-		[[nodiscard]] bool canUseAttack(const Position& pos, const CreatureConstPtr& target) const;
+		[[nodiscard]] bool			isTargetNearby() const noexcept			{ return targetProximityDistance >= 0 and targetProximityDistance <= 1; }
+		[[nodiscard]] bool			isIgnoringFieldDamage() const noexcept	{ return ignoreFieldDamage; }
+		[[nodiscard]] ThinkLevel	getThinkLevel() const noexcept			{ return thinkLevel; }
+		[[nodiscard]] bool			hasFlag(Flag flag) const noexcept		{ return self_config.test(BlackTek::MonsterAi::BaseCast(flag)); }
+		[[nodiscard]] bool		isAlpha() const noexcept;
+		[[nodiscard]] uint32_t	getAlphaId() const noexcept;
+		[[nodiscard]] bool		isPlayingDead() const noexcept;
+		void					setFlag(Flag flag, bool enabled) noexcept;
+		void					setAlpha(bool enabled);
+		[[nodiscard]] bool		hasSightTo(const Position& fromPos, const Position& toPos);
+		[[nodiscard]] bool		isInSpawnRange(const Position& pos) const;
+		[[nodiscard]] bool		isFriend(const CreatureConstPtr& creature) const;
+		[[nodiscard]] bool		isOpponent(const CreatureConstPtr& creature) const;
+		[[nodiscard]] bool		canUseAttack(const Position& pos, const CreatureConstPtr& target) const;
 
 		[[nodiscard]] BlackTek::MonsterAi::XorShift64& getRng() noexcept { return rng; }
 
@@ -674,11 +687,13 @@ class Monster final : public Creature
 
 		[[nodiscard]] std::array<uint8_t, 8> makeNeighborOrder() noexcept;
 
-		bool getRandomStep(const Position& creaturePos, Direction& direction);
-		bool getWanderStep(Direction& direction);
-		bool getChaseStep(const Position& destination, Direction& direction);
-		bool canWalkTo(Position pos, Direction direction);
-		bool isHazardousTile(const Position& pos) const;
+		void	initBehaviorFlags() noexcept;
+		bool	getRandomStep(const Position& creaturePos, Direction& direction);
+		bool	getWanderStep(Direction& direction);
+		bool	getChaseStep(const Position& destination, Direction& direction);
+		bool	chooseEvadeStep(const Position& lastEvadePos, const std::vector<BlackTek::MonsterAi::ThreatWeight>& threats, uint32_t primaryThreatId, Direction& direction);
+		bool	canWalkTo(Position pos, Direction direction);
+		bool	isHazardousTile(const Position& pos) const;
 
 		bool	pushItem(const ItemPtr& item);
 		void	pushItems(const TilePtr& tile);

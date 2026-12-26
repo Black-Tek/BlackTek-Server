@@ -23,3 +23,10 @@ force_monstertype_load = true
 # loot item allocation until the monster first activates (at the cost of a small
 # allocation on first wake instead of spawn).
 lazy_population = false
+
+[behavior]
+# When true (default), Hive packs automatically elect an alpha when no explicit
+# alpha is set (spawn zone master -> singleton species in mixed packs -> highest
+# max HP -> random tiebreak). Set to false to disable the default alpha election
+# so servers can rely solely on explicit MonsterType/Lua alpha flags or custom systems.
+default_alpha_system = true

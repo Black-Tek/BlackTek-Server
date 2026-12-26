@@ -43,6 +43,8 @@
 #include "creature.h"
 
 #include <algorithm>
+#include <bitset>
+#include <optional>
 #include <variant>
 
 const uint32_t MAX_LOOTCHANCE = 100000;
@@ -227,6 +229,7 @@ class MonsterType
 			uint8_t pursuit_range = 11;			// also a "vision" range like aggro or vision, but for how far it can see while locked on a target
 			uint8_t path_range = 11;			// this serves the purpose of determining how far a monster will look for a path to a goal/target
 			uint8_t search_range = 3;			// this is how far a monster is able to continue past a "lost target's" last location to try to reaquire it
+			uint8_t territory_range = 5;	 // max tile distance a Territorial monster itself may be from its designated territory to pursue/attack
 		};
 
 		struct Focus
@@ -275,12 +278,82 @@ class MonsterType
 			Focus::Comparison	secondary_order = Focus::Comparison::Lesser;
 		};
 
+		enum class Flag : uint8_t
+		{
+			Default = 0,
+			LineOfSightCached = 1,
+			IsHomeBound = 2,
+			FleeOnLowHealth = 3,
+			KillsToSurvive = 4,
+			PlaysDead = 5,
+			HasSummon = 6,
+			Summoned = 7,
+			HasSpawn = 8,
+			WalksThroughFields = 9,
+			StepsDiagonally = 10,
+			AvoidsFieldHazards = 11,
+			UsesPathfinding = 12,
+			UsesRangedAttacks = 13,
+			RemembersLostTarget = 14,
+			FightsWhenCornered = 15,
+			NoticesEscapeOnMove = 16,
+			ForcesThroughFields = 17,
+			RespondsToAllyDistress = 18,
+			UsesTargetPriority = 19,
+			EvadesThreats = 20,
+			IsAlpha = 21,
+			PlaysDeadBreakOnDamage = 22,
+			PlaysDeadBreakOnEscape = 23,
+			PlaysDeadNeverBreaks = 24
+		};
+
+		struct FlagOverrides
+		{
+			std::bitset<32> mask;
+			std::bitset<32> values;
+
+			void Set(const Flag flag, const bool enabled) noexcept
+			{
+				const auto bit = static_cast<std::size_t>(flag);
+				mask.set(bit, true);
+				values.set(bit, enabled);
+			}
+
+			void Clear(const Flag flag) noexcept
+			{
+				const auto bit = static_cast<std::size_t>(flag);
+				mask.set(bit, false);
+				values.set(bit, false);
+			}
+
+			[[nodiscard]] bool HasOverride(const Flag flag) const noexcept
+			{
+				return mask.test(static_cast<std::size_t>(flag));
+			}
+
+			[[nodiscard]] bool Value(const Flag flag) const noexcept
+			{
+				return values.test(static_cast<std::size_t>(flag));
+			}
+
+			[[nodiscard]] bool Empty() const noexcept
+			{
+				return mask.none();
+			}
+
+			void ApplyTo(std::bitset<32>& target) const noexcept
+			{
+				target = (target & ~mask) | (values & mask);
+			}
+		};
+
 		struct Behavior
 		{
 			Temperament					temperament = Temperament::Hostile;
 			ThinkLevel					think_level = ThinkLevel::Normal;
 			std::vector<std::string>	friends;
 			PriorityProfile				target_priority;
+			FlagOverrides				flag_overrides;
 		};
 
 		using CombatSpellPtr = std::shared_ptr<CombatSpell>;
@@ -539,8 +612,9 @@ class MonsterType
 
 namespace BlackTek::MonsterLoad
 {
-	[[nodiscard]] CombatType_t ParseCombatType(std::string_view name) noexcept;
-	[[nodiscard]] uint16_t ResolveFieldItem(std::string_view name) noexcept;
+	[[nodiscard]] CombatType_t						ParseCombatType(std::string_view name) noexcept;
+	[[nodiscard]] uint16_t							ResolveFieldItem(std::string_view name) noexcept;
+	[[nodiscard]] std::optional<MonsterType::Flag>	ParseBehaviorFlag(std::string_view name) noexcept;
 }
 
 class Monsters
