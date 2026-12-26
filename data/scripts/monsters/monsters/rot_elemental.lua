@@ -32,8 +32,8 @@ monster.attacks = {
     {
         name = "melee",
         interval = 2000,
-        attack = 50,
-        skill = 58,
+        minDamage = 0,
+        maxDamage = -170,
         -- NOTE: melee condition (poison=280); verify damage/duration
         condition = {
             type = CONDITION_POISON,

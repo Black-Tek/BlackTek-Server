@@ -42,6 +42,7 @@ monster.attacks = {
         range = 1,
         duration = 5000,
         effect = CONST_ME_MAGIC_BLUE,
+        item = 7556,
     },
 }
 monster.elements = {

@@ -177,7 +177,7 @@ void Creature::setSkull(Skulls_t newSkull)
 
 	if (oldSkull != newSkull)
 	{
-		if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getPosition()))
+		if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getTile()))
 			spawnOverlay->Trigger(getCreature(), newSkull == SKULL_NONE ? Zones::SpawnTrigger::LoseSkull : Zones::SpawnTrigger::GainSkull);
 	}
 }
@@ -213,6 +213,24 @@ int32_t Creature::getWalkDelay() const
 	return stepDuration - (ct - lastStep);
 }
 
+void Creature::advanceDefenseCharges(const uint32_t interval) noexcept
+{
+	blockTicks += interval;
+	const uint32_t charge_interval = get_defense_charge_interval();
+
+	if (charge_interval > 0 and blockTicks >= charge_interval)
+	{
+		const uint32_t charges_gained = blockTicks / charge_interval;
+		blockTicks %= charge_interval;
+
+		const uint32_t defense_cap = get_defense_charges_cap();
+		defense_charges = std::min<uint32_t>(defense_charges + charges_gained, defense_cap);
+
+		const uint32_t armor_cap = get_armor_charges_cap();
+		armor_charges = std::min<uint32_t>(armor_charges + charges_gained, armor_cap);
+	}
+}
+
 void Creature::onThink(uint32_t interval)
 {
 	const auto& my_master = getMaster();
@@ -240,31 +258,12 @@ void Creature::onThink(uint32_t interval)
 		}
 	}
 
-	blockTicks += interval;
-	const uint32_t charge_interval = get_defense_charge_interval();
-	if (charge_interval > 0 and blockTicks >= charge_interval)
-	{
-		const uint32_t charges_gained = blockTicks / charge_interval;
-		blockTicks %= charge_interval;
-
-		const uint32_t defense_cap = get_defense_charges_cap();
-		defense_charges = std::min<uint32_t>(defense_charges + charges_gained, defense_cap);
-
-		const uint32_t armor_cap = get_armor_charges_cap();
-		armor_charges = std::min<uint32_t>(armor_charges + charges_gained, armor_cap);
-	}
+	advanceDefenseCharges(interval);
 
 	if (isUpdatingPath) 
 	{
 		isUpdatingPath = false;
 		goToFollowCreature();
-	}
-
-	// scripting event - onThink
-	const auto& thinkEvents = getCreatureEvents(CREATURE_EVENT_THINK);
-	for (const auto& thinkEvent : thinkEvents) 
-	{
-		thinkEvent->executeOnThink(getCreature(), interval);
 	}
 }
 
@@ -525,11 +524,12 @@ void Creature::onCreatureMove(const CreaturePtr& creature, const TilePtr& newTil
 				g_game.removeCreature(despawnCreature, true);
 		}
 
-		if (Zones::ZoneManager::GetZoneType(newPos) != Zones::ZoneManager::GetZoneType(oldPos))
-			onChangeZone(getZone());
+		const ZoneType_t newZone = Zones::ZoneManager::GetZoneType(newTile);
+		if (newZone != Zones::ZoneManager::GetZoneType(oldTile))
+			onChangeZone(newZone);
 
-		auto oldSpawnOverlay = Zones::ZoneManager::GetSpawns(oldPos);
-		auto newSpawnOverlay = Zones::ZoneManager::GetSpawns(newPos);
+		auto oldSpawnOverlay = Zones::ZoneManager::GetSpawns(oldTile);
+		auto newSpawnOverlay = Zones::ZoneManager::GetSpawns(newTile);
 
 		if (oldSpawnOverlay or newSpawnOverlay)
 		{
@@ -605,7 +605,8 @@ CreatureVector Creature::getKillers() const
 	CreatureVector killers;
 	const int64_t timeNow = OTSYS_TIME();
 	const uint32_t inFightTicks = g_config.GetNumber(ConfigManager::PZ_LOCKED);
-	for (const auto& it : damageMap) {
+	for (const auto& it : getDamageMap())
+	{
 		auto attacker = g_game.getCreatureByID(it.first);
 		if (attacker && attacker != shared_from_this() && timeNow - it.second.ticks <= inFightTicks) {
 			killers.push_back(attacker);
@@ -619,7 +620,8 @@ size_t Creature::getKillerCount() const
 	const int64_t timeNow = OTSYS_TIME();
 	const uint32_t inFightTicks = g_config.GetNumber(ConfigManager::PZ_LOCKED);
 	size_t count = 0;
-	for (const auto& it : damageMap) {
+	for (const auto& it : getDamageMap())
+	{
 		auto attacker = g_game.getCreatureByID(it.first);
 		if (attacker && attacker != shared_from_this() && timeNow - it.second.ticks <= inFightTicks) {
 			++count;
@@ -632,7 +634,7 @@ void Creature::onDeath()
 {
 	bool lastHitUnjustified = false;
 	bool mostDamageUnjustified = false;
-	CreaturePtr lastHitCreature = g_game.getCreatureByID(lastHitCreatureId);
+	CreaturePtr lastHitCreature = g_game.getCreatureByID(getLastHitCreatureId());
 	CreaturePtr lastHitCreatureMaster;
 	if (lastHitCreature) {
 		lastHitUnjustified = lastHitCreature->onKilledCreature(getCreature());
@@ -649,7 +651,8 @@ void Creature::onDeath()
 	std::map<CreaturePtr, uint64_t> experienceMap;
 	const auto& victimPlayer = getPlayer();
 	std::vector<PlayerPtr> attackingPlayers;
-	for (const auto& it : damageMap) {
+	for (const auto& it : getDamageMap())
+	{
 		if (auto attacker = g_game.getCreatureByID(it.first)) {
 			CountBlock_t cb = it.second;
 			if ((cb.total > mostDamage && (timeNow - cb.ticks <= inFightTicks))) {
@@ -707,7 +710,7 @@ void Creature::onDeath()
 
 	bool droppedCorpse = dropCorpse(lastHitCreature, mostDamageCreature, lastHitUnjustified, mostDamageUnjustified);
 
-	auto spawnOverlay = Zones::ZoneManager::GetSpawns(getPosition());
+	auto spawnOverlay = Zones::ZoneManager::GetSpawns(getTile());
 	if (spawnOverlay)
 		spawnOverlay->Trigger(getCreature(), Zones::SpawnTrigger::Death);
 
@@ -793,8 +796,10 @@ bool Creature::dropCorpse(const CreaturePtr& lastHitCreature, const CreaturePtr&
 
 bool Creature::hasBeenAttacked(uint32_t attackerId)
 {
-	auto it = damageMap.find(attackerId);
-	if (it == damageMap.end()) {
+	const auto& dmgMap = getDamageMap();
+	auto it = dmgMap.find(attackerId);
+	if (it == dmgMap.end())
+	{
 		return false;
 	}
 	return (OTSYS_TIME() - it->second.ticks) <= g_config.GetNumber(ConfigManager::PZ_LOCKED);
@@ -818,7 +823,7 @@ void Creature::changeHealth(int32_t healthChange, bool sendHealthChange/* = true
 		health = std::max<int32_t>(0, health + healthChange);
 	}
 
-	if (health <= 0 and Zones::ZoneManager::HasWorldFlag(getPosition(), Zones::ZoneFlag::NoDeath))
+	if (health <= 0 and Zones::ZoneManager::HasWorldFlag(getTile(), Zones::ZoneFlag::NoDeath))
 		health = 1;
 
 	if (sendHealthChange and oldHealth != health)
@@ -833,7 +838,7 @@ void Creature::changeHealth(int32_t healthChange, bool sendHealthChange/* = true
 
 	if (oldHealth != health)
 	{
-		if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getPosition()))
+		if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getTile()))
 			spawnOverlay->Trigger(getCreature(), Zones::SpawnTrigger::HealthChange);
 	}
 
@@ -947,7 +952,7 @@ bool Creature::setAttackedCreature(const CreaturePtr& creature)
 			currentTarget->onAttacked();
 		}
 
-		if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getPosition()))
+		if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getTile()))
 			spawnOverlay->Trigger(getCreature(), Zones::SpawnTrigger::EnterBattle);
 	} 
 	else 
@@ -957,7 +962,7 @@ bool Creature::setAttackedCreature(const CreaturePtr& creature)
 
 		if (wasInBattle)
 		{
-			if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getPosition()))
+			if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getTile()))
 				spawnOverlay->Trigger(getCreature(), Zones::SpawnTrigger::LeaveBattle);
 		}
 	}
@@ -979,6 +984,9 @@ void Creature::getPathSearchParams(const CreatureConstPtr&, FindPathParams& fpp)
 
 void Creature::goToFollowCreature()
 {
+	if (getMonster())
+		return;
+
 	if (auto target = getFollowCreature()) {
 		lastChaseRepath = OTSYS_TIME();
 		lastChaseTargetPos = target->getPosition();
@@ -1049,15 +1057,20 @@ bool Creature::setFollowCreature(const CreaturePtr& creature)
 		hasFollowPath = false;
 		forceUpdateFollowPath = false;
 		followCreature = creature;
-		if (getMonster()) {
+		if (const auto monster = getMonster())
+		{
 			isUpdatingPath = false;
-			goToFollowCreature();
-		} else {
+			monster->setFollowIntent(creature->getID());
+		}
+		else
+		{
 			isUpdatingPath = true;
 		}
 	} else {
 		isUpdatingPath = false;
 		followCreature.reset();
+		if (const auto monster = getMonster())
+			monster->setFollowIntent(0);
 	}
 
 	onFollowCreature(creature);
@@ -1069,7 +1082,8 @@ double Creature::getDamageRatio(const CreaturePtr& attacker) const
 	uint32_t totalDamage = 0;
 	uint32_t attackerDamage = 0;
 
-	for (const auto& it : damageMap) {
+	for (const auto& it : getDamageMap())
+	{
 		const CountBlock_t& cb = it.second;
 		totalDamage += cb.total;
 		if (it.first == attacker->getID()) {
@@ -1188,7 +1202,7 @@ bool Creature::onKilledCreature(const CreaturePtr& target, bool lastHit)
 	const auto master = getMaster();
 	const bool unjustified = master and master->onKilledCreature(target, lastHit);
 
-	if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getPosition()))
+	if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getTile()))
 		spawnOverlay->Trigger(getCreature(), Zones::SpawnTrigger::Kill);
 
 	const CreatureEventList& killEvents = getCreatureEvents(CREATURE_EVENT_KILL);
@@ -1232,12 +1246,12 @@ bool Creature::setMaster(const CreaturePtr& newMaster)
 
 	if (newMaster)
 	{
-		if (Zones::ZoneManager::HasWorldFlag(getPosition(), Zones::ZoneFlag::NoSummons))
+		if (Zones::ZoneManager::HasWorldFlag(getTile(), Zones::ZoneFlag::NoSummons))
 			return false;
 
 		newMaster->summons.insert(std::static_pointer_cast<Creature>(shared_from_this()));
 
-		if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getPosition()))
+		if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getTile()))
 			spawnOverlay->Trigger(getCreature(), Zones::SpawnTrigger::Summon);
 	}
 
@@ -1245,7 +1259,26 @@ bool Creature::setMaster(const CreaturePtr& newMaster)
 	master = newMaster;
 
 	if (oldMaster)
+	{
 		oldMaster->summons.erase(this->getCreature());
+
+		if (const auto oldMasterMonster = oldMaster->getMonster())
+			oldMasterMonster->setFlag(Monster::Flag::HasSummon, not oldMaster->summons.empty());
+	}
+
+	if (newMaster)
+	{
+		if (const auto newMasterMonster = newMaster->getMonster())
+			newMasterMonster->setFlag(Monster::Flag::HasSummon, not newMaster->summons.empty());
+	}
+
+	BlackTek::MonsterAi::g_registry.NotifySpectators(getPosition(), BlackTek::MonsterAi::Trigger::Allegiance, getID());
+
+	if (const auto selfMonster = getMonster())
+	{
+		selfMonster->setFlag(Monster::Flag::Summoned, newMaster != nullptr);
+		BlackTek::MonsterAi::g_registry.Notify(getID(), BlackTek::MonsterAi::Trigger::Allegiance, newMaster ? newMaster->getID() : 0);
+	}
 
 	return true;
 }

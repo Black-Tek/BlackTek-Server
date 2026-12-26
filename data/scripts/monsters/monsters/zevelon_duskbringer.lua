@@ -76,6 +76,7 @@ monster.defenses = {
         interval = 4500,
         chance = 30,
         duration = 4000,
+        monster = "bat",
     },
 }
 monster.elements = {

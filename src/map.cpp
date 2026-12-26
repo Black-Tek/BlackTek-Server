@@ -193,6 +193,8 @@ void Map::setTile(const uint16_t x, const uint16_t y, const uint8_t z, TilePtr& 
     else
     {
 		newTile->setOwningChunk(chunkHandle);
+		newTile->setZoneFlags(Zones::ZoneManager::GetWorldFlags(newTile->getPosition()));
+		newTile->setHasSpawnOverlay(Zones::ZoneManager::HasSpawnOverlay(newTile->getPosition()));
 		tile = newTile;
 
 		chunk->SetTileBlockState(offsetX, offsetY, z,
@@ -261,7 +263,7 @@ bool Map::placeCreature(const Position& centerPos, CreaturePtr creature, bool ex
 
 	auto tile = getTile(centerPos.x, centerPos.y, centerPos.z);
 	if (tile) {
-		placeInPZ = Zones::ZoneManager::HasWorldFlag(tile->getPosition(), Zones::ZoneFlag::Protection);
+		placeInPZ = Zones::ZoneManager::HasWorldFlag(*tile, Zones::ZoneFlag::Protection);
 		uint32_t flags = FLAG_IGNOREBLOCKITEM;
 		if (const auto& player = creature->getPlayer()) {
 			if (player->isAccountManager()) {
@@ -316,23 +318,24 @@ bool Map::placeCreature(const Position& centerPos, CreaturePtr creature, bool ex
 			Position tryPos(centerPos.x + it.first, centerPos.y + it.second, centerPos.z);
 
 			tile = getTile(tryPos.x, tryPos.y, tryPos.z);
-			if (!tile || (placeInPZ && !Zones::ZoneManager::HasWorldFlag(tile->getPosition(), Zones::ZoneFlag::Protection))) {
+			if (not tile or (placeInPZ and not Zones::ZoneManager::HasWorldFlag(*tile, Zones::ZoneFlag::Protection)))
+			{
 				continue;
 			}
 
-            ReturnValue ret = RETURNVALUE_NOERROR;
-            if (creature->getCreatureSubType() == CreatureSubType::Player)
-            {
-                ret = tile->canEnter(std::static_pointer_cast<Player>(creature), 0);
-            }
-            else if (creature->getCreatureSubType() == CreatureSubType::Monster)
-            {
-                ret = tile->canEnter(std::static_pointer_cast<Monster>(creature), 0);
-            }
-            else if (creature->getCreatureSubType() == CreatureSubType::Npc)
-            {
-                ret = tile->canEnter(std::static_pointer_cast<Npc>(creature), 0);
-            }
+			ReturnValue ret = RETURNVALUE_NOERROR;
+			if (creature->getCreatureSubType() == CreatureSubType::Player)
+			{
+				ret = tile->canEnter(std::static_pointer_cast<Player>(creature), 0);
+			}
+			else if (creature->getCreatureSubType() == CreatureSubType::Monster)
+			{
+				ret = tile->canEnter(std::static_pointer_cast<Monster>(creature), 0);
+			}
+			else if (creature->getCreatureSubType() == CreatureSubType::Npc)
+			{
+				ret = tile->canEnter(std::static_pointer_cast<Npc>(creature), 0);
+			}
 
 			if (ret == RETURNVALUE_NOERROR) {
 				if (!extendedPos || isSightClear(centerPos, tryPos, false)) {
@@ -461,12 +464,6 @@ void Map::moveCreature(CreaturePtr& creature, const TilePtr& newTile, bool force
 			tmpPlayer->sendCreatureMove(creature, newPos, newStackpos, oldPos, stackpos, teleport);
 		}
 	}
-
-    if (creature->getCreatureSubType() == CreatureSubType::Player or (creature->getCreatureSubType() == CreatureSubType::Monster and creature->getMaster() and creature->getMaster()->getCreatureSubType() == CreatureSubType::Player))
-    {
-        for (const auto& c : spectators.monsters())
-            static_cast<Monster*>(c.get())->setIdle(false);
-    }
 
 	const std::span<const CreaturePtr> spectators_span(spectators.begin(), spectators.size());
 

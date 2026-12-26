@@ -36,6 +36,7 @@
 
 #include "declarations.h"
 #include "position.h"
+#include "coroutines.h"
 #include "tile.h"
 #include "handle.h"
 #include <algorithm>
@@ -48,7 +49,6 @@
 #include <memory_resource>
 #include <toml++/toml.hpp>
 #include <bitset>
-#include <functional>
 #include <array>
 #include <filesystem>
 #include <optional>
@@ -58,7 +58,6 @@
 
 class MonsterType;
 class Map;
-struct CoroTask;
 
 namespace Zones
 {
@@ -325,17 +324,9 @@ namespace Zones
         inline static std::pmr::memory_resource* s_pool = nullptr;
     };
 
-    struct EventAwaiter
+    struct ZoneEventAwaiter : BlackTek::Common::EventAwaiter
     {
-        using ResumeFn = std::function<void()>;
-        using RegisterFn = std::function<void(ResumeFn)>;
-
-        RegisterFn registerCallback;
-        bool ready = false;
-
-        bool await_ready() const noexcept { return ready; }
         void await_suspend(std::coroutine_handle<> h) const;
-        void await_resume() const noexcept {}
     };
 
     class Zone
@@ -657,29 +648,57 @@ namespace Zones
 
         static void StampWorldZoneFlags();
 
-        static bool     HasWorldFlag(const Position& pos, ZoneFlag flag);
-        static uint32_t GetWorldFlags(const Position& pos);
+		[[nodiscard]] static constexpr ZoneType_t ZoneTypeFromFlags(uint32_t flags) noexcept
+		{
+			if (flags & static_cast<uint32_t>(ZoneFlag::Protection))
+				return ZONE_PROTECTION;
+			if (flags & static_cast<uint32_t>(ZoneFlag::NoPvp))
+				return ZONE_NOPVP;
+			if (flags & static_cast<uint32_t>(ZoneFlag::Pvp))
+				return ZONE_PVP;
+			if (flags & static_cast<uint32_t>(ZoneFlag::NoLogout))
+				return ZONE_NOLOGOUT;
 
-        static void SetWorldFlag(const Position& pos, ZoneFlag flag);
+			return ZONE_NORMAL;
+		}
 
-        static ZoneType_t GetZoneType(const Position& pos);
+		[[nodiscard]] static bool HasWorldFlag(const Position& pos, ZoneFlag flag);
+		[[nodiscard]] static bool HasWorldFlag(const Tile& tile, ZoneFlag flag) noexcept			{ return tile.hasZoneFlags(static_cast<uint32_t>(flag)); }
+		[[nodiscard]] static bool HasWorldFlag(const TilePtr& tile, ZoneFlag flag) noexcept			{ return tile and tile->hasZoneFlags(static_cast<uint32_t>(flag)); }
+		[[nodiscard]] static bool HasWorldFlag(const TileConstPtr& tile, ZoneFlag flag) noexcept	{ return tile and tile->hasZoneFlags(static_cast<uint32_t>(flag)); }
 
-        static void SmartConvertLegacyZoneFlags(Map& map);
-        static void ConvertLegacySpawns(const std::filesystem::path& legacyXmlPath, const std::filesystem::path& otbmFilePath);
+		[[nodiscard]] static uint32_t GetWorldFlags(const Position& pos);
+		[[nodiscard]] static uint32_t GetWorldFlags(const Tile& tile) noexcept			{ return tile.getZoneFlags(); }
+		[[nodiscard]] static uint32_t GetWorldFlags(const TilePtr& tile) noexcept		{ return tile ? tile->getZoneFlags() : 0u; }
+		[[nodiscard]] static uint32_t GetWorldFlags(const TileConstPtr& tile) noexcept	{ return tile ? tile->getZoneFlags() : 0u; }
 
-        static std::vector<ZoneHandle>& Get();
+		static void SetWorldFlag(const Position& pos, ZoneFlag flag);
 
-        static Zone* GetZone(int id);
+		[[nodiscard]] static ZoneType_t GetZoneType(const Position& pos);
+		[[nodiscard]] static ZoneType_t GetZoneType(const Tile& tile) noexcept			{ return ZoneTypeFromFlags(tile.getZoneFlags()); }
+		[[nodiscard]] static ZoneType_t GetZoneType(const TilePtr& tile) noexcept		{ return tile ? ZoneTypeFromFlags(tile->getZoneFlags()) : ZONE_NORMAL; }
+		[[nodiscard]] static ZoneType_t GetZoneType(const TileConstPtr& tile) noexcept	{ return tile ? ZoneTypeFromFlags(tile->getZoneFlags()) : ZONE_NORMAL; }
 
-        static std::optional<ZoneHandle> GetZoneByName(const std::string& name);
-        static std::vector<int> GetZonesByPosition(const Position& position);
+		static void SmartConvertLegacyZoneFlags(Map& map);
+		static void ConvertLegacySpawns(const std::filesystem::path& legacyXmlPath, const std::filesystem::path& otbmFilePath);
 
-        static void RegisterSpawnPosition(Position& position, ZoneHandle zone);
-        static void RegisterTriggered(uint32_t triggered_id, SpawnTrigger trigger);
+		static std::vector<ZoneHandle>& Get();
+
+		static Zone* GetZone(int id);
+
+		static std::optional<ZoneHandle>	GetZoneByName(const std::string& name);
+		static std::vector<int>				GetZonesByPosition(const Position& position);
+
+		static void RegisterSpawnPosition(Position& position, ZoneHandle zone);
+		static void RegisterTriggered(uint32_t triggered_id, SpawnTrigger trigger);
         static void RegisterStaged(uint32_t staged_id, StageType stage_type);
         static void RegisterLinked(uint32_t linked_id, LinkType link_type);
 
-        static ZoneOverlay* GetSpawns(Position position);
+		[[nodiscard]] static bool			HasSpawnOverlay(const Position& pos) noexcept;
+		[[nodiscard]] static ZoneOverlay*	GetSpawns(Position position);
+		[[nodiscard]] static ZoneOverlay* GetSpawns(const Tile& tile)			{ return tile.hasSpawnOverlay() ? GetSpawns(tile.getPosition()) : nullptr; }
+		[[nodiscard]] static ZoneOverlay* GetSpawns(const TilePtr& tile)		{ return (tile and tile->hasSpawnOverlay()) ? GetSpawns(tile->getPosition()) : nullptr; }
+		[[nodiscard]] static ZoneOverlay* GetSpawns(const TileConstPtr& tile)	{ return (tile and tile->hasSpawnOverlay()) ? GetSpawns(tile->getPosition()) : nullptr; }
 
 		// Dispatches trigger directly to the zone that owns zoneId (a monster's recorded
 		// spawn zone), independent of the creature's current tile. Lets a monster lured
@@ -711,7 +730,7 @@ namespace Zones
             SpawnCoroTask::s_pool = pool;
         }
 
-        CoroTask Supervise();
+        BlackTek::Common::CoroTask Supervise();
 
     private:
 

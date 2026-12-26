@@ -54,6 +54,7 @@ monster.attacks = {
         target = true,
         duration = 4000,
         shootEffect = CONST_ANI_EXPLOSION,
+        monster = "skeleton",
     },
 }
 monster.defenses = {

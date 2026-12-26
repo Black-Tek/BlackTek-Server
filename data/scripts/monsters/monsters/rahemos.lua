@@ -92,6 +92,7 @@ monster.attacks = {
         range = 7,
         duration = 12000,
         effect = CONST_ME_MAGIC_BLUE,
+        monster = "pig",
     },
 }
 monster.defenses = {
@@ -111,6 +112,7 @@ monster.defenses = {
         chance = 5,
         duration = 4000,
         effect = CONST_ME_MAGIC_BLUE,
+        monster = "demon",
     },
 }
 monster.elements = {

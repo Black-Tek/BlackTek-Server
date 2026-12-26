@@ -38,6 +38,7 @@ monster.attacks = {
         duration = 60000,
         shootEffect = CONST_ANI_SUDDENDEATH,
         effect = CONST_ME_TELEPORT,
+        monster = "rat",
     },
     {
         name = "outfit",
@@ -49,6 +50,7 @@ monster.attacks = {
         duration = 60000,
         shootEffect = CONST_ANI_SUDDENDEATH,
         effect = CONST_ME_TELEPORT,
+        monster = "chicken",
     },
     {
         name = "outfit",
@@ -60,6 +62,7 @@ monster.attacks = {
         duration = 60000,
         shootEffect = CONST_ANI_SUDDENDEATH,
         effect = CONST_ME_TELEPORT,
+        monster = "green frog",
     },
     {
         name = "outfit",
@@ -71,6 +74,7 @@ monster.attacks = {
         duration = 60000,
         shootEffect = CONST_ANI_SUDDENDEATH,
         effect = CONST_ME_TELEPORT,
+        monster = "bug",
     },
     {
         name = "outfit",
@@ -82,6 +86,7 @@ monster.attacks = {
         duration = 60000,
         shootEffect = CONST_ANI_SUDDENDEATH,
         effect = CONST_ME_TELEPORT,
+        monster = "pig",
     },
     {
         name = "outfit",
@@ -93,6 +98,7 @@ monster.attacks = {
         duration = 60000,
         shootEffect = CONST_ANI_SUDDENDEATH,
         effect = CONST_ME_TELEPORT,
+        monster = "kongra",
     },
     {
         name = "outfit",
@@ -104,6 +110,7 @@ monster.attacks = {
         duration = 60000,
         shootEffect = CONST_ANI_SUDDENDEATH,
         effect = CONST_ME_TELEPORT,
+        monster = "dog",
     },
     {
         name = "outfit",
@@ -115,6 +122,7 @@ monster.attacks = {
         duration = 60000,
         shootEffect = CONST_ANI_SUDDENDEATH,
         effect = CONST_ME_TELEPORT,
+        monster = "skunk",
     },
     {
         name = "outfit",
@@ -126,6 +134,7 @@ monster.attacks = {
         duration = 60000,
         shootEffect = CONST_ANI_SUDDENDEATH,
         effect = CONST_ME_TELEPORT,
+        monster = "donkey",
     },
 }
 monster.immunities = {

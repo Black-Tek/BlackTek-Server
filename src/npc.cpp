@@ -589,7 +589,7 @@ void Npc::doSayToPlayer(const PlayerPtr& player, const std::string& text)
 
 void Npc::onPlayerTrade(const PlayerPtr& player, int32_t callback, uint16_t itemId, uint8_t count, uint8_t amount, bool ignore/* = false*/, bool inBackpacks/* = false*/) const
 {
-	if (Zones::ZoneManager::HasWorldFlag(player->getPosition(), Zones::ZoneFlag::NoTransaction))
+	if (Zones::ZoneManager::HasWorldFlag(player->getTile(), Zones::ZoneFlag::NoTransaction))
 		return;
 
 	if (npcEventHandler)

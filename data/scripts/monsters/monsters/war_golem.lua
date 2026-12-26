@@ -49,6 +49,7 @@ monster.attacks = {
         chance = 1,
         range = 7,
         duration = 3000,
+        monster = "skeleton",
     },
     {
         name = "war golem electrify",

@@ -1148,7 +1148,7 @@ namespace BlackTek
 			{
 				if ((tile->getFlags() & flag_reject) != 0u)
 					return;
-				if (reject_protection_zone and Zones::ZoneManager::HasWorldFlag(position, Zones::ZoneFlag::Protection))
+				if (reject_protection_zone and Zones::ZoneManager::HasWorldFlag(*tile, Zones::ZoneFlag::Protection))
 					return;
 				if (not config_ignore_barriers and not Combat::IsAreaSightClear(center, position))
 					return;
@@ -1507,7 +1507,7 @@ namespace BlackTek
 
 				if (casterPlayer)
 				{
-					if (isNoPvpWorld or Zones::ZoneManager::HasWorldFlag(tile->getPosition(), Zones::ZoneFlag::NoPvp)) [[unlikely]]
+					if (isNoPvpWorld or Zones::ZoneManager::HasWorldFlag(*tile, Zones::ZoneFlag::NoPvp)) [[unlikely]]
 					{
 						itemId = resolve_nopvp_item(itemId);
 					}
@@ -1551,10 +1551,10 @@ namespace BlackTek
 		if (attack_blocked)
 			return Combat::TargetCode::CanNotAttackThisPlayer;
 
-		const bool attacker_blocked = Zones::ZoneManager::HasWorldFlag(caster->getPosition(), Zones::ZoneFlag::NoPvp)
-			or Zones::ZoneManager::HasWorldFlag(caster->getPosition(), Zones::ZoneFlag::Protection);
-		const bool target_protected = Zones::ZoneManager::HasWorldFlag(victim->getPosition(), Zones::ZoneFlag::NoPvp)
-			or Zones::ZoneManager::HasWorldFlag(victim->getPosition(), Zones::ZoneFlag::Protection);
+		const auto casterTile = caster->getTile();
+		const auto victimTile = victim->getTile();
+		const bool attacker_blocked = Zones::ZoneManager::HasWorldFlag(casterTile, Zones::ZoneFlag::NoPvp) or Zones::ZoneManager::HasWorldFlag(casterTile, Zones::ZoneFlag::Protection);
+		const bool target_protected = Zones::ZoneManager::HasWorldFlag(victimTile, Zones::ZoneFlag::NoPvp) or Zones::ZoneManager::HasWorldFlag(victimTile, Zones::ZoneFlag::Protection);
 
 		if (attacker_blocked)
 			return Combat::TargetCode::YouAreInProtectionZone;
@@ -1577,10 +1577,10 @@ namespace BlackTek
 
 		if (not caster->hasFlag(PlayerFlag_IgnoreProtectionZone))
 		{
-			if (Zones::ZoneManager::HasWorldFlag(caster->getPosition(), Zones::ZoneFlag::Protection))
+			if (Zones::ZoneManager::HasWorldFlag(caster->getTile(), Zones::ZoneFlag::Protection))
 				return Combat::TargetCode::YouAreInProtectionZone;
 
-			if (Zones::ZoneManager::HasWorldFlag(victim->getPosition(), Zones::ZoneFlag::Protection))
+			if (Zones::ZoneManager::HasWorldFlag(victim->getTile(), Zones::ZoneFlag::Protection))
 				return Combat::TargetCode::TargetIsInProtectionZone;
 		}
 
@@ -1603,10 +1603,10 @@ namespace BlackTek
 
 		if (not (commander and commander->hasFlag(PlayerFlag_IgnoreProtectionZone)))
 		{
-			if (Zones::ZoneManager::HasWorldFlag(attacker->getPosition(), Zones::ZoneFlag::Protection))
+			if (Zones::ZoneManager::HasWorldFlag(attacker->getTile(), Zones::ZoneFlag::Protection))
 				return Combat::TargetCode::YouAreInProtectionZone;
 
-			if (Zones::ZoneManager::HasWorldFlag(victim->getPosition(), Zones::ZoneFlag::Protection))
+			if (Zones::ZoneManager::HasWorldFlag(victim->getTile(), Zones::ZoneFlag::Protection))
 				return Combat::TargetCode::TargetIsInProtectionZone;
 		}
 
@@ -1617,7 +1617,7 @@ namespace BlackTek
 			if (attack_blocked)
 				return Combat::TargetCode::CanNotAttackThisPlayer;
 
-			if (Zones::ZoneManager::HasWorldFlag(victim->getPosition(), Zones::ZoneFlag::NoPvp))
+			if (Zones::ZoneManager::HasWorldFlag(victim->getTile(), Zones::ZoneFlag::NoPvp))
 				return Combat::TargetCode::TargetIsInProtectionZone;
 
 		}
@@ -1629,11 +1629,14 @@ namespace BlackTek
 		if (damage_type == DamageType::Healing) // probably instances a monster shouldn't be able to heal a monster?
 			return Combat::TargetCode::Valid;
 
+		if (attacker == victim)
+			return isAggressive() ? Combat::TargetCode::CanNotAttackThisMonster : Combat::TargetCode::Valid;
+
 		const bool commander = attacker->getMaster() and attacker->getMaster()->is_player();
 		const bool ward = victim->getMaster() and victim->getMaster()->is_player();
 
 		if (not commander and not ward)
-			return Combat::TargetCode::CanNotAttackThisMonster; 
+			return Combat::TargetCode::CanNotAttackThisMonster;
 		// this is classic style rules, monsters don't harm other monsters in general, we will want this to be the users decision
 		// todo: this prevention on targetting doesn't stop aoe's from damaging, so that needs to be addressed
 
@@ -3066,24 +3069,35 @@ namespace BlackTek
 
 		if (damage_type == DamageType::Unknown)
 		{
+			if (not skip_validation and target(attacker, victim) != TargetCode::Valid)
+				return;
+
 			if (config_has_condition)
 			{
-				if (not skip_validation and target(attacker, victim) != TargetCode::Valid)
-					return;
-
 				if constexpr (Metrics::ENABLED and Metrics::CAPTURE_CONDITIONS)
 					TrackConditionApplications(attacker, victim);
 
 				ApplyConditions(victim);
+			}
+
+			if (not skip_validation)
+			{
+				if (distanceEffect != CONST_ANI_NONE)
+					addDistanceEffect(attacker, attacker->getPosition(), victim->getPosition(), distanceEffect, spectators);
 
 				if (impactEffect != CONST_ME_NONE)
 				{
 					if (spectators)
 						g_game.addMagicEffect(victim->getPosition(), impactEffect, *spectators);
+
 					else
 						g_game.addMagicEffect(victim->getPosition(), impactEffect);
 				}
 			}
+
+			if (config_has_condition and config.test(Config::Aggressive))
+				victim->onAttacked();
+
 			return;
 		}
 
@@ -3193,24 +3207,35 @@ namespace BlackTek
 
 		if (damage_type == DamageType::Unknown)
 		{
+			if (not skip_validation and target(attacker, victim) != TargetCode::Valid)
+				return;
+
 			if (config_has_condition)
 			{
-				if (not skip_validation and target(attacker, victim) != TargetCode::Valid)
-					return;
-
 				if constexpr (Metrics::ENABLED and Metrics::CAPTURE_CONDITIONS)
 					TrackConditionApplications(attacker, victim);
 
 				ApplyConditions(victim);
+			}
+
+			if (not skip_validation)
+			{
+				if (distanceEffect != CONST_ANI_NONE)
+					addDistanceEffect(attacker, attacker->getPosition(), victim->getPosition(), distanceEffect, spectators);
 
 				if (impactEffect != CONST_ME_NONE)
 				{
 					if (spectators)
 						g_game.addMagicEffect(victim->getPosition(), impactEffect, *spectators);
+
 					else
 						g_game.addMagicEffect(victim->getPosition(), impactEffect);
 				}
 			}
+
+			if (config_has_condition and config.test(Config::Aggressive))
+				victim->onAttacked();
+
 			return;
 		}
 
@@ -3288,7 +3313,7 @@ namespace BlackTek
 		// matching the fallback used for ownerless field damage (see ConditionDamage::doDamage).
 		const auto& source = attacker ? attacker : defender;
 
-		if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(source->getPosition()))
+		if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(source->getTile()))
 		{
 			spawnOverlay->Trigger(source, Zones::SpawnTrigger::Attack);
 		}
@@ -3392,6 +3417,16 @@ namespace BlackTek
 			const int32_t stat = static_cast<int32_t>(caster->getPlayer()->getLevel())
 			                   + static_cast<int32_t>(caster->getPlayer()->getMagicLevel()) * 3;
 			heal_amount = static_cast<uint32_t>(std::abs(calculate_output(formulas.output, stat)));
+		}
+		else if (caster and caster->getCreatureSubType() == CreatureSubType::Monster)
+		{
+			int32_t min_value = 0, max_value = 0;
+			if (const auto mon = caster->getMonster(); mon and mon->getCombatValues(min_value, max_value))
+			{
+				const int32_t lower = std::min(std::abs(min_value), std::abs(max_value));
+				const int32_t upper = std::max(std::abs(min_value), std::abs(max_value));
+				heal_amount = static_cast<uint32_t>(uniform_random(lower, upper));
+			}
 		}
 
 		if (heal_amount == 0)
@@ -4190,7 +4225,7 @@ namespace BlackTek
 
 				target->onBlockHit();
 
-				if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(target->getPosition()))
+				if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(target->getTile()))
 				{
 					spawnOverlay->Trigger(target, Zones::SpawnTrigger::Defend);
 				}
@@ -4310,7 +4345,7 @@ namespace BlackTek
 				// reduces shield block count and awards shielding skill if shield is equipped
 				target->onBlockHit();
 
-				if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(target->getPosition()))
+				if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(target->getTile()))
 				{
 					spawnOverlay->Trigger(target, Zones::SpawnTrigger::Defend);
 				}
@@ -5456,7 +5491,7 @@ void Item::onStepInField(const CreaturePtr& creature)
 	//remove magic walls/wild growth (only nopvp tiles/world)
 	if (id == ITEM_MAGICWALL_NOPVP or id == ITEM_WILDGROWTH_NOPVP)
 	{
-		if (g_game.getWorldType() == WORLD_TYPE_NO_PVP or Zones::ZoneManager::HasWorldFlag(getPosition(), Zones::ZoneFlag::NoPvp))
+		if (g_game.getWorldType() == WORLD_TYPE_NO_PVP or Zones::ZoneManager::HasWorldFlag(getTile(), Zones::ZoneFlag::NoPvp))
 		{
 			g_game.internalRemoveItem(getItem(), 1);
 		}
@@ -5474,7 +5509,7 @@ void Item::onStepInField(const CreaturePtr& creature)
 		{
 			bool harmfulField = true;
 
-			if (g_game.getWorldType() == WORLD_TYPE_NO_PVP or Zones::ZoneManager::HasWorldFlag(getPosition(), Zones::ZoneFlag::NoPvp))
+			if (g_game.getWorldType() == WORLD_TYPE_NO_PVP or Zones::ZoneManager::HasWorldFlag(getTile(), Zones::ZoneFlag::NoPvp))
 			{
 				if (const auto& owner = g_game.getCreatureByID(ownerId))
 				{

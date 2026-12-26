@@ -53,6 +53,7 @@ monster.defenses = {
         chance = 15,
         duration = 500,
         effect = CONST_ME_MAGIC_RED,
+        monster = "pig",
     },
 }
 monster.immunities = {

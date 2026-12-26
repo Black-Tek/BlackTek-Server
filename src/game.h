@@ -52,11 +52,15 @@
 #include "player.h"
 #include "position.h"
 #include "quests.h"
+#include "coroutines.h"
+#include "objectpoolconfig.h"
 #include "raids.h"
 #include "wildcardtree.h"
 
 #include <atomic>
+#include <chrono>
 #include <curl/curl.h>
+#include <optional>
 #include <gtl/phmap.hpp>
 #include <memory_resource>
 
@@ -117,91 +121,11 @@ static constexpr uint32_t EquipmentDecayMaxInterval = 100;
 static constexpr uint32_t MapDecayMaxInterval = 250;
 static constexpr size_t MaxCreatureThinkSlots = 20;
 
-#include "objectpoolconfig.h"
+using BlackTek::Common::TimerQueue;
+using BlackTek::Common::g_timer_queue;
+using BlackTek::Common::SleepFor;
 
-#include <coroutine>
-#include <chrono>
-#include <functional>
-#include <optional>
-
-struct CoroTask
-{
-    struct promise_type
-	{
-        CoroTask get_return_object() { return {}; }
-        std::suspend_never initial_suspend() noexcept { return {}; }
-        std::suspend_never final_suspend() noexcept { return {}; }
-        void return_void() noexcept {}
-        void unhandled_exception() { std::terminate(); }
-    };
-};
-
-// todo : move this to a more appropriate location
-// and reuse this for all the timer wheel tasks, and spawns too
-// possibly eliminate entire usage of dispatcher/scheduler for game tasks
-// only excluding possible things that can benefit to being offloaded from main loop
-struct TimerQueue
-{
-    using Clock = std::chrono::steady_clock;
-    using TimePoint = Clock::time_point;
-
-    struct Entry
-	{
-        TimePoint wake;
-        std::coroutine_handle<> handle;
-
-        std::function<bool()> stillValid;
-		bool destroyOnInvalid = false;
-
-		bool operator>(const Entry& other) const { return wake > other.wake; }
-    };
-
-    std::priority_queue<Entry, std::vector<Entry>, std::greater<>> queue;
-
-    std::optional<std::coroutine_handle<>> currentlyResuming;
-
-	void add(TimePoint when, std::coroutine_handle<> handle, std::function<bool()> stillValid = nullptr, bool destroyOnInvalid = false)
-	{
-		queue.push({ when, handle, std::move(stillValid), destroyOnInvalid });
-	}
-
-    void tick() {
-        auto now = Clock::now();
-        while (not queue.empty() and queue.top().wake <= now)
-		{
-            auto entry = queue.top();
-            queue.pop();
-
-            if (not entry.stillValid or entry.stillValid())
-            {
-                currentlyResuming = entry.handle;
-                entry.handle.resume();
-                currentlyResuming.reset();
-            }
-			else if (entry.destroyOnInvalid)
-			{
-				entry.handle.destroy();
-			}
-		}
-    }
-};
-
-inline TimerQueue g_timer_queue;
-
-struct SleepFor
-{
-    uint32_t ms;
-    std::function<bool()> stillValid = nullptr;
-	bool destroyOnInvalid = false;
-	bool await_ready() const noexcept { return ms == 0; }
-    void await_suspend(std::coroutine_handle<> handle) const
-	{
-		g_timer_queue.add(TimerQueue::Clock::now() + std::chrono::milliseconds(ms), handle, stillValid, destroyOnInvalid);
-	}
-    void await_resume() const noexcept {}
-};
-
-struct Expirable 
+struct Expirable
 {
     Expirable(ItemPtr _item, int64_t expire_time, int64_t creation = 0) :  item(_item), expiration(expire_time), created(creation) {}
 
@@ -222,15 +146,6 @@ struct Expirable
     int64_t expiration;
 	int64_t created;
 };
-
-struct CreatureRoster
-{
-    CreatureRoster(CreaturePtr c_pointer, uint32_t time = 0) : creature(c_pointer), time_point(time) {}
-	CreaturePtr creature;
-	uint32_t time_point;
-};
-
-using CreatureQueue = std::priority_queue<CreatureRoster, std::vector<CreatureRoster>, std::greater<CreatureRoster>>;
 
 namespace std 
 {
@@ -266,6 +181,7 @@ class Game
 		std::pmr::unsynchronized_pool_resource creature_pointer_pool;
 		std::pmr::unsynchronized_pool_resource item_pointer_pool;
 		std::pmr::unsynchronized_pool_resource spawn_pool;
+		std::pmr::unsynchronized_pool_resource brain_frame_pool;
 
 	public:
 		Game();
@@ -430,8 +346,8 @@ class Game
         void addEquippedItemDecay(Expirable entry) noexcept;
 		void addMapItemDecay(Expirable entry) noexcept;
 
-        CoroTask equipment_decay_cycle() noexcept;
-        CoroTask item_decay_cycle() noexcept;
+        BlackTek::Common::CoroTask equipment_decay_cycle() noexcept;
+        BlackTek::Common::CoroTask item_decay_cycle() noexcept;
 
 
 		size_t getPlayersOnline() const {
@@ -818,7 +734,6 @@ class Game
 		bool playerSpeakTo(const PlayerPtr& player, SpeakClasses type, const std::string& receiver, const std::string& text);
 		void playerSpeakToNpc(const PlayerPtr& player, const std::string& text);
 		void internalDecayItem(const ItemPtr& item);
-
 		std::unordered_map<uint32_t, Guild_ptr> guilds;
 
 		std::pmr::unordered_map<uint32_t, PlayerPtr> players;
@@ -837,8 +752,6 @@ class Game
 		std::vector<TilePtr> loaded_tiles;
 		std::vector<ItemPtr> loaded_tile_items;
 		std::vector<CharacterOption> character_options;
-		CreatureQueue think_queue;
-		CreatureQueue walk_queue;
 	
 		size_t lastBucket = 0;
 

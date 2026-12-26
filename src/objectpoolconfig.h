@@ -54,26 +54,28 @@ class Config
 public:
     static Config& Get();
 
-    size_t            GameBufferSize()     const noexcept { return game_buffer_size; }
-    const PoolParams& PlayerPool()         const noexcept { return player; }
-    const PoolParams& MonsterPool()        const noexcept { return monster; }
-    const PoolParams& NpcPool()            const noexcept { return npc; }
-    const PoolParams& CreatureNodePool()   const noexcept { return creature_nodes; }
-    const PoolParams& ItemNodePool()       const noexcept { return item_nodes; }
-    const PoolParams& ItemPool()           const noexcept { return item; }
+	[[nodiscard]] size_t			GameBufferSize() const noexcept		{ return game_buffer_size; }
+	[[nodiscard]] const PoolParams&	PlayerPool() const noexcept			{ return player; }
+	[[nodiscard]] const PoolParams&	MonsterPool() const noexcept		{ return monster; }
+	[[nodiscard]] const PoolParams&	NpcPool() const noexcept			{ return npc; }
+	[[nodiscard]] const PoolParams&	CreatureNodePool() const noexcept	{ return creature_nodes; }
+	[[nodiscard]] const PoolParams&	ItemNodePool() const noexcept		{ return item_nodes; }
+	[[nodiscard]] const PoolParams&	ItemPool() const noexcept			{ return item; }
+	[[nodiscard]] const PoolParams&	BrainFramePool() const noexcept		{ return brain_frame; }
 
 private:
     Config();
 
     static void GenerateDefault();
 
-    size_t     game_buffer_size = 512ULL * 1024 * 1024;
-    PoolParams player           = { 1000,   1024 };
-    PoolParams monster          = { 50000,   768 };
-    PoolParams npc              = {   200,   768 };
-    PoolParams creature_nodes   = { 50000,   128 };
-    PoolParams item_nodes       = { 200000,  128 };
-    PoolParams item             = { 200000,  512 };
+	size_t		game_buffer_size = 768ULL * 1024 * 1024;
+	PoolParams	player = { 2000, 2048 };
+	PoolParams	monster = { 50000, 768 };
+	PoolParams	npc = { 200, 768 };
+	PoolParams	creature_nodes = { 50000, 128 };
+	PoolParams	item_nodes = { 300000, 128 };
+	PoolParams	item = { 300000, 512 };
+	PoolParams	brain_frame = { 8192, 4096 };
 };
 
 } // namespace ObjectPools

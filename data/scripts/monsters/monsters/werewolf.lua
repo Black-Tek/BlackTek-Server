@@ -43,6 +43,7 @@ monster.attacks = {
         radius = 1,
         target = true,
         duration = 2000,
+        monster = "werewolf",
     },
     {
         name = "lifedrain",

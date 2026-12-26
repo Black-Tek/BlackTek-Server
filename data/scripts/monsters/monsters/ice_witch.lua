@@ -51,6 +51,7 @@ monster.attacks = {
         duration = 4000,
         shootEffect = CONST_ANI_SNOWBALL,
         effect = CONST_ME_MAGIC_BLUE,
+        item = 7172,
     },
     {
         name = "ice",

@@ -78,6 +78,7 @@ monster.defenses = {
         chance = 9,
         duration = 4000,
         effect = CONST_ME_MAGIC_RED,
+        monster = "green frog",
     },
 }
 monster.elements = {

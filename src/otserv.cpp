@@ -39,31 +39,30 @@
 
 #include "otpch.h"
 
-#include "server.h"
-
-#include "game.h"
-
-#include "iomarket.h"
-
-#include "configmanager.h"
-#include "scriptmanager.h"
-#include "rsa.h"
-#include "protocolold.h"
-#include "protocollogin.h"
-#include "protocolstatus.h"
-#include "databasemanager.h"
-#include "scheduler.h"
-#include "databasetasks.h"
-#include "script.h"
-#include <fstream>
-#include <fmt/color.h>
 #include "augments.h"
-#include "zones.h"
+#include "configmanager.h"
 #include "console.h"
+#include "databasemanager.h"
+#include "databasetasks.h"
+#include "game.h"
+#include "iomarket.h"
 #include "metrics.h"
+#include "monster.h"
+#include "protocollogin.h"
+#include "protocolold.h"
+#include "protocolstatus.h"
+#include "rsa.h"
+#include "scheduler.h"
+#include "script.h"
+#include "scriptmanager.h"
+#include "server.h"
 #include "simd_dispatch.h"
-#include <memory>
+#include "zones.h"
+
 #include <charconv>
+#include <fmt/color.h>
+#include <fstream>
+#include <memory>
 #include <optional>
 #include <string_view>
 
@@ -333,6 +332,10 @@ int main(int argc, char* argv[])
 		g_dispatcher.join();
 		g_utility_boss.join();
 
+		BlackTek::MonsterAi::g_registry.Shutdown();
+		g_monsters.ReleaseSnapshots();
+		BlackTek::Common::FrameArena::Unbind();
+
 		BlackTek::Console::Shutdown();
 
 		// A console window opened by double-clicking the exe closes the instant main()
@@ -559,6 +562,7 @@ void mainLoader(int, char*[], ServiceManager* services)
 
 	// Load lua monsters (folder is optional)
 	g_scripts->loadScripts("monster", false, false);
+	g_monsters.ValidateSpellReferences();
 	Console::printProgress("Monsters", true, std::to_string(g_monsters.count()));
 
 	// Load zones

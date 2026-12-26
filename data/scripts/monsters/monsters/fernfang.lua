@@ -86,6 +86,7 @@ monster.defenses = {
         chance = 5,
         duration = 14000,
         effect = CONST_ME_MAGIC_BLUE,
+        monster = "war wolf",
     },
 }
 monster.elements = {

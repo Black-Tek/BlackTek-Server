@@ -67,6 +67,7 @@ monster.defenses = {
         chance = 20,
         duration = 1500,
         effect = CONST_ME_MAGIC_BLUE,
+        monster = "mutated bat",
     },
 }
 monster.elements = {

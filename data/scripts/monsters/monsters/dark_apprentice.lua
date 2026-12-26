@@ -79,6 +79,7 @@ monster.attacks = {
         target = true,
         duration = 2000,
         shootEffect = CONST_ANI_EXPLOSION,
+        monster = "cyclops",
     },
     {
         name = "outfit",
@@ -88,6 +89,7 @@ monster.attacks = {
         target = false,
         duration = 2000,
         effect = CONST_ME_MAGIC_BLUE,
+        item = 2324,
     },
 }
 monster.defenses = {
@@ -107,6 +109,7 @@ monster.defenses = {
         chance = 5,
         target = true,
         duration = 3000,
+        monster = "green frog",
     },
 }
 monster.elements = {

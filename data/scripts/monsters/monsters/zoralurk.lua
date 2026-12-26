@@ -108,6 +108,7 @@ monster.defenses = {
         chance = 10,
         duration = 10000,
         effect = CONST_ME_CRAPS,
+        monster = "behemoth",
     },
     {
         name = "outfit",
@@ -115,6 +116,7 @@ monster.defenses = {
         chance = 10,
         duration = 10000,
         effect = CONST_ME_CRAPS,
+        monster = "fire devil",
     },
     {
         name = "outfit",
@@ -122,6 +124,7 @@ monster.defenses = {
         chance = 10,
         duration = 10000,
         effect = CONST_ME_CRAPS,
+        monster = "giant spider",
     },
     {
         name = "outfit",
@@ -129,6 +132,7 @@ monster.defenses = {
         chance = 10,
         duration = 10000,
         effect = CONST_ME_CRAPS,
+        monster = "undead dragon",
     },
     {
         name = "outfit",
@@ -136,6 +140,7 @@ monster.defenses = {
         chance = 10,
         duration = 10000,
         effect = CONST_ME_CRAPS,
+        monster = "lost soul",
     },
 }
 monster.immunities = {

@@ -31,8 +31,8 @@ monster.attacks = {
     {
         name = "melee",
         interval = 2000,
-        attack = 50,
-        skill = 50,
+        minDamage = 0,
+        maxDamage = -150,
     },
     {
         name = "earth",
@@ -62,6 +62,7 @@ monster.attacks = {
         duration = 2000,
         shootEffect = CONST_ANI_EARTH,
         effect = CONST_ME_MAGIC_GREEN,
+        monster = "chicken",
     },
     {
         name = "poisoncondition",

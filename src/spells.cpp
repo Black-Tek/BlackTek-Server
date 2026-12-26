@@ -290,6 +290,41 @@ bool CombatSpell::loadScriptCombat()
 	return static_cast<bool>(combat);
 }
 
+bool CombatSpell::loadScript(const std::string& scriptFile)
+{
+	if (not scriptInterface or scriptFile.empty())
+		return false;
+
+	std::string path = scriptFile;
+
+	if (not path.starts_with("data/"))
+		path = "data/spells/scripts/" + path;
+
+	if (not path.ends_with(".lua"))
+		path += ".lua";
+
+	const uint32_t previousCombatId = g_luaEnvironment.lastCombatId;
+
+	if (scriptInterface->loadFile(path) == -1)
+		return false;
+
+	const int32_t id = scriptInterface->getEvent(getScriptEventName());
+
+	if (id == -1)
+		return false;
+
+	scriptId = id;
+	scripted = true;
+
+	if (g_luaEnvironment.lastCombatId != previousCombatId)
+	{
+		if (auto loadedCombat = g_luaEnvironment.getCombatObject(g_luaEnvironment.lastCombatId))
+			combat = std::move(loadedCombat);
+	}
+
+	return true;
+}
+
 bool CombatSpell::castSpell(const CreaturePtr& creature)
 {
 	if (scripted) {

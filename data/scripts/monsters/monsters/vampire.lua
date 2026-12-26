@@ -67,6 +67,7 @@ monster.defenses = {
         chance = 10,
         duration = 5000,
         effect = CONST_ME_GROUNDSHAKER,
+        monster = "bat",
     },
     {
         name = "speed",

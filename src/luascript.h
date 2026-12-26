@@ -39,6 +39,8 @@
 
 #pragma once
 
+#include "otpch.h"
+
 #if __has_include("luajit/lua.hpp")
 #include <luajit/lua.hpp>
 #else
@@ -1525,28 +1527,29 @@ class LuaScriptInterface
 		static int luaMonsterGetSpawnPosition(lua_State* L);
 		static int luaMonsterIsInSpawnRange(lua_State* L);
 
-		static int luaMonsterIsIdle(lua_State* L);
-		static int luaMonsterSetIdle(lua_State* L);
-
 		static int luaMonsterIsTarget(lua_State* L);
 		static int luaMonsterIsOpponent(lua_State* L);
 		static int luaMonsterIsFriend(lua_State* L);
 
-		static int luaMonsterAddFriend(lua_State* L);
-		static int luaMonsterRemoveFriend(lua_State* L);
-		static int luaMonsterGetFriendList(lua_State* L);
-		static int luaMonsterGetFriendCount(lua_State* L);
-
+		static int luaMonsterIsIdle(lua_State* L);
+		static int luaMonsterSetIdle(lua_State* L);
 		static int luaMonsterAddTarget(lua_State* L);
 		static int luaMonsterRemoveTarget(lua_State* L);
 		static int luaMonsterGetTargetList(lua_State* L);
 		static int luaMonsterGetTargetCount(lua_State* L);
-
 		static int luaMonsterSelectTarget(lua_State* L);
 		static int luaMonsterSearchTarget(lua_State* L);
+		static int luaMonsterGetFriendList(lua_State* L);
+		static int luaMonsterGetFriendCount(lua_State* L);
 
 		static int luaMonsterIsWalkingToSpawn(lua_State* L);
 		static int luaMonsterWalkToSpawn(lua_State* L);
+		static int luaMonsterGetBehaviorFlag(lua_State* L);
+		static int luaMonsterSetBehaviorFlag(lua_State* L);
+		static int luaMonsterIsAlpha(lua_State* L);
+		static int luaMonsterSetAlpha(lua_State* L);
+		static int luaMonsterGetAlpha(lua_State* L);
+		static int luaMonsterIsPlayingDead(lua_State* L);
 
 		// Npc
 		static int luaNpcCreate(lua_State* L);
@@ -1927,10 +1930,8 @@ class LuaScriptInterface
 		static int luaMonsterTypeConditionImmunities(lua_State* L);
 
 		static int luaMonsterTypeGetAttackList(lua_State* L);
-		static int luaMonsterTypeAddAttack(lua_State* L);
 
 		static int luaMonsterTypeGetDefenseList(lua_State* L);
-		static int luaMonsterTypeAddDefense(lua_State* L);
 
 		static int luaMonsterTypeGetElementList(lua_State* L);
 		static int luaMonsterTypeAddElement(lua_State* L);
@@ -1972,6 +1973,17 @@ class LuaScriptInterface
 		static int luaMonsterTypeYellSpeedTicks(lua_State* L);
 		static int luaMonsterTypeChangeTargetChance(lua_State* L);
 		static int luaMonsterTypeChangeTargetSpeed(lua_State* L);
+		static int luaMonsterTypeThinkLevel(lua_State* L);
+		static int luaMonsterTypeTemperament(lua_State* L);
+		static int luaMonsterTypeVision(lua_State* L);
+		static int luaMonsterTypeTerritoryRange(lua_State* L);
+		static int luaMonsterTypeSearchType(lua_State* L);
+		static int luaMonsterTypeFriends(lua_State* L);
+		static int luaMonsterTypeAddFriend(lua_State* L);
+		static int luaMonsterTypeTargetPriority(lua_State* L);
+		static int luaMonsterTypeBehaviorFlag(lua_State* L);
+		static int luaMonsterTypeBehaviorFlags(lua_State* L);
+		static int luaMonsterTypeIsAlpha(lua_State* L);
 
 		// Loot
 		static int luaCreateLoot(lua_State* L);
@@ -2004,32 +2016,6 @@ class LuaScriptInterface
 		static int luaCustomSkillGetPointsForLevel(lua_State* L);
 		static int luaCustomSkillGetMaxLevel(lua_State* L);
 		static int luaCustomSkillGetPercentToLevel(lua_State* L);
-
-		// MonsterSpell
-		static int luaCreateMonsterSpell(lua_State* L);
-		static int luaDeleteMonsterSpell(lua_State* L);
-		static int luaMonsterSpellSetType(lua_State* L);
-		static int luaMonsterSpellSetScriptName(lua_State* L);
-		static int luaMonsterSpellSetChance(lua_State* L);
-		static int luaMonsterSpellSetInterval(lua_State* L);
-		static int luaMonsterSpellSetRange(lua_State* L);
-		static int luaMonsterSpellSetCombatValue(lua_State* L);
-		static int luaMonsterSpellSetCombatType(lua_State* L);
-		static int luaMonsterSpellSetAttackValue(lua_State* L);
-		static int luaMonsterSpellSetNeedTarget(lua_State* L);
-		static int luaMonsterSpellSetNeedDirection(lua_State* L);
-		static int luaMonsterSpellSetCombatLength(lua_State* L);
-		static int luaMonsterSpellSetCombatSpread(lua_State* L);
-		static int luaMonsterSpellSetCombatRadius(lua_State* L);
-		static int luaMonsterSpellSetConditionType(lua_State* L);
-		static int luaMonsterSpellSetConditionDamage(lua_State* L);
-		static int luaMonsterSpellSetConditionSpeedChange(lua_State* L);
-		static int luaMonsterSpellSetConditionDuration(lua_State* L);
-		static int luaMonsterSpellSetConditionDrunkenness(lua_State* L);
-		static int luaMonsterSpellSetConditionTickInterval(lua_State* L);
-		static int luaMonsterSpellSetCombatShootEffect(lua_State* L);
-		static int luaMonsterSpellSetCombatEffect(lua_State* L);
-		static int luaMonsterSpellSetOutfit(lua_State* L);
 
 		// Party
 		static int luaPartyCreate(lua_State* L);

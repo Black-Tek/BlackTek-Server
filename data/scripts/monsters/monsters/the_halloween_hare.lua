@@ -34,6 +34,7 @@ monster.attacks = {
         radius = 3,
         duration = 60000,
         effect = CONST_ME_POFF,
+        monster = "vampire",
     },
     {
         name = "outfit",
@@ -42,6 +43,7 @@ monster.attacks = {
         radius = 3,
         duration = 60000,
         effect = CONST_ME_POFF,
+        monster = "ghost",
     },
     {
         name = "outfit",
@@ -50,6 +52,7 @@ monster.attacks = {
         radius = 3,
         duration = 60000,
         effect = CONST_ME_POFF,
+        monster = "witch",
     },
     {
         name = "outfit",
@@ -58,6 +61,7 @@ monster.attacks = {
         radius = 3,
         duration = 60000,
         effect = CONST_ME_POFF,
+        monster = "skeleton",
     },
     {
         name = "outfit",
@@ -66,6 +70,7 @@ monster.attacks = {
         radius = 3,
         duration = 60000,
         effect = CONST_ME_POFF,
+        monster = "mummy",
     },
     {
         name = "outfit",
@@ -74,6 +79,7 @@ monster.attacks = {
         radius = 3,
         duration = 6000,
         effect = CONST_ME_POFF,
+        item = 2096,
     },
 }
 monster.defenses = {

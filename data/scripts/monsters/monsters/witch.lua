@@ -63,6 +63,7 @@ monster.attacks = {
         range = 5,
         target = true,
         duration = 2000,
+        monster = "green frog",
     },
 }
 monster.defenses = {

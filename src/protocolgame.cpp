@@ -438,13 +438,13 @@ void ProtocolGame::logout(bool displayEffect, bool forced)
 		{
 			if (not player->isAccessPlayer())
 			{
-				if (Zones::ZoneManager::HasWorldFlag(player->getPosition(), Zones::ZoneFlag::NoLogout))
+				if (Zones::ZoneManager::HasWorldFlag(player->getTile(), Zones::ZoneFlag::NoLogout))
 				{
 					player->sendCancelMessage(RETURNVALUE_YOUCANNOTLOGOUTHERE);
 					return;
 				}
 
-				if (not Zones::ZoneManager::HasWorldFlag(player->getPosition(), Zones::ZoneFlag::Protection) and player->hasCondition(CONDITION_INFIGHT))
+				if (not Zones::ZoneManager::HasWorldFlag(player->getTile(), Zones::ZoneFlag::Protection) and player->hasCondition(CONDITION_INFIGHT))
 				{
 					player->sendCancelMessage(RETURNVALUE_YOUMAYNOTLOGOUTDURINGAFIGHT);
 					return;

@@ -101,9 +101,6 @@ function Creature:addSummon(monster)
 	summon:setDropLoot(false)
 	summon:setSkillLoss(false)
 	summon:setMaster(self)
-	if self:isPlayer() then
-		summon:getPosition():notifySummonAppear(summon)
-	end
 
 	return true
 end

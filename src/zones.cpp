@@ -68,34 +68,48 @@ extern Events*       g_events;
 
 namespace Zones
 {
+	namespace
+	{
+		void SyncTileWorldFlags(const Position& pos, uint32_t flags) noexcept
+		{
+			if (const auto& tile = g_game.map.getTile(pos))
+				tile->setZoneFlags(flags);
+		}
 
-    struct Offset
-    {
-        int forward_steps;
-        int side_steps;   // left is up, right is down numerically
-        int dz;
-    };
+		void SyncTileSpawnOverlay(const Position& pos, bool hasOverlay) noexcept
+		{
+			if (const auto& tile = g_game.map.getTile(pos))
+				tile->setHasSpawnOverlay(hasOverlay);
+		}
+	}
 
-    static Offset RotateOffset(const Offset& o, Direction dir)
-    {
-        switch (dir)
-        {
+	struct Offset
+	{
+		int forward_steps;
+		int side_steps; // left is up, right is down numerically
+		int dz;
+	};
+
+	static Offset RotateOffset(const Offset& o, Direction dir)
+	{
+		switch (dir)
+		{
 			case DIRECTION_NORTH:	return { o.side_steps, -o.forward_steps, o.dz };
 			case DIRECTION_EAST:	return { o.forward_steps, -o.side_steps, o.dz };
 			case DIRECTION_SOUTH:	return { -o.side_steps, o.forward_steps, o.dz };
 			case DIRECTION_WEST:	return { -o.forward_steps, o.side_steps, o.dz };
 			default:              return o;
-        }
-    }
+		}
+	}
 
-    struct WeightedEntry
-    {
-        std::string name;
-        uint16_t    weight;
-    };
+	struct WeightedEntry
+	{
+		std::string	name;
+		uint16_t	weight;
+	};
 
-    class WeightedLottery
-    {
+	class WeightedLottery
+	{
         std::vector<WeightedEntry> entries;
         std::mt19937 rng { std::random_device{}() };
 
@@ -430,7 +444,7 @@ namespace Zones
 		dispatch(toEnter, SpawnTrigger::Enter);
 	}
 
-	void EventAwaiter::await_suspend(std::coroutine_handle<> h) const
+    void ZoneEventAwaiter::await_suspend(std::coroutine_handle<> h) const
     {
         registerCallback([h]() mutable
         {
@@ -615,87 +629,83 @@ namespace Zones
             if (not monsterData)
                 co_return;
 
-            auto monsterType = g_monsters.getMonsterType(monsterData->name);
-
-            if (not monsterType)
-                co_return;
-
-            auto monster = std::make_shared<Monster>(monsterType);
-
             if (startup and PassivePositional())
             {
-                Position spawnPos = 
-                {
-                    static_cast<uint16_t>(startpos.x + entry->position.x),
-                    static_cast<uint16_t>(startpos.y + entry->position.y),
-                    static_cast<uint8_t> (startpos.z + entry->position.z)
-                };
+				auto monster = g_game.MakeMonster(monsterData->name);
+				if (not monster)
+					co_return;
 
-                if (TryMonsterSpawn(monster, spawnPos, DIRECTION_NORTH, CONST_ME_TELEPORT, true, false))
-                {
-                    active_creatures.insert({ monster->getID(), entry });
-                    co_return;
-                }
-                else
-                {
-                    co_await SleepFor { entry->interval > 0 ? entry->interval : cooldown, [handle = self] { return ZoneManager::Alive(handle); } };
+				Position spawnPos =
+				{
+					static_cast<uint16_t>(startpos.x + entry->position.x),
+					static_cast<uint16_t>(startpos.y + entry->position.y),
+					static_cast<uint8_t>(startpos.z + entry->position.z)
+				};
+
+				if (TryMonsterSpawn(monster, spawnPos, DIRECTION_NORTH, CONST_ME_TELEPORT, true, false))
+				{
+					active_creatures.insert({ monster->getID(), entry });
+					co_return;
+				}
+				else
+				{
+					co_await SleepFor{ entry->interval > 0 ? entry->interval : cooldown, [handle = self]
+					{ return ZoneManager::Alive(handle); } };
 					if (generation != cycle_generation)
 						co_return;
 				}
-            }
+			}
 
-            if (normal_random(1, 100) <= static_cast<int32_t>(entry->chance))
-            {
-                monsterData = SelectMonster(entry->creatures);
-                if (not monsterData)
+			if (normal_random(1, 100) <= static_cast<int32_t>(entry->chance))
+			{
+				monsterData = SelectMonster(entry->creatures);
+				if (not monsterData)
                     co_return;
 
-                monsterType = g_monsters.getMonsterType(monsterData->name);
+				auto monster = g_game.MakeMonster(monsterData->name);
+				if (not monster)
+					co_return;
 
-                if (not monsterType)
-                    co_return;
+				Position spawnPos =
+				{
+					static_cast<uint16_t>(startpos.x + entry->position.x),
+					static_cast<uint16_t>(startpos.y + entry->position.y),
+					static_cast<uint8_t>(startpos.z + entry->position.z)
+				};
 
-                monster = std::make_shared<Monster>(monsterType);
-
-                Position spawnPos = 
-                {
-                    static_cast<uint16_t>(startpos.x + entry->position.x),
-                    static_cast<uint16_t>(startpos.y + entry->position.y),
-                    static_cast<uint8_t> (startpos.z + entry->position.z)
-                };
-
-                if (Passive() and Forced() and not players.empty())
-                {
-                    while (sleepCount < 5)
-                    {
-                        co_await SleepFor { cooldown, [handle = self] { return ZoneManager::Alive(handle); } };
+				if (Passive() and Forced() and not players.empty())
+				{
+					while (sleepCount < 5)
+					{
+						co_await SleepFor{ cooldown, [handle = self]
+						{ return ZoneManager::Alive(handle); } };
 						if (generation != cycle_generation)
 							co_return;
 						++sleepCount;
-                    }
-                }
-                else if (Passive() and not Forced() and not players.empty())
-                {
-                    creature_list.push_back(entry);
-                    co_return;
-                }
+					}
+				}
+				else if (Passive() and not Forced() and not players.empty())
+				{
+					creature_list.push_back(entry);
+					co_return;
+				}
 
-                if (TryMonsterSpawn(monster, spawnPos, DIRECTION_NORTH, CONST_ME_TELEPORT, false, false))
-                {
-                    monster->setSpawn(this->id);
-                    monster->setMasterPos(spawnPos);
+				if (TryMonsterSpawn(monster, spawnPos, DIRECTION_NORTH, CONST_ME_TELEPORT, false, false))
+				{
+					monster->setSpawn(this->id);
+					monster->setMasterPos(spawnPos);
                     active_creatures.insert({ monster->getID(), entry });
                     co_return;
-                }
-                else
-                {
+				}
+				else
+				{
                     co_await SleepFor { entry->interval > 0 ? entry->interval : cooldown, [handle = self] { return ZoneManager::Alive(handle); } };
 					if (generation != cycle_generation)
 						co_return;
 				}
-            }
-            else
-            {
+			}
+			else
+			{
                 co_await SleepFor { entry->interval > 0 ? entry->interval : cooldown, [handle = self] { return ZoneManager::Alive(handle); } };
 				if (generation != cycle_generation)
 					co_return;
@@ -724,40 +734,39 @@ namespace Zones
                 if (not monsterData)
                     co_return;
 
-                auto monsterType = g_monsters.getMonsterType(monsterData->name);
+				auto monster = g_game.MakeMonster(monsterData->name);
+				if (not monster)
+					co_return;
+				const auto& target = players[uniform_random(0, static_cast<int32_t>(players.size()) - 1)];
 
-                if (not monsterType)
-                    co_return;
+				Offset rel
+				{
+					static_cast<int>(entry->position.x),
+					static_cast<int>(entry->position.y),
+					static_cast<int>(entry->position.z)
+				};
 
-                auto monster = std::make_shared<Monster>(monsterType);
-                const auto& target = players[uniform_random(0, static_cast<int32_t>(players.size()) - 1)];
+				auto rotated = RotateOffset(rel, target->getDirection());
 
-                Offset rel {
-                    static_cast<int>(entry->position.x),
-                    static_cast<int>(entry->position.y),
-                    static_cast<int>(entry->position.z)
-                };
+				Position spawnPos =
+				{
+					static_cast<uint16_t>(target->getPosition().x + rotated.forward_steps),
+					static_cast<uint16_t>(target->getPosition().y + rotated.side_steps),
+					static_cast<uint8_t>(target->getPosition().z + rotated.dz)
+				};
 
-                auto rotated = RotateOffset(rel, target->getDirection());
-
-                Position spawnPos = {
-                    static_cast<uint16_t>(target->getPosition().x + rotated.forward_steps),
-                    static_cast<uint16_t>(target->getPosition().y + rotated.side_steps),
-                    static_cast<uint8_t> (target->getPosition().z + rotated.dz)
-                };
-
-                if (TryMonsterSpawn(monster, spawnPos, DIRECTION_NORTH, CONST_ME_TELEPORT, false, false))
-                {
-                    active_creatures.insert({ monster->getID(), entry });
-                    co_return;
-                }
-                else
-                {
-                    co_await SleepFor { entry->interval > 0 ? entry->interval : cooldown, [handle = self] { return ZoneManager::Alive(handle); } };
+				if (TryMonsterSpawn(monster, spawnPos, DIRECTION_NORTH, CONST_ME_TELEPORT, false, false))
+				{
+					active_creatures.insert({ monster->getID(), entry });
+					co_return;
+				}
+				else
+				{
+					co_await SleepFor { entry->interval > 0 ? entry->interval : cooldown, [handle = self] { return ZoneManager::Alive(handle); } };
 					if (generation != cycle_generation)
 						co_return;
 				}
-            }
+			}
             else
             {
                 co_await SleepFor { entry->interval > 0 ? entry->interval : cooldown, [handle = self] { return ZoneManager::Alive(handle); } };
@@ -778,11 +787,9 @@ namespace Zones
 			if (not monsterData)
 				co_return;
 
-			auto monsterType = g_monsters.getMonsterType(monsterData->name);
-			if (not monsterType)
+			auto monster = g_game.MakeMonster(monsterData->name);
+			if (not monster)
 				co_return;
-
-			auto monster = std::make_shared<Monster>(monsterType);
 
 			Position spawnPos =
 			{
@@ -824,12 +831,9 @@ namespace Zones
 			if (not monsterData)
 				co_return;
 
-			auto monsterType = g_monsters.getMonsterType(monsterData->name);
-
-			if (not monsterType)
+			auto monster = g_game.MakeMonster(monsterData->name);
+			if (not monster)
 				co_return;
-
-			auto monster = std::make_shared<Monster>(monsterType);
 			const auto& target = players[uniform_random(0, static_cast<int32_t>(players.size()) - 1)];
 
 			Offset rel
@@ -1017,7 +1021,7 @@ namespace Zones
 					Spawn(entry, true);
             }
 
-            co_await EventAwaiter
+            co_await ZoneEventAwaiter
             {
                 [&](auto cb)
                 {
@@ -1123,7 +1127,7 @@ namespace Zones
 
         while (Active())
         {
-            co_await EventAwaiter
+            co_await ZoneEventAwaiter
             {
                 [&](auto cb)
                 {
@@ -1195,7 +1199,7 @@ namespace Zones
 
         while (Active())
         {
-            co_await EventAwaiter
+            co_await ZoneEventAwaiter
             {
                 [&](auto cb)
                 {
@@ -1312,7 +1316,7 @@ namespace Zones
 
         while (Active())
         {
-            co_await EventAwaiter
+            co_await ZoneEventAwaiter
             {
                 [&](auto cb)
                 {
@@ -1354,7 +1358,7 @@ namespace Zones
 
             while (Active() and not bossStarted)
             {
-                co_await EventAwaiter
+                co_await ZoneEventAwaiter
                 {
                     [&](auto cb)
                     {
@@ -1417,7 +1421,7 @@ namespace Zones
 
             while (Active() and not bossCycleEnded)
             {
-                co_await EventAwaiter
+                co_await ZoneEventAwaiter
                 {
                     [&](auto cb)
                     {
@@ -1481,7 +1485,7 @@ namespace Zones
 
             while (Active() and not bossStarted)
             {
-                co_await EventAwaiter
+                co_await ZoneEventAwaiter
                 {
                     [&](auto cb)
                     {
@@ -1544,7 +1548,7 @@ namespace Zones
 
             while (Active() and not bossCycleEnded)
             {
-                co_await EventAwaiter
+                co_await ZoneEventAwaiter
                 {
                     [&](auto cb)
                     {
@@ -1608,7 +1612,7 @@ namespace Zones
 
             while (Active() and not bossStarted)
             {
-                co_await EventAwaiter
+                co_await ZoneEventAwaiter
                 {
                     [&](auto cb)
                     {
@@ -1670,7 +1674,7 @@ namespace Zones
 
             while (Active() and not bossCycleEnded)
             {
-                co_await EventAwaiter
+                co_await ZoneEventAwaiter
                 {
                     [&](auto cb)
                     {
@@ -1746,7 +1750,7 @@ namespace Zones
 
             while (Active() and not bossStarted)
             {
-                co_await EventAwaiter
+                co_await ZoneEventAwaiter
                 {
                     [&](auto cb)
                     {
@@ -1809,7 +1813,7 @@ namespace Zones
 
             while (Active() and not bossCycleEnded)
             {
-                co_await EventAwaiter
+                co_await ZoneEventAwaiter
                 {
                     [&](auto cb)
                     {
@@ -1873,15 +1877,15 @@ namespace Zones
 
         while (Active())
         {
-			co_await EventAwaiter
-			{
-				[&](auto cb)
-			{
-				onTrigger = [&, cb](CreaturePtr creature, SpawnTrigger trigger)
-				{
-					if (not creature->getPlayer() and (trigger == SpawnTrigger::Death or trigger == SpawnTrigger::Despawn))
-					{
-						auto it = std::find_if(active_creatures.begin(), active_creatures.end(), [&](const auto& kv) { return kv.first == creature->getID(); });
+            co_await ZoneEventAwaiter
+            {
+                [&](auto cb)
+                {
+                    onTrigger = [&, cb](CreaturePtr creature, SpawnTrigger trigger)
+                    {
+                        if (not creature->getPlayer() and (trigger == SpawnTrigger::Death or trigger == SpawnTrigger::Despawn))
+                        {
+                            auto it = std::find_if(active_creatures.begin(), active_creatures.end(), [&](const auto& kv) { return kv.first == creature->getID(); });
 
 						if (it != active_creatures.end())
 						{
@@ -1905,7 +1909,7 @@ namespace Zones
 
         while (Active())
         {
-            co_await EventAwaiter
+            co_await ZoneEventAwaiter
             {
                 [&](auto cb)
                 {
@@ -2053,18 +2057,22 @@ namespace Zones
         if (registered.world_flags != 0)
         {
             for (const auto& position : registered.positions)
-                world_flag_cache[position] |= registered.world_flags;
-        }
+			{
+				uint32_t& cached = world_flag_cache[position];
+				cached |= registered.world_flags;
+				SyncTileWorldFlags(position, cached);
+			}
+		}
 
-        if (not registered.name.empty())
-            name_registry[registered.name] = handle;
+		if (not registered.name.empty())
+			name_registry[registered.name] = handle;
 
-        zone_registry[id] = handle;
-        return handle;
-    }
+		zone_registry[id] = handle;
+		return handle;
+	}
 
-    bool ZoneManager::RemoveZone(int id)
-    {
+	bool ZoneManager::RemoveZone(int id)
+	{
         if (id <= 0 or id >= static_cast<int>(zone_registry.size()) or not zone_registry[id].IsValid())
             return false;
 
@@ -2113,26 +2121,31 @@ namespace Zones
                 world_flag_cache[position] = remainingFlags;
             else
                 world_flag_cache.erase(position);
-        }
 
-        if (zone->range_end)
-        {
-            for (const auto& position : FillRectangle(zone->startpos, *zone->range_end))
-            {
-                auto it = spawn_position_registry.find(position);
+			SyncTileWorldFlags(position, remainingFlags);
+		}
 
-                if (it != spawn_position_registry.end() and it->second.RemoveZone(handle))
-                    spawn_position_registry.erase(it);
-            }
-        }
+		if (zone->range_end)
+		{
+			for (const auto& position : FillRectangle(zone->startpos, *zone->range_end))
+			{
+				auto it = spawn_position_registry.find(position);
 
-        if (not zone->name.empty())
-            name_registry.erase(zone->name);
+				if (it != spawn_position_registry.end() and it->second.RemoveZone(handle))
+				{
+					spawn_position_registry.erase(it);
+					SyncTileSpawnOverlay(position, false);
+				}
+			}
+		}
 
-        zone_registry[id] = ZoneHandle{};
-        zone_pool.Destroy(handle);
-        return true;
-    }
+		if (not zone->name.empty())
+			name_registry.erase(zone->name);
+
+		zone_registry[id] = ZoneHandle{};
+		zone_pool.Destroy(handle);
+		return true;
+	}
 
     bool ZoneManager::RemoveZoneByName(const std::string& name)
     {
@@ -2471,14 +2484,20 @@ namespace Zones
 
     void ZoneManager::Clear()
     {
-        zone_registry.clear();
-        zone_registry.push_back(ZoneHandle{});
-        position_zone_index.clear();
-        world_flag_cache.clear();
-        external_world_flags.clear();
-        name_registry.clear();
-        spawn_position_registry.clear();
-        triggered_spawns.clear();
+		for (const auto& [pos, flags] : world_flag_cache)
+			SyncTileWorldFlags(pos, 0u);
+
+		for (const auto& [pos, overlay] : spawn_position_registry)
+			SyncTileSpawnOverlay(pos, false);
+
+		zone_registry.clear();
+		zone_registry.push_back(ZoneHandle{});
+		position_zone_index.clear();
+		world_flag_cache.clear();
+		external_world_flags.clear();
+		name_registry.clear();
+		spawn_position_registry.clear();
+		triggered_spawns.clear();
         staged_spawns.clear();
         linked_spawns.clear();
         zone_id_counter = 0;
@@ -2494,7 +2513,11 @@ namespace Zones
 
 		external_world_flags = std::move(savedExternalFlags);
 		for (const auto& [pos, flags] : external_world_flags)
-			world_flag_cache[pos] |= flags;
+		{
+			uint32_t& cached = world_flag_cache[pos];
+			cached |= flags;
+			SyncTileWorldFlags(pos, cached);
+		}
 
 		auto today = std::chrono::floor<std::chrono::days>(std::chrono::system_clock::now());
         ApplySchedule(std::chrono::weekday { today });
@@ -2507,41 +2530,51 @@ namespace Zones
             entry->second.AddZone(zone);
         else
             spawn_position_registry.emplace(position, ZoneOverlay(zone));
-    }
 
-    void ZoneManager::RegisterTriggered(uint32_t triggered_id, SpawnTrigger trigger)
-    {
-        triggered_spawns.insert({ triggered_id, trigger });
-    }
+		SyncTileSpawnOverlay(position, true);
+	}
 
-    void ZoneManager::RegisterStaged(uint32_t staged_id, StageType stage_type)
-    {
-        staged_spawns.insert({ staged_id, stage_type });
-    }
+	void ZoneManager::RegisterTriggered(uint32_t triggered_id, SpawnTrigger trigger)
+	{
+		triggered_spawns.insert({ triggered_id, trigger });
+	}
 
-    void ZoneManager::RegisterLinked(uint32_t linked_id, LinkType link_type)
-    {
-        linked_spawns.insert({ linked_id, link_type });
-    }
+	void ZoneManager::RegisterStaged(uint32_t staged_id, StageType stage_type)
+	{
+		staged_spawns.insert({ staged_id, stage_type });
+	}
 
-    ZoneOverlay* ZoneManager::GetSpawns(Position position)
-    {
-        auto it = spawn_position_registry.find(position);
-        return (it != spawn_position_registry.end()) ? &it->second : nullptr;
-    }
+	void ZoneManager::RegisterLinked(uint32_t linked_id, LinkType link_type)
+	{
+		linked_spawns.insert({ linked_id, link_type });
+	}
 
-    Zone* ZoneManager::TryGetMutable(ZoneHandle handle)
-    {
-        return zone_pool.TryGetMutable(handle);
-    }
+	bool ZoneManager::HasSpawnOverlay(const Position& pos) noexcept
+	{
+		return not spawn_position_registry.empty() and spawn_position_registry.contains(pos);
+	}
 
-    const Zone* ZoneManager::TryGet(ZoneHandle handle)
-    {
-        return zone_pool.TryGet(handle);
-    }
+	ZoneOverlay* ZoneManager::GetSpawns(Position position)
+	{
+		if (spawn_position_registry.empty())
+			return nullptr;
 
-    bool ZoneManager::Alive(ZoneHandle handle) noexcept
-    {
+		auto it = spawn_position_registry.find(position);
+		return (it != spawn_position_registry.end()) ? &it->second : nullptr;
+	}
+
+	Zone* ZoneManager::TryGetMutable(ZoneHandle handle)
+	{
+		return zone_pool.TryGetMutable(handle);
+	}
+
+	const Zone* ZoneManager::TryGet(ZoneHandle handle)
+	{
+		return zone_pool.TryGet(handle);
+	}
+
+	bool ZoneManager::Alive(ZoneHandle handle) noexcept
+	{
         return zone_pool.Alive(handle);
     }
 
@@ -2684,7 +2717,7 @@ namespace Zones
         }
     }
 
-    CoroTask ZoneManager::Supervise()
+    BlackTek::Common::CoroTask ZoneManager::Supervise()
     {
         while (true)
         {
@@ -2731,55 +2764,56 @@ namespace Zones
 
     void ZoneManager::SetWorldFlag(const Position& pos, ZoneFlag flag)
     {
-        world_flag_cache[pos]     |= static_cast<uint32_t>(flag);
-        external_world_flags[pos] |= static_cast<uint32_t>(flag);
-    }
+		uint32_t& cached = world_flag_cache[pos];
+		cached |= static_cast<uint32_t>(flag);
+		external_world_flags[pos] |= static_cast<uint32_t>(flag);
+		SyncTileWorldFlags(pos, cached);
+	}
 
-    ZoneType_t ZoneManager::GetZoneType(const Position& pos)
-    {
-        uint32_t flags = GetWorldFlags(pos);
+	ZoneType_t ZoneManager::GetZoneType(const Position& pos)
+	{
+		return ZoneTypeFromFlags(GetWorldFlags(pos));
+	}
 
-        if (flags & static_cast<uint32_t>(ZoneFlag::Protection)) return ZONE_PROTECTION;
-        if (flags & static_cast<uint32_t>(ZoneFlag::NoPvp))      return ZONE_NOPVP;
-        if (flags & static_cast<uint32_t>(ZoneFlag::Pvp))        return ZONE_PVP;
-        if (flags & static_cast<uint32_t>(ZoneFlag::NoLogout))   return ZONE_NOLOGOUT;
+	void ZoneManager::StampWorldZoneFlags()
+	{
+		for (ZoneHandle handle : zone_registry)
+		{
+			Zone* zone = zone_pool.TryGetMutable(handle);
 
-        return ZONE_NORMAL;
-    }
-
-    void ZoneManager::StampWorldZoneFlags()
-    {
-        for (ZoneHandle handle : zone_registry)
-        {
-            Zone* zone = zone_pool.TryGetMutable(handle);
-
-            if (not zone or zone->world_flags == 0)
-                continue;
+			if (not zone or zone->world_flags == 0)
+				continue;
 
             for (const auto& position : zone->positions)
-                world_flag_cache[position] |= zone->world_flags;
-        }
-    }
+			{
+				uint32_t& cached = world_flag_cache[position];
+				cached |= zone->world_flags;
+				SyncTileWorldFlags(position, cached);
+			}
+		}
+	}
 
-    static uint32_t TranslateTileFlagsToWorldFlags(uint32_t otbmFlags)
-    {
-        uint32_t worldFlags = 0;
+	static uint32_t TranslateTileFlagsToWorldFlags(uint32_t otbmFlags)
+	{
+		uint32_t worldFlags = 0;
 
-        if (otbmFlags & OTBM_TILEFLAG_PROTECTIONZONE) worldFlags |= static_cast<uint32_t>(ZoneFlag::Protection);
-        if (otbmFlags & OTBM_TILEFLAG_NOPVPZONE)      worldFlags |= static_cast<uint32_t>(ZoneFlag::NoPvp);
-        if (otbmFlags & OTBM_TILEFLAG_PVPZONE)        worldFlags |= static_cast<uint32_t>(ZoneFlag::Pvp);
+		if (otbmFlags & OTBM_TILEFLAG_PROTECTIONZONE)
+			worldFlags |= static_cast<uint32_t>(ZoneFlag::Protection);
+		if (otbmFlags & OTBM_TILEFLAG_NOPVPZONE)
+			worldFlags |= static_cast<uint32_t>(ZoneFlag::NoPvp);
+		if (otbmFlags & OTBM_TILEFLAG_PVPZONE)        worldFlags |= static_cast<uint32_t>(ZoneFlag::Pvp);
         if (otbmFlags & OTBM_TILEFLAG_NOLOGOUT)       worldFlags |= static_cast<uint32_t>(ZoneFlag::NoLogout);
 
         return worldFlags;
-    }
+	}
 
-    static std::filesystem::path ConvertedOutputRoot()
-    {
-        return std::filesystem::path("data/world/converted") / g_config.GetString(ConfigManager::MAP_NAME);
-    }
+	static std::filesystem::path ConvertedOutputRoot()
+	{
+		return std::filesystem::path("data/world/converted") / g_config.GetString(ConfigManager::MAP_NAME);
+	}
 
-    static std::filesystem::path ConvertedZonesFolder()
-    {
+	static std::filesystem::path ConvertedZonesFolder()
+	{
         auto folder = ConvertedOutputRoot() / (g_config.GetString(ConfigManager::MAP_NAME) + "-zones");
         std::error_code dirError;
         std::filesystem::create_directories(folder, dirError);

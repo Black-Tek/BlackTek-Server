@@ -90,16 +90,6 @@ static bool operator<(const Expirable& a, const Expirable& b)
     return a.getExpiration() < b.getExpiration();
 }
 
-static bool operator>(const CreatureRoster& a, const CreatureRoster& b) 
-{
-    return a.time_point > b.time_point;
-}
-
-static bool operator<(const CreatureRoster& a, const CreatureRoster& b) 
-{
-    return a.time_point < b.time_point;
-}
-
 namespace
 {
 
@@ -119,9 +109,11 @@ Game::Game()
 	, npc_pool(MakePoolOptions(ObjectPools::Config::Get().NpcPool()), &game_block)
 	, creature_pointer_pool(MakePoolOptions(ObjectPools::Config::Get().CreatureNodePool()), &game_block)
 	, item_pointer_pool(MakePoolOptions(ObjectPools::Config::Get().ItemNodePool()), &game_block)
+	, brain_frame_pool(MakePoolOptions(ObjectPools::Config::Get().BrainFramePool()), std::pmr::new_delete_resource())
 	, players(&creature_pointer_pool)
 	, mappedPlayerGuids(&creature_pointer_pool)
 {
+	BlackTek::Common::FrameArena::Bind(&brain_frame_pool, ObjectPools::Config::Get().BrainFramePool().block_size);
 	offlineTrainingWindow.defaultEnterButton = 0;
 	offlineTrainingWindow.defaultEscapeButton = 1;
 	offlineTrainingWindow.choices.emplace_back("Sword Fighting and Shielding", SKILL_SWORD);
@@ -156,7 +148,10 @@ void Game::start(ServiceManager* manager)
 		g_scheduler.addEvent(createSchedulerTask(EVENT_LIGHTINTERVAL, [this]() { checkLight(); }));
 	}
 	g_scheduler.addEvent(createSchedulerTask(20, [this]() { decay_clean_cycle(); }));
-	boost::asio::co_spawn(g_scheduler.getIoContext(), BlackTek::Scheduling::RunDispatcherHeartbeat(g_scheduler, std::chrono::milliseconds(EVENT_CORO_TIMER_CYCLE), [this]() { coro_timer_cycle(); }), boost::asio::detached);
+
+	boost::asio::co_spawn(g_scheduler.getIoContext(),[this]() { return BlackTek::Scheduling::RunDispatcherHeartbeat(g_scheduler, std::chrono::milliseconds(EVENT_CORO_TIMER_CYCLE), [this]() { coro_timer_cycle(); }); }, boost::asio::detached);
+	boost::asio::co_spawn(g_scheduler.getIoContext(), []() { return BlackTek::Scheduling::RunDispatcherHeartbeat(g_scheduler, std::chrono::milliseconds(EVENT_MONSTER_AI_TIMER_CYCLE), []() { BlackTek::MonsterAi::Tick(); }); },	boost::asio::detached);
+
 	g_scheduler.addEvent(createSchedulerTask(100, [this]() { item_decay_cycle(); }));
 	g_scheduler.addEvent(createSchedulerTask(120, [this]() { equipment_decay_cycle(); }));
 	g_scheduler.addEvent(createSchedulerTask(150, []() { Zones::ZoneManager{}.Supervise(); }));
@@ -628,7 +623,7 @@ bool Game::internalPlaceCreature(CreaturePtr creature, const Position& pos, bool
 
 bool Game::placeCreature(CreaturePtr creature, const Position& pos, bool extendedPos /*=false*/, bool forced /*= false*/, MagicEffectClasses magicEffect /*= CONST_ME_TELEPORT*/)
 {
-	if (not internalPlaceCreature(creature, pos, extendedPos, forced)) 
+	if (not internalPlaceCreature(creature, pos, extendedPos, forced))
 	{
 		return false;
 	}
@@ -657,13 +652,6 @@ bool Game::placeCreature(CreaturePtr creature, const Position& pos, bool extende
 			default:
 				break;
 		}
-	}
-
-	if (creature->getCreatureSubType() == CreatureSubType::Player
-		or creature->getCreatureSubType() == CreatureSubType::Monster and creature->getMaster() and creature->getMaster()->getCreatureSubType() == CreatureSubType::Player)
-	{
-		for (const auto& c : spectators.monsters())
-			static_cast<Monster*>(c.get())->setIdle(false);
 	}
 
 	if (const auto tile = creature->getTile())
@@ -6495,17 +6483,20 @@ void Game::playerParryCounter(const uint32_t playerId, const uint32_t attackerId
 
 void Game::addCreatureCheck(const CreaturePtr& creature) noexcept
 {
-    auto c_check = creature->creatureCheck;
-    auto v_check = creature->inCheckCreaturesVector;
-    auto reinit = (not c_check and not v_check);
-    creature->creatureCheck = true;
+	if (not creature or creature->getCreatureSubType() == CreatureSubType::Monster)
+		return;
 
-    if (creature->inCheckCreaturesVector)
-    {
-        return;
-    }
+	auto c_check = creature->creatureCheck;
+	auto v_check = creature->inCheckCreaturesVector;
+	auto reinit = (not c_check and not v_check);
+	creature->creatureCheck = true;
 
-    creature->inCheckCreaturesVector = true;
+	if (creature->inCheckCreaturesVector)
+	{
+		return;
+	}
+
+	creature->inCheckCreaturesVector = true;
 
 	if (reinit)
     {
@@ -6599,6 +6590,9 @@ void Game::internalCreatureChangeVisible(const CreaturePtr& creature, bool visib
 
 	for (const auto& spectator : spectators.players())
 		std::static_pointer_cast<Player>(spectator)->sendCreatureChangeVisible(creature, visible);
+
+	if (visible)
+		BlackTek::MonsterAi::g_registry.NotifyRevealed(creature);
 }
 
 void Game::changeLight(const CreatureConstPtr& creature)
@@ -6873,7 +6867,7 @@ void Game::addMapItemDecay(Expirable entry) noexcept
     map_expirables.push(entry);
 }
 
-CoroTask Game::equipment_decay_cycle() noexcept
+BlackTek::Common::CoroTask Game::equipment_decay_cycle() noexcept
 {
     while (true) 
     {
@@ -6902,7 +6896,7 @@ CoroTask Game::equipment_decay_cycle() noexcept
     }
 }
 
-CoroTask Game::item_decay_cycle() noexcept
+BlackTek::Common::CoroTask Game::item_decay_cycle() noexcept
 {
     while (true) 
 	{
@@ -6995,6 +6989,19 @@ void Game::shutdown()
 	g_databaseTasks.shutdown();
 	g_dispatcher.shutdown();
 	g_utility_boss.shutdown();
+
+	BlackTek::MonsterAi::g_registry.Shutdown();
+	g_monsters.ReleaseSnapshots();
+
+	BlackTek::Console::Info(
+		"FrameArena stats at shutdown: total_allocs={}, max_frame_bytes={}, oversize_allocs={}, live_frames={}",
+		BlackTek::Common::FrameArena::TotalAllocations(),
+		BlackTek::Common::FrameArena::MaxFrameSize(),
+		BlackTek::Common::FrameArena::Oversize(),
+		BlackTek::Common::FrameArena::Live());
+
+	BlackTek::Common::FrameArena::Unbind();
+
 	Zones::ZoneManager::Clear();
 	raids.clear();
 
@@ -8194,9 +8201,6 @@ bool Game::reload(const ReloadTypes_t reloadType)
         case RELOAD_TYPE_ITEMS:
             return Item::items.reload();
 
-        case RELOAD_TYPE_MONSTERS:
-            return g_monsters.reload();
-
         case RELOAD_TYPE_MOUNTS:
             return mounts.reload();
 
@@ -8230,11 +8234,12 @@ bool Game::reload(const ReloadTypes_t reloadType)
         }
 
         case RELOAD_TYPE_ACTIONS:
-        case RELOAD_TYPE_MOVEMENTS:
-        case RELOAD_TYPE_SCRIPTS:
-        case RELOAD_TYPE_WEAPONS:
-        case RELOAD_TYPE_SPELLS:
-        case RELOAD_TYPE_TALKACTIONS:
+		case RELOAD_TYPE_MONSTERS:
+		case RELOAD_TYPE_MOVEMENTS:
+		case RELOAD_TYPE_SCRIPTS:
+		case RELOAD_TYPE_WEAPONS:
+		case RELOAD_TYPE_SPELLS:
+		case RELOAD_TYPE_TALKACTIONS:
         case RELOAD_TYPE_CREATURESCRIPTS:
         case RELOAD_TYPE_GLOBALEVENTS:
         {

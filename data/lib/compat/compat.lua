@@ -104,10 +104,6 @@ do
 			self:type("logout")
 			self:onLogout(value)
 			return
-		elseif key == "onThink" then
-			self:type("think")
-			self:onThink(value)
-			return
 		elseif key == "onPrepareDeath" then
 			self:type("preparedeath")
 			self:onPrepareDeath(value)
@@ -249,11 +245,7 @@ end
 
 do
 	local function MonsterTypeNewIndex(self, key, value)
-		if key == "onThink" then
-			self:eventType(MONSTERS_EVENT_THINK)
-			self:onThink(value)
-			return
-		elseif key == "onAppear" then
+		if key == "onAppear" then
 			self:eventType(MONSTERS_EVENT_APPEAR)
 			self:onAppear(value)
 			return
@@ -781,7 +773,7 @@ function doSetMonsterTarget(cid, target)
 		return true
 	end
 
-	local target = Creature(cid)
+	local target = Creature(target)
 	if target == nil then
 		return false
 	end
@@ -803,6 +795,7 @@ function doMonsterChangeTarget(cid)
 	monster:searchTarget(1)
 	return true
 end
+
 function doCreateNpc(name, pos, ...)
 	local npc = Game.createNpc(name, pos, ...) return npc and npc:setMasterPos(pos) or false
 end

@@ -88,6 +88,7 @@ monster.defenses = {
         chance = 10,
         duration = 6000,
         effect = CONST_ME_MAGIC_BLUE,
+        monster = "rat",
     },
     {
         name = "outfit",
@@ -95,6 +96,7 @@ monster.defenses = {
         chance = 10,
         duration = 6000,
         effect = CONST_ME_MAGIC_BLUE,
+        monster = "larva",
     },
     {
         name = "outfit",
@@ -102,6 +104,7 @@ monster.defenses = {
         chance = 10,
         duration = 6000,
         effect = CONST_ME_MAGIC_BLUE,
+        monster = "scorpion",
     },
     {
         name = "outfit",
@@ -109,6 +112,7 @@ monster.defenses = {
         chance = 10,
         duration = 6000,
         effect = CONST_ME_MAGIC_BLUE,
+        monster = "slime",
     },
 }
 monster.elements = {

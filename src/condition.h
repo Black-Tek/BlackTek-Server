@@ -468,6 +468,7 @@ class ConditionOutfit final : public Condition
 		}
 
 		void setOutfit(const Outfit_t& outfit);
+		[[nodiscard]] const Outfit_t& getOutfit() const noexcept { return outfit; }
 
 		//serialization
 		void serialize(PropWriteStream& propWriteStream) override;
