@@ -61,6 +61,7 @@ monster.defenses = {
         radius = 3,
         target = false,
         duration = 5000,
+        monster = "bog raider",
     },
 }
 monster.elements = {

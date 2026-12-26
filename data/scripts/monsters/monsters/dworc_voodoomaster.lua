@@ -64,6 +64,7 @@ monster.attacks = {
         chance = 10,
         range = 7,
         duration = 5000,
+        monster = "chicken",
     },
     {
         name = "earth",

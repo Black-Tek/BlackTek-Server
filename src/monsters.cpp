@@ -37,18 +37,22 @@
  * in the project root for the full texts.
  */
 
+#include "monsters.h"
+
 #include "otpch.h"
 
-#include "monsters.h"
-#include "monster.h"
-#include "console.h"
-#include "spells.h"
 #include "combat.h"
+#include "condition.h"
 #include "configmanager.h"
+#include "console.h"
 #include "game.h"
 #include "items.h"
-#include "condition.h"
+#include "monster.h"
 #include "script.h"
+#include "spells.h"
+
+#include <algorithm>
+#include <ranges>
 
 extern Game g_game;
 extern Spells* g_spells;
@@ -206,13 +210,33 @@ namespace
 			case Kind::Outfit:
 			{
 				const auto& data = conditions.outfit[reference.index];
+				Outfit_t resolvedOutfit = data.outfit;
+
+				if (not data.monster_name.empty())
+				{
+					const MonsterType* sourceType = g_monsters.getMonsterType(data.monster_name);
+
+					if (not sourceType)
+					{
+						BlackTek::Console::Warn("Monsters::AttachCondition: outfit ability references unknown monster '{}', outfit condition not attached", data.monster_name);
+						return;
+					}
+
+					resolvedOutfit = sourceType->info.outfit;
+				}
+
+				if (resolvedOutfit.lookType == 0 and resolvedOutfit.lookTypeEx == 0)
+				{
+					BlackTek::Console::Warn("Monsters::AttachCondition: outfit ability has no outfit to apply, outfit condition not attached");
+					return;
+				}
 
 				ConditionHandle condition = Condition::createCondition(CONDITIONID_COMBAT, CONDITION_OUTFIT, data.duration, 0, false, 0, aggressive);
 
 				if (not condition)
 					return;
 
-				static_cast<ConditionOutfit*>(condition.Get())->setOutfit(data.outfit);
+				static_cast<ConditionOutfit*>(condition.Get())->setOutfit(resolvedOutfit);
 				combat->AddCondition(std::move(condition));
 				return;
 			}
@@ -277,13 +301,22 @@ namespace
 		const bool healing = ability.damage_type == COMBAT_HEALING;
 		const bool damaging = ability.damage_type != COMBAT_UNDEFINEDDAMAGE;
 
-		combat->SetDamageType(static_cast<uint16_t>(ability.damage_type));
+		combat->SetDamageType(static_cast<uint16_t>(damaging ? ability.damage_type : COMBAT_NONE));
 
 		if (not defensive and not healing)
 			combat->SetConfig(BlackTek::Combat::Config::Aggressive);
 
+		if (healing)
+			combat->SetConfig(BlackTek::Combat::Config::HealthTarget);
+
 		if (not damaging)
 			combat->SetConfig(BlackTek::Combat::Config::IsUtility);
+
+		if (ability.is_melee)
+		{
+			combat->SetConfig(BlackTek::Combat::Config::BlockedByArmor);
+			combat->SetConfig(BlackTek::Combat::Config::BlockedByDefense);
+		}
 
 		if (ability.impact_effect != CONST_ME_NONE)
 			combat->SetImpactEffect(static_cast<uint8_t>(ability.impact_effect));
@@ -315,6 +348,14 @@ namespace
 			combat->SetDistanceEffect(static_cast<uint8_t>(field.shoot_effect));
 
 		AttachArea(combat, field.radius, field.length, field.spread);
+
+		if (field.radius == 0 and field.length == 0 and field.needs_target)
+		{
+			auto area = std::make_unique<BlackTek::AreaCombat>();
+			area->setupArea(0);
+			combat->setArea(std::move(area));
+		}
+
 		return spell;
 	}
 }
@@ -417,11 +458,73 @@ MonsterType* Monsters::getMonsterType(const std::string& name, bool loadFromFile
 	return &it->second;
 }
 
+void Monsters::ReconcileLivingMonsters()
+{
+	for (const auto& generation : retired_generations)
+	{
+		for (auto& type : *generation | std::views::values)
+		{
+			type.DisableScriptCallbacks();
+			type.ReleaseBrainSnapshot();
+		}
+	}
+
+	std::vector<MonsterPtr> livingMonsters;
+	livingMonsters.reserve(g_game.getMonsters().size());
+
+	for (const auto& monster : g_game.getMonsters() | std::views::values)
+		livingMonsters.push_back(monster);
+
+	for (const auto& monster : livingMonsters)
+	{
+		if (const auto it = monsters.find(monster->getRegisteredName()); it != monsters.end() and &it->second != monster->getMonsterType())
+		{
+			monster->setMonsterType(&it->second);
+			BlackTek::MonsterAi::g_registry.Restart(monster);
+		}
+	}
+}
+
+void Monsters::ValidateSpellReferences()
+{
+	gtl::flat_hash_set<std::string> warnedSpells;
+
+	const auto warnIfMissing = [&](const std::string& monsterName, const auto& spellList)
+	{
+		auto missingSpells = spellList | std::views::filter([](const auto& scheduled) { return not scheduled.data.instant_name.empty() and not g_spells->getInstantSpellByName(scheduled.data.instant_name); });
+
+		for (const auto& scheduled : missingSpells)
+		{
+			if (warnedSpells.insert(scheduled.data.instant_name).second)
+				BlackTek::Console::Warn("Monsters::ValidateSpellReferences: instant spell '{}' referenced by monster '{}' is not registered", scheduled.data.instant_name, monsterName);
+		}
+	};
+
+	for (const auto& [key, type] : monsters)
+	{
+		warnIfMissing(type.name, type.info.arsenal.attack_spells);
+		warnIfMissing(type.name, type.info.arsenal.defense_spells);
+	}
+}
+
 bool Monsters::reload()
 {
 	loaded = false;
 	BeginReload();
 	const bool result = g_scripts->loadScripts("monster", false, true);
+
+	if (monsters.empty() and not retired_generations.empty())
+	{
+		BlackTek::Console::Error("Monsters::reload: reload produced an empty monster registry, restoring the previous generation.");
+		monsters = std::move(*retired_generations.back());
+		retired_generations.pop_back();
+
+		for (auto& type : monsters | std::views::values)
+			type.DisableScriptCallbacks();
+	}
+
+	ReconcileLivingMonsters();
+	ValidateSpellReferences();
 	reload_in_progress = false;
 	loaded = result;
 	return result;
@@ -549,12 +652,25 @@ std::optional<MonsterType::Flag> BlackTek::MonsterLoad::ParseBehaviorFlag(const 
 	return std::nullopt;
 }
 
+namespace
+{
+	void NormalizeInterval(uint32_t& interval, const std::string& monsterName)
+	{
+		if (interval == 0)
+		{
+			BlackTek::Console::Warn("Monsters: attack/ability interval is 0 for '{}', clamping to 1000ms", monsterName);
+			interval = 1000;
+		}
+	}
+}
+
 bool Monsters::addAbility(MonsterType& type, const MonsterType::Scheduled<MonsterType::Ability>& entry, const MonsterType::ConditionData& condition, const bool defensive)
 {
 	auto& arsenal = type.info.arsenal;
 
 	auto stored = entry;
 	stored.data.condition = arsenal.conditions.Add(condition);
+	NormalizeInterval(stored.interval, type.name);
 
 	auto& destination = defensive ? arsenal.defense_abilities : arsenal.attack_abilities;
 	destination.push_back(stored);
@@ -573,8 +689,11 @@ bool Monsters::addField(MonsterType& type, const MonsterType::Scheduled<MonsterT
 
 	auto& arsenal = type.info.arsenal;
 
+	auto stored = entry;
+	NormalizeInterval(stored.interval, type.name);
+
 	auto& destination = defensive ? arsenal.defense_fields : arsenal.attack_fields;
-	destination.push_back(entry);
+	destination.push_back(stored);
 	arsenal.RecalculateRanges();
 	type.InvalidateBrainSnapshot();
 	return true;
@@ -588,6 +707,7 @@ bool Monsters::addAutoAttack(MonsterType& type, const MonsterType::Scheduled<Mon
 
 	auto stored = entry;
 	stored.data.condition = arsenal.conditions.Add(condition);
+	NormalizeInterval(stored.interval, type.name);
 
 	if (stored.data.damage_type == COMBAT_UNDEFINEDDAMAGE)
 		stored.data.damage_type = COMBAT_PHYSICALDAMAGE;
@@ -604,14 +724,10 @@ bool Monsters::addAutoAttack(MonsterType& type, const MonsterType::Scheduled<Mon
 
 bool Monsters::addSpell(MonsterType& type, MonsterType::Scheduled<MonsterType::SpellCast> entry, const std::string& instantName, const std::string& scriptName, const bool defensive)
 {
+	NormalizeInterval(entry.interval, type.name);
+
 	if (not instantName.empty())
 	{
-		if (not g_spells->getInstantSpellByName(instantName))
-		{
-			BlackTek::Console::Warn("Monsters::addSpell: '{}' is not a registered instant spell (monster '{}')", instantName, type.name);
-			return false;
-		}
-
 		entry.data.instant_name = instantName;
 	}
 	else if (not scriptName.empty())

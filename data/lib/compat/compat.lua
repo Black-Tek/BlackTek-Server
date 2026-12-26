@@ -733,6 +733,69 @@ end
 
 doPlayerSendDefaultCancel = doPlayerSendCancel
 
+function getMonsterTargetList(cid)
+	local monster = Monster(cid)
+	if monster == nil then
+		return false
+	end
+
+	local result = {}
+	for _, creature in ipairs(monster:getTargetList()) do
+		if monster:isTarget(creature) then
+			result[#result + 1] = creature:getId()
+		end
+	end
+	return result
+end
+function getMonsterFriendList(cid)
+	local monster = Monster(cid)
+	if monster == nil then
+		return false
+	end
+
+	local z = monster:getPosition().z
+
+	local result = {}
+	for _, creature in ipairs(monster:getFriendList()) do
+		if not creature:isRemoved() and creature:getPosition().z == z then
+			result[#result + 1] = creature:getId()
+		end
+	end
+	return result
+end
+function doSetMonsterTarget(cid, target)
+	local monster = Monster(cid)
+	if monster == nil then
+		return false
+	end
+
+	if monster:getMaster() then
+		return true
+	end
+
+	local target = Creature(target)
+	if target == nil then
+		return false
+	end
+
+	monster:selectTarget(target)
+	return true
+end
+doMonsterSetTarget = doSetMonsterTarget
+function doMonsterChangeTarget(cid)
+	local monster = Monster(cid)
+	if monster == nil then
+		return false
+	end
+
+	if monster:getMaster() then
+		return true
+	end
+
+	monster:searchTarget(1)
+	return true
+end
+
 function doCreateNpc(name, pos, ...)
 	local npc = Game.createNpc(name, pos, ...) return npc and npc:setMasterPos(pos) or false
 end

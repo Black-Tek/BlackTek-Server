@@ -177,7 +177,7 @@ void Creature::setSkull(Skulls_t newSkull)
 
 	if (oldSkull != newSkull)
 	{
-		if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getPosition()))
+		if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getTile()))
 			spawnOverlay->Trigger(getCreature(), newSkull == SKULL_NONE ? Zones::SpawnTrigger::LoseSkull : Zones::SpawnTrigger::GainSkull);
 	}
 }
@@ -487,19 +487,6 @@ void Creature::onCreatureMove(const CreaturePtr& creature, const TilePtr& newTil
 	const int32_t dy = newPos.y - oldPos.y;
 	const int32_t dz = newPos.z - oldPos.z;
 
-	if (not isSelf)
-	{
-		// determine direction stepped
-		// use that to determine the tiles
-		// which just entered into viewport
-		// and then send onCreatureAppear to the 
-		// creatures on the new tiles
-		// Should do this all in the overrides
-		// as monsters would not need to notify
-		// other monsters of appearing outside of their view range
-		// and monsters and npc's don't need to really notify each other
-	}
-
 	if (isSelf)
 	{
 		lastStep = OTSYS_TIME();
@@ -537,11 +524,12 @@ void Creature::onCreatureMove(const CreaturePtr& creature, const TilePtr& newTil
 				g_game.removeCreature(despawnCreature, true);
 		}
 
-		if (Zones::ZoneManager::GetZoneType(newPos) != Zones::ZoneManager::GetZoneType(oldPos))
-			onChangeZone(getZone());
+		const ZoneType_t newZone = Zones::ZoneManager::GetZoneType(newTile);
+		if (newZone != Zones::ZoneManager::GetZoneType(oldTile))
+			onChangeZone(newZone);
 
-		auto oldSpawnOverlay = Zones::ZoneManager::GetSpawns(oldPos);
-		auto newSpawnOverlay = Zones::ZoneManager::GetSpawns(newPos);
+		auto oldSpawnOverlay = Zones::ZoneManager::GetSpawns(oldTile);
+		auto newSpawnOverlay = Zones::ZoneManager::GetSpawns(newTile);
 
 		if (oldSpawnOverlay or newSpawnOverlay)
 		{
@@ -722,7 +710,7 @@ void Creature::onDeath()
 
 	bool droppedCorpse = dropCorpse(lastHitCreature, mostDamageCreature, lastHitUnjustified, mostDamageUnjustified);
 
-	auto spawnOverlay = Zones::ZoneManager::GetSpawns(getPosition());
+	auto spawnOverlay = Zones::ZoneManager::GetSpawns(getTile());
 	if (spawnOverlay)
 		spawnOverlay->Trigger(getCreature(), Zones::SpawnTrigger::Death);
 
@@ -835,7 +823,7 @@ void Creature::changeHealth(int32_t healthChange, bool sendHealthChange/* = true
 		health = std::max<int32_t>(0, health + healthChange);
 	}
 
-	if (health <= 0 and Zones::ZoneManager::HasWorldFlag(getPosition(), Zones::ZoneFlag::NoDeath))
+	if (health <= 0 and Zones::ZoneManager::HasWorldFlag(getTile(), Zones::ZoneFlag::NoDeath))
 		health = 1;
 
 	if (sendHealthChange and oldHealth != health)
@@ -850,7 +838,7 @@ void Creature::changeHealth(int32_t healthChange, bool sendHealthChange/* = true
 
 	if (oldHealth != health)
 	{
-		if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getPosition()))
+		if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getTile()))
 			spawnOverlay->Trigger(getCreature(), Zones::SpawnTrigger::HealthChange);
 	}
 
@@ -964,7 +952,7 @@ bool Creature::setAttackedCreature(const CreaturePtr& creature)
 			currentTarget->onAttacked();
 		}
 
-		if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getPosition()))
+		if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getTile()))
 			spawnOverlay->Trigger(getCreature(), Zones::SpawnTrigger::EnterBattle);
 	} 
 	else 
@@ -974,7 +962,7 @@ bool Creature::setAttackedCreature(const CreaturePtr& creature)
 
 		if (wasInBattle)
 		{
-			if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getPosition()))
+			if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getTile()))
 				spawnOverlay->Trigger(getCreature(), Zones::SpawnTrigger::LeaveBattle);
 		}
 	}
@@ -1214,7 +1202,7 @@ bool Creature::onKilledCreature(const CreaturePtr& target, bool lastHit)
 	const auto master = getMaster();
 	const bool unjustified = master and master->onKilledCreature(target, lastHit);
 
-	if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getPosition()))
+	if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getTile()))
 		spawnOverlay->Trigger(getCreature(), Zones::SpawnTrigger::Kill);
 
 	const CreatureEventList& killEvents = getCreatureEvents(CREATURE_EVENT_KILL);
@@ -1258,12 +1246,12 @@ bool Creature::setMaster(const CreaturePtr& newMaster)
 
 	if (newMaster)
 	{
-		if (Zones::ZoneManager::HasWorldFlag(getPosition(), Zones::ZoneFlag::NoSummons))
+		if (Zones::ZoneManager::HasWorldFlag(getTile(), Zones::ZoneFlag::NoSummons))
 			return false;
 
 		newMaster->summons.insert(std::static_pointer_cast<Creature>(shared_from_this()));
 
-		if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getPosition()))
+		if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getTile()))
 			spawnOverlay->Trigger(getCreature(), Zones::SpawnTrigger::Summon);
 	}
 

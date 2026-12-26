@@ -30,3 +30,13 @@ lazy_population = false
 # max HP -> random tiebreak). Set to false to disable the default alpha election
 # so servers can rely solely on explicit MonsterType/Lua alpha flags or custom systems.
 default_alpha_system = true
+
+[pathfinding]
+# Global per-tick (15ms) monster A* pathfinding budget controls.
+# Raise tick_budget_us and max_grants_per_tick for 3k-5k PvE servers on fast CPUs.
+min_grants_per_tick      = 8
+max_grants_per_tick      = 64
+tick_budget_us           = 1500
+max_attacking_burst      = 4
+# Allowed target drift (in tiles) before recalculating a cached path while >4 tiles away (1-4).
+distant_recalc_tolerance = 2

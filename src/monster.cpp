@@ -292,6 +292,16 @@ namespace BlackTek::MonsterAi
 			return IsMonsterFriendType(aBehavior, aName, b) and IsMonsterFriendType(bBehavior, bName, a);
 		}
 
+		void RestoreLivingAppearance(Monster& monster, const bool hiddenHealth)
+		{
+			const auto outfitCondition = static_cast<ConditionOutfit*>(monster.getCondition(CONDITION_OUTFIT));
+			const Outfit_t restoredOutfit = outfitCondition ? outfitCondition->getOutfit() : monster.getDefaultOutfit();
+
+			g_game.internalCreatureChangeOutfit(monster.getCreature(), restoredOutfit);
+			monster.setHiddenHealth(hiddenHealth);
+			g_game.addCreatureHealth(monster.getCreature());
+		}
+
 		struct HiveElection
 		{
 			bool		is_alpha = false;
@@ -746,16 +756,35 @@ namespace BlackTek::MonsterAi
 	// PathBudget
 	// -------------------------------------------------------------------------
 
+	void PathBudget::Configure(
+		const uint32_t minGrants,
+		const uint32_t maxGrants,
+		const int64_t tickBudgetUs,
+		const uint32_t maxAttackingBurst,
+		const uint32_t distantRecalcTolerance) noexcept
+	{
+		min_grants_per_tick = std::max<uint32_t>(1u, minGrants);
+		max_grants_per_tick = std::max<uint32_t>(min_grants_per_tick, maxGrants);
+		tick_budget_us = std::max<int64_t>(100, tickBudgetUs);
+		max_attacking_burst = std::max<uint32_t>(1u, maxAttackingBurst);
+		distant_recalc_tolerance = std::clamp<uint32_t>(distantRecalcTolerance, 1u, 4u);
+	}
+
 	bool PathBudget::WithinBudget() const noexcept
 	{
-		if (granted_this_tick < MinGrantsPerTick)
+		if (granted_this_tick < min_grants_per_tick)
 			return true;
 
-		if (granted_this_tick >= MaxGrantsPerTick)
+		if (granted_this_tick >= max_grants_per_tick)
 			return false;
 
-		const auto elapsedUs = std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - tick_start).count();
-		return elapsedUs < TickBudgetUs;
+		const auto elapsedUs = std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - tick_start).count() + extra_spent_us;
+		return elapsedUs < tick_budget_us;
+	}
+
+	void PathBudget::ChargeTime(const int64_t microseconds) noexcept
+	{
+		extra_spent_us += std::max<int64_t>(0, microseconds);
 	}
 
 	bool PathBudget::TryAcquire(const bool attacking) noexcept
@@ -772,8 +801,13 @@ namespace BlackTek::MonsterAi
 
 	void PathBudget::Enqueue(const uint32_t monsterId, const uint64_t generation, const bool attacking)
 	{
-		if (not queued_ids.insert(monsterId).second)
+		const auto [it, inserted] = queued_generations.try_emplace(monsterId, generation);
+
+		if (not inserted)
+		{
+			it->second = generation;
 			return;
+		}
 
 		if (attacking)
 			attacking_queue.push_back(Waiter{ .monster_id = monsterId, .generation = generation });
@@ -787,24 +821,28 @@ namespace BlackTek::MonsterAi
 		tick_start = Clock::now();
 		granted_this_tick = 0;
 		attacking_streak = 0;
+		extra_spent_us = 0;
 
 		while (WithinBudget() and (not attacking_queue.empty() or not other_queue.empty()))
 		{
-			const bool takeOther = attacking_queue.empty() or (not other_queue.empty() and attacking_streak >= MaxAttackingBurst);
+			const bool takeOther = attacking_queue.empty() or (not other_queue.empty() and attacking_streak >= max_attacking_burst);
 			auto& queue = takeOther ? other_queue : attacking_queue;
 
 			const Waiter waiter = queue.front();
 			queue.pop_front();
-			queued_ids.erase(waiter.monster_id);
+
+			const auto genIt = queued_generations.find(waiter.monster_id);
+			const uint64_t latestGeneration = genIt != queued_generations.end() ? genIt->second : waiter.generation;
+			queued_generations.erase(waiter.monster_id);
 
 			const Registry::Brain* brain = registry.Find(waiter.monster_id);
 
-			if (not brain or not brain->alive or not brain->waiting_path or brain->path_wait_gen != waiter.generation)
+			if (not brain or not brain->alive or not brain->waiting_path or brain->path_wait_gen != latestGeneration)
 				continue;
 
 			++granted_this_tick;
 			attacking_streak = takeOther ? 0 : (attacking_streak + 1);
-			registry.WakePathGranted(waiter.monster_id, waiter.generation);
+			registry.WakePathGranted(waiter.monster_id, latestGeneration);
 		}
 	}
 
@@ -812,9 +850,10 @@ namespace BlackTek::MonsterAi
 	{
 		attacking_queue.clear();
 		other_queue.clear();
-		queued_ids.clear();
+		queued_generations.clear();
 		granted_this_tick = 0;
 		attacking_streak = 0;
+		extra_spent_us = 0;
 	}
 
 	// -------------------------------------------------------------------------
@@ -953,6 +992,36 @@ namespace BlackTek::MonsterAi
 		EnqueueTreeWake(ref);
 	}
 
+	void Registry::Restart(const MonsterPtr& monster)
+	{
+		if (not monster)
+			return;
+
+		const uint32_t monsterId = monster->getID();
+		const Brain* previous = Find(monsterId);
+
+		if (not previous)
+		{
+			Start(monster);
+			return;
+		}
+
+		const DamageLedger ledger = previous->damage_ledger;
+		const uint32_t explicitTargetId = previous->explicit_target_id;
+		const bool wasPlayingDead = previous->view.playing_dead;
+
+		Start(monster);
+
+		if (Brain* current = Find(monsterId))
+		{
+			current->damage_ledger = ledger;
+			current->explicit_target_id = explicitTargetId;
+		}
+
+		if (wasPlayingDead and not monster->isRemoved() and monster->getHealth() > 0)
+			RestoreLivingAppearance(*monster, monster->getMonsterType()->info.hiddenHealth);
+	}
+
 	void Registry::Retire(const uint32_t monsterId)
 	{
 		const auto it = brains.find(monsterId);
@@ -983,7 +1052,8 @@ namespace BlackTek::MonsterAi
 		if (not brain or not brain->alive)
 			return;
 
-		// Coalesce repeated movement notifications to bound burst overhead.
+		// Coalesce repeated movement and appear notifications to bound burst overhead
+		// and prevent high-frequency proximity traffic from evicting combat triggers.
 		if (trigger == Trigger::TargetMoved or trigger == Trigger::Moved)
 		{
 			const auto existing = std::ranges::find_if(brain->events, [trigger, sourceId](const EventCmd& cmd)
@@ -993,6 +1063,31 @@ namespace BlackTek::MonsterAi
 
 			if (existing != brain->events.end())
 			{
+				existing->pos = pos;
+				EnqueueTreeWake(*brain);
+				return;
+			}
+		}
+		else if (trigger == Trigger::Appear)
+		{
+			if (sourceId != 0 and std::ranges::find(brain->pending_appear_ids, sourceId) == brain->pending_appear_ids.end())
+			{
+				constexpr std::size_t MaxPendingAppearIds = 16;
+
+				if (brain->pending_appear_ids.size() >= MaxPendingAppearIds)
+					brain->pending_appear_ids.erase(brain->pending_appear_ids.begin());
+
+				brain->pending_appear_ids.push_back(sourceId);
+			}
+
+			const auto existing = std::ranges::find_if(brain->events, [](const EventCmd& cmd)
+			{
+				return cmd.trigger == Trigger::Appear;
+			});
+
+			if (existing != brain->events.end())
+			{
+				existing->source_id = sourceId;
 				existing->pos = pos;
 				EnqueueTreeWake(*brain);
 				return;
@@ -1036,6 +1131,31 @@ namespace BlackTek::MonsterAi
 			if (creature->getID() != sourceId)
 				Notify(creature->getID(), trigger, sourceId, pos);
 		}
+	}
+
+	void Registry::NotifyRevealed(const CreaturePtr& creature)
+	{
+		if (not creature or creature->isRemoved())
+			return;
+
+		const Position& pos = creature->getPosition();
+		const uint32_t creatureId = creature->getID();
+		SpectatorVec spectators;
+		g_game.map.getSpectators(spectators, pos, false, false);
+
+		const auto newlyNoticed = [&](const CreaturePtr& spectator)
+		{
+			const auto monster = spectator->getMonster();
+
+			if (not monster or monster->getID() == creatureId or monster->canSeeInvisibility())
+				return false;
+
+			const BehaviourView* view = View(monster->getID());
+			return view and not view->HasTarget(creatureId) and monster->canSee(pos, monster->getMonsterType()->info.vision.vision_range) and monster->isOpponent(creature);
+		};
+
+		for (const auto& spectator : spectators.monsters() | std::views::filter(newlyNoticed))
+			Notify(spectator->getID(), Trigger::Appear, creatureId, pos);
 	}
 
 	void Registry::NotifyFriends(const Monster& distressed, const uint32_t attackerId)
@@ -1244,6 +1364,12 @@ namespace BlackTek::MonsterAi
 		const uint64_t token = ++slot.park.generation;
 		slot.park.queued = false;
 
+		if (slot.state == Slot::State::Frozen and slot.remaining_ms > 0)
+		{
+			const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - slot.frozen_at).count();
+			slot.remaining_ms = static_cast<uint32_t>(std::max<int64_t>(static_cast<int64_t>(slot.remaining_ms) - elapsed, 0));
+		}
+
 		if (slot.remaining_ms == 0)
 		{
 			slot.state = Slot::State::Sleeping;
@@ -1278,6 +1404,7 @@ namespace BlackTek::MonsterAi
 			slot.remaining_ms = 0;
 		}
 
+		slot.frozen_at = Clock::now();
 		++slot.park.generation;
 		slot.park.queued = false;
 		slot.state = Slot::State::Frozen;
@@ -1550,7 +1677,8 @@ namespace BlackTek::MonsterAi
 			const SlotRole role,
 			const bool isMelee,
 			const bool needsDirection,
-			UseFn use)
+			UseFn use,
+			const uint8_t radius = 0)
 		{
 			constexpr uint32_t MinimumPeriodMs = 50;
 			const uint32_t period = std::max(intervalMs, MinimumPeriodMs);
@@ -1567,7 +1695,6 @@ namespace BlackTek::MonsterAi
 			while (brain.alive)
 			{
 				bool inRangeOrUsable = false;
-				bool executed = false;
 
 				{
 					const auto monster = brain.owner.lock();
@@ -1575,7 +1702,7 @@ namespace BlackTek::MonsterAi
 					if (not monster or monster->isRemoved() or monster->getHealth() <= 0)
 						co_return;
 
-					if (role != SlotRole::Offense or monster->isHostile() or brain.view.has_challenger or (brain.view.target_id != 0 and monster->hasFlag(Monster::Flag::KillsToSurvive)))
+					if (role != SlotRole::Offense or monster->isHostile() or monster->isSummon() or brain.view.has_challenger or (brain.view.target_id != 0 and monster->hasFlag(Monster::Flag::KillsToSurvive)))
 					{
 						const CreaturePtr target = role == SlotRole::Offense ? g_game.getCreatureByID(brain.active_target_id) : monster->getCreature();
 
@@ -1587,12 +1714,13 @@ namespace BlackTek::MonsterAi
 							{
 								usable = monster->canTarget(target);
 
-								if (usable and range != 0)
+								if (usable)
 								{
 									const Position& from = monster->getPosition();
 									const Position& to = target->getPosition();
 									const uint32_t distance = ChebyshevDistance(from, to);
-									usable = distance <= range and (distance <= 1 or monster->hasSightTo(from, to));
+									const uint32_t effectiveLimit = range != 0 ? range : radius;
+									usable = (effectiveLimit == 0 or distance <= effectiveLimit) and (distance <= 1 or monster->hasSightTo(from, to));
 								}
 							}
 
@@ -1605,7 +1733,7 @@ namespace BlackTek::MonsterAi
 									if (needsDirection and role == SlotRole::Offense)
 										monster->updateLookDirectionTo(target->getPosition());
 
-									executed = use(*monster, target);
+									use(*monster, target);
 								}
 							}
 						}
@@ -1629,7 +1757,7 @@ namespace BlackTek::MonsterAi
 				}
 				else
 				{
-					co_await WaitSlotSleepAwaiter{ g_registry, brain, slotIndex, executed ? period : period };
+					co_await WaitSlotSleepAwaiter{ g_registry, brain, slotIndex, period };
 				}
 			}
 		}
@@ -1659,7 +1787,7 @@ namespace BlackTek::MonsterAi
 
 					const uint32_t maxSummons = brain.data->max_summons;
 
-					if (not monster->isSummon() and maxSummons > 0 and monster->getSummonCount() < maxSummons and not Zones::ZoneManager::HasWorldFlag(monster->getPosition(), Zones::ZoneFlag::NoSummons))
+					if (not monster->isSummon() and maxSummons > 0 and monster->getSummonCount() < maxSummons and not Zones::ZoneManager::HasWorldFlag(monster->getTile(), Zones::ZoneFlag::NoSummons))
 					{
 						bool underPerNameCap = true;
 
@@ -1680,9 +1808,11 @@ namespace BlackTek::MonsterAi
 						{
 							if (MonsterPtr created = g_game.MakeMonster(summon.name))
 							{
+								created->setDropLoot(false);
+								created->discardPopulatedLoot();
+
 								if (g_game.placeCreature(created, monster->getPosition(), false, summon.force, summon.effect))
 								{
-									created->setDropLoot(false);
 									created->setSkillLoss(false);
 									created->setMaster(monster);
 
@@ -1814,7 +1944,7 @@ namespace BlackTek::MonsterAi
 					const ScopedCombatValues guard{ monster, minVal, maxVal };
 					spell->castSpell(monster.getCreature(), target);
 					return true;
-				}));
+				}, item.entry.data.radius));
 			}
 		}
 
@@ -1848,7 +1978,7 @@ namespace BlackTek::MonsterAi
 					const ScopedCombatValues guard{ monster, 0, 0 };
 					spell->castSpell(monster.getCreature(), target);
 					return true;
-				}));
+				}, item.entry.data.radius));
 			}
 		}
 
@@ -1995,14 +2125,17 @@ namespace BlackTek::MonsterAi
 		int64_t walkToSpawnRetryAfterMs = 0;
 		uint32_t pendingRetaliationId = 0;
 		uint32_t lastBroadcastAlphaTargetId = 0;
+		uint32_t borderDroppedTargetId = 0;
+		int64_t borderDropExpiresMs = 0;
 		uint8_t transitionsThisResume = 0;
 		bool pathBudgetGranted = false;
 		bool passiveProvoked = false;
 		bool corneredRetaliation = false;
+		bool fledFromLowHealth = false;
 		bool wasChallenged = false;
 		bool playingDead = false;
 		bool prePlayDeadHiddenHealth = false;
-		Outfit_t prePlayDeadOutfit{};
+		bool vitalsDormant = false;
 
 		brain.view.targets = &targets;
 		brain.view.friends = &friends;
@@ -2027,11 +2160,7 @@ namespace BlackTek::MonsterAi
 			brain.view.playing_dead = false;
 
 			if (not monster.isRemoved() and monster.getHealth() > 0)
-			{
-				g_game.internalCreatureChangeOutfit(monster.getCreature(), prePlayDeadOutfit);
-				monster.setHiddenHealth(prePlayDeadHiddenHealth);
-				g_game.addCreatureHealth(monster.getCreature());
-			}
+				RestoreLivingAppearance(monster, prePlayDeadHiddenHealth);
 		};
 
 		const auto EnterPlayDead = [&](Monster& monster)
@@ -2039,7 +2168,6 @@ namespace BlackTek::MonsterAi
 			if (playingDead)
 				return;
 
-			prePlayDeadOutfit = monster.getCurrentOutfit();
 			prePlayDeadHiddenHealth = monster.isHealthHidden();
 
 			Outfit_t corpseOutfit{};
@@ -2054,17 +2182,35 @@ namespace BlackTek::MonsterAi
 			playingDead = true;
 			pathDirections.clear();
 			monster.ignoreFieldDamage = false;
-			monster.setAttackedCreature(nullptr);
+			monster.applyResolvedTarget(nullptr);
 			SyncView(0, true, false);
 			brain.UpdateRoles(g_registry, 0, false, false, false);
 		};
 
+		const auto FleesAtCurrentHealth = [&](const Monster& monster) noexcept -> bool
+		{
+			return not monster.isSummon() and monster.hasFlag(Monster::Flag::FleeOnLowHealth) and monster.getHealth() <= data->run_away_health;
+		};
+
 		const auto EnterFleeState = [&](const Monster& monster) noexcept
 		{
+			fledFromLowHealth = FleesAtCurrentHealth(monster);
 			state = monster.hasFlag(Monster::Flag::EvadesThreats) ? ThinkState::Evading : ThinkState::Fleeing;
 		};
 
-		const auto RefreshHiveAlpha = [&](const Monster& monster)
+		const auto IsFollowableAlpha = [&](const Monster& monster, const uint32_t alphaId)
+		{
+			const BehaviourView* alphaView = g_registry.View(alphaId);
+
+			if (alphaId == monster.getID() or not alphaView or not alphaView->is_alpha)
+				return false;
+
+			const auto alphaMonster = g_game.getMonsterByID(alphaId);
+
+			return alphaMonster and not alphaMonster->isRemoved() and alphaMonster->getHealth() > 0 and alphaMonster->getPosition().z == monster.getPosition().z and ChebyshevDistance(monster.getPosition(), alphaMonster->getPosition()) <= visionRange;
+		};
+
+		const auto RefreshHiveAlpha = [&](const Monster& monster, const bool force)
 		{
 			if (temperament != Temperament::Hive)
 			{
@@ -2073,7 +2219,17 @@ namespace BlackTek::MonsterAi
 				return;
 			}
 
-			const HiveElection election = ResolveHiveAlpha(g_registry, monster, brain, brain.view.alpha_id);
+			if (not force and not brain.view.is_alpha and brain.view.alpha_id != 0 and IsFollowableAlpha(monster, brain.view.alpha_id))
+				return;
+
+			HiveElection election = ResolveHiveAlpha(g_registry, monster, brain, brain.view.alpha_id);
+
+			if (not election.is_alpha and election.alpha_id != 0)
+			{
+				if (const BehaviourView* chosenView = g_registry.View(election.alpha_id); chosenView and not chosenView->is_alpha and chosenView->alpha_id != 0)
+					election.alpha_id = IsFollowableAlpha(monster, chosenView->alpha_id) ? chosenView->alpha_id : 0;
+			}
+
 			brain.view.is_alpha = election.is_alpha;
 			brain.view.alpha_id = election.alpha_id;
 		};
@@ -2195,12 +2351,11 @@ namespace BlackTek::MonsterAi
 			monster.walkingToSpawn = false;
 			monster.ignoreFieldDamage = false;
 			brain.walk_to_spawn_intent = false;
-			monster.setAttackedCreature(nullptr);
-			brain.damage_ledger.Clear();
+			monster.applyResolvedTarget(nullptr);
 			SyncView(0, false, false);
 			brain.UpdateRoles(g_registry, 0, false, false, false);
 
-			const auto spawnOverlay = Zones::ZoneManager::GetSpawns(monster.getPosition());
+			const auto spawnOverlay = Zones::ZoneManager::GetSpawns(monster.getTile());
 
 			if (spawnOverlay)
 				spawnOverlay->Trigger(monster.getCreature(), Zones::SpawnTrigger::Idle);
@@ -2273,11 +2428,11 @@ namespace BlackTek::MonsterAi
 					if (brain.view.is_alpha)
 						return ChebyshevDistance(monster.getPosition(), candidate->getPosition()) <= visionRange;
 
-					if (brain.view.alpha_id != 0)
-					{
-						if (const BehaviourView* alphaView = g_registry.View(brain.view.alpha_id); alphaView and alphaView->target_id == candidate->getID())
-							return true;
-					}
+					if (brain.view.alpha_id == 0)
+						return ChebyshevDistance(monster.getPosition(), candidate->getPosition()) <= visionRange;
+
+					if (const BehaviourView* alphaView = g_registry.View(brain.view.alpha_id); alphaView and alphaView->target_id == candidate->getID())
+						return true;
 
 					return isRetaliation or IsProvokedBy(candidate->getID());
 				}
@@ -2300,9 +2455,9 @@ namespace BlackTek::MonsterAi
 			return DistanceToTerritory(monster, monster.getPosition()) > territoryRange;
 		};
 
-		const auto ValidCombatTarget = [&](const Monster& monster, const CreaturePtr& candidate, const bool isChallenged) -> bool
+		const auto ValidCombatTarget = [&](const Monster& monster, const CreaturePtr& candidate, const bool isChallenged, const int64_t now) -> bool
 		{
-			if (not candidate or not monster.canTarget(candidate))
+			if (not candidate or candidate.get() == &monster or not monster.canTarget(candidate))
 				return false;
 
 			if (ChebyshevDistance(monster.getPosition(), candidate->getPosition()) > pursuitRange)
@@ -2311,7 +2466,43 @@ namespace BlackTek::MonsterAi
 			if (ShouldDropTargetByHomeBound(monster, candidate, isChallenged))
 				return false;
 
+			if (isChallenged or monster.isSummon() or not monster.hasFlag(Monster::Flag::IsHomeBound))
+				return true;
+
+			const uint32_t candidateDistance = DistanceToTerritory(monster, candidate->getPosition());
+
+			if (candidateDistance <= territoryRange or monster.canUseAttack(monster.getPosition(), candidate))
+				return true;
+
+			const uint32_t reach = monster.hasFlag(Monster::Flag::UsesRangedAttacks) ? std::max<uint32_t>({ 1u, data->attack_range, data->spell_range }) : 1u;
+
+			if (candidateDistance > territoryRange + reach)
+				return false;
+
+			if (candidate->getID() == borderDroppedTargetId and now < borderDropExpiresMs)
+			{
+				borderDropExpiresMs = now + 5000;
+				return false;
+			}
+
 			return true;
+		};
+
+		const auto ResolveExplicitTarget = [&](const Monster& monster, const bool isChallenged, const int64_t now) -> CreaturePtr
+		{
+			if (brain.explicit_target_id == 0)
+				return nullptr;
+
+			const CreaturePtr candidate = g_game.getCreatureByID(brain.explicit_target_id);
+			const bool usable = monster.isSummon()
+				? candidate and candidate.get() != &monster and monster.canTarget(candidate)
+				: ValidCombatTarget(monster, candidate, isChallenged, now);
+
+			if (usable)
+				return candidate;
+
+			brain.explicit_target_id = 0;
+			return nullptr;
 		};
 
 		const auto RunVitals = [&](Monster& monster, const int64_t now) -> bool
@@ -2324,7 +2515,8 @@ namespace BlackTek::MonsterAi
 			lastVitalsMs = now;
 			const auto stepMs = static_cast<uint32_t>(std::min<int64_t>(elapsed, 10000));
 
-			monster.executeConditions(stepMs);
+			if (not std::exchange(vitalsDormant, false))
+				monster.executeConditions(stepMs);
 
 			if (monster.isRemoved() or monster.getHealth() <= 0)
 				return false;
@@ -2385,7 +2577,9 @@ namespace BlackTek::MonsterAi
 				fpp.fullPathSearch = true;
 				fpp.clearSight = false;
 				const int32_t homeDist = static_cast<int32_t>(ChebyshevDistance(monster.getPosition(), destination)) + 8;
-				fpp.maxSearchDist = std::clamp<int32_t>(homeDist, static_cast<int32_t>(pathRange), std::max<int32_t>(Monster::despawnRadius, 50));
+				const int32_t lowerBound = static_cast<int32_t>(pathRange);
+				const int32_t upperBound = std::max<int32_t>({ lowerBound, Monster::despawnRadius, 50 });
+				fpp.maxSearchDist = std::clamp<int32_t>(homeDist, lowerBound, upperBound);
 			}
 			else if (pathRange > 0)
 			{
@@ -2394,6 +2588,7 @@ namespace BlackTek::MonsterAi
 
 			monster.ignoreFieldDamage = false;
 			pathDirections.clear();
+			const auto searchStart = PathBudget::Clock::now();
 			bool found = monster.getPathTo(destination, pathDirections, fpp);
 
 			if (not found and target and monster.hasFlag(Monster::Flag::ForcesThroughFields))
@@ -2411,6 +2606,8 @@ namespace BlackTek::MonsterAi
 				}
 			}
 
+			g_path_budget.ChargeTime(std::chrono::duration_cast<std::chrono::microseconds>(PathBudget::Clock::now() - searchStart).count());
+
 			if (not found)
 				return false;
 
@@ -2421,10 +2618,23 @@ namespace BlackTek::MonsterAi
 
 		const auto TakeStep = [&](Monster& monster, const Direction step) -> bool
 		{
-			monster.pushObstaclesBeforeStep(step);
+			Direction actualStep = step;
+
+			if (monster.hasCondition(CONDITION_DRUNK))
+			{
+				const uint16_t rand = uniform_random(0, 399);
+
+				if (rand / 4 <= monster.getDrunkenness())
+				{
+					actualStep = static_cast<Direction>(rand % 4);
+					g_game.internalCreatureSay(monster.getCreature(), TALKTYPE_MONSTER_SAY, "Hicks!", false);
+				}
+			}
+
+			monster.pushObstaclesBeforeStep(actualStep);
 
 			const Position before = monster.getPosition();
-			const bool accepted = g_game.internalMoveCreature(monster.getCreature(), step, FLAG_IGNOREFIELDDAMAGE) == RETURNVALUE_NOERROR;
+			const bool accepted = g_game.internalMoveCreature(monster.getCreature(), actualStep, FLAG_IGNOREFIELDDAMAGE) == RETURNVALUE_NOERROR;
 			const bool moved = accepted and monster.getPosition() != before;
 
 			if (not moved)
@@ -2434,7 +2644,7 @@ namespace BlackTek::MonsterAi
 				return false;
 			}
 
-			if (not pathDirections.empty() and pathDirections.back() == step)
+			if (not pathDirections.empty() and pathDirections.back() == actualStep)
 			{
 				pathDirections.pop_back();
 				pathExpected = monster.getPosition();
@@ -2453,7 +2663,10 @@ namespace BlackTek::MonsterAi
 
 			if (not pathDirections.empty())
 			{
-				const bool goalMoved = Position::getDistanceX(destination, pathGoal) > 1 or Position::getDistanceY(destination, pathGoal) > 1;
+				const uint32_t moveTolerance = (ChebyshevDistance(myPos, destination) > PathBudget::DistantRecalcThreshold)
+					? g_path_budget.DistantRecalcTolerance()
+					: 1u;
+				const bool goalMoved = Position::getDistanceX(destination, pathGoal) > static_cast<int32_t>(moveTolerance) or Position::getDistanceY(destination, pathGoal) > static_cast<int32_t>(moveTolerance);
 
 				if (myPos != pathExpected or goalMoved or not monster.canWalkTo(myPos, pathDirections.back()))
 				{
@@ -2521,6 +2734,7 @@ namespace BlackTek::MonsterAi
 			uint32_t waitTimeoutMs = 0;
 			bool needPathWait = false;
 			bool pathWaitAttacking = true;
+			bool forceIndefinitePark = false;
 
 			{
 				const MonsterPtr monster = brain.owner.lock();
@@ -2546,6 +2760,7 @@ namespace BlackTek::MonsterAi
 				bool gotAllyDistress = false;
 				bool gotAllegiance = false;
 				bool gotTargetMoved = false;
+				bool gotActivate = false;
 				uint32_t eventAttackerId = 0;
 				uint32_t eventSourceId = 0;
 
@@ -2621,30 +2836,37 @@ namespace BlackTek::MonsterAi
 								gotTargetMoved = true;
 								break;
 
+							case Trigger::Activate:
+								gotActivate = true;
+								break;
+
 							case Trigger::Challenge:
 							case Trigger::Moved:
 							case Trigger::FollowIntent:
-							case Trigger::Activate:
 							case Trigger::Idle:
+							case Trigger::MasterTarget:
+							case Trigger::ConditionAdded:
 							case Trigger::None:
 								break;
 						}
 					}
 				}
 
+				const std::vector<uint32_t> newcomerIds = std::exchange(brain.pending_appear_ids, {});
+
 				if (not RunVitals(*monster, now))
 					co_return;
 
+				if (std::exchange(brain.force_idle, false))
+					state = ThinkState::Idle;
+
 				const bool canFight = monster->isSummon() or monster->isHostile();
+				const bool isPlayerSummon = monster->isSummon() and monster->getMaster() and monster->getMaster()->getPlayer();
 				const bool hasActiveChallenge = challengers.HasActive(now);
 				const MonsterType::PriorityProfile& activePriority = ActivePriority(*monster);
 
 				if (temperament == Temperament::Hive and (gotAllegiance or state == ThinkState::Searching or (not brain.view.is_alpha and brain.view.alpha_id == 0)))
-					RefreshHiveAlpha(*monster);
-
-				// Ensure lazy loot is populated on first non-Idle activation.
-				if (state != ThinkState::Idle)
-					monster->ensureLootPopulated();
+					RefreshHiveAlpha(*monster, gotAllegiance);
 
 				// Playing dead handling: runs ahead of state dispatch while disguised as own corpse.
 				// PlaysDeadNeverBreaks is the sole override that suppresses even Challenge breaks.
@@ -2658,8 +2880,9 @@ namespace BlackTek::MonsterAi
 					{
 						SyncView(0, true, false);
 						brain.UpdateRoles(g_registry, 0, false, false, false);
-						waitTimeoutMs = 1000;
+						waitTimeoutMs = monster->getConditions().empty() ? 0 : 1000;
 						skipStateDispatch = true;
+						forceIndefinitePark = true;
 					}
 					else if (hasActiveChallenge)
 					{
@@ -2772,21 +2995,29 @@ namespace BlackTek::MonsterAi
 					waitTimeoutMs = 500;
 				};
 
+				if (not skipStateDispatch and state == ThinkState::Idle and walkToSpawnRetryAfterMs != 0 and now >= walkToSpawnRetryAfterMs)
+				{
+					walkToSpawnRetryAfterMs = 0;
+					const bool homeBoundAway = monster->hasFlag(Monster::Flag::IsHomeBound) and not monster->isSummon() and DistanceToTerritory(*monster, monster->getPosition()) > territoryRange;
+
+					if (monster->getStepSpeed() > 0 and (homeBoundAway or ShouldWalkToSpawn(*monster, now)))
+						brain.walk_to_spawn_intent = true;
+				}
+
 				// React to triggers that wake Idle.
 				if (not skipStateDispatch and state == ThinkState::Idle)
 				{
-					if (hasActiveChallenge or gotAttacked or gotAllyDistress or gotAppear or gotAllegiance or brain.walk_to_spawn_intent or brain.follow_intent_id != 0 or monster->isSummon())
+					if (hasActiveChallenge or gotAttacked or gotAllyDistress or gotAppear or gotAllegiance or gotActivate or brain.explicit_target_id != 0 or brain.walk_to_spawn_intent or brain.follow_intent_id != 0 or monster->isSummon())
 					{
 						if (const uint32_t wakeAttacker = eventAttackerId != 0 ? eventAttackerId : pendingRetaliationId; canFight and (gotAttacked or gotAllyDistress) and wakeAttacker != 0)
 						{
-							if (const auto attacker = g_game.getCreatureByID(wakeAttacker); attacker and ValidCombatTarget(*monster, attacker, hasActiveChallenge) and CanEngageByTemperament(*monster, attacker, true, hasActiveChallenge))
+							if (const auto attacker = g_game.getCreatureByID(wakeAttacker); attacker and ValidCombatTarget(*monster, attacker, hasActiveChallenge, now) and CanEngageByTemperament(*monster, attacker, true, hasActiveChallenge))
 							{
 								targets.push_back(BuildFocus(activePriority, *monster, *attacker, brain.damage_ledger));
 								myTarget = BuildFocus(activePriority, *monster, *attacker, brain.damage_ledger);
 							}
 						}
 
-						monster->ensureLootPopulated();
 						state = brain.walk_to_spawn_intent ? ThinkState::Navigating : ThinkState::Searching;
 					}
 					else
@@ -2805,7 +3036,7 @@ namespace BlackTek::MonsterAi
 					auto spectators = g_game.map.fetchSpectators(myPos);
 
 					if (temperament == Temperament::Hive)
-						RefreshHiveAlpha(*monster);
+						RefreshHiveAlpha(*monster, false);
 
 					const bool scanTargets = searchType == MonsterType::SearchGroup::None or searchType == MonsterType::SearchGroup::Target;
 					const bool scanFriends = searchType == MonsterType::SearchGroup::None or searchType == MonsterType::SearchGroup::Friend;
@@ -2821,7 +3052,7 @@ namespace BlackTek::MonsterAi
 						{
 							if (const BehaviourView* alphaView = g_registry.View(alphaId); alphaView and alphaView->target_id != 0)
 							{
-								if (const auto alphaTarget = g_game.getCreatureByID(alphaView->target_id); alphaTarget and ValidCombatTarget(*monster, alphaTarget, hasActiveChallenge))
+								if (const auto alphaTarget = g_game.getCreatureByID(alphaView->target_id); alphaTarget and ValidCombatTarget(*monster, alphaTarget, hasActiveChallenge, now))
 									targets.push_back(BuildFocus(activePriority, *monster, *alphaTarget, brain.damage_ledger));
 							}
 						}
@@ -2832,7 +3063,7 @@ namespace BlackTek::MonsterAi
 					{
 						if (const auto master = monster->getMaster())
 						{
-							if (const auto masterTarget = master->getAttackedCreature(); masterTarget and masterTarget.get() != monster.get() and ValidCombatTarget(*monster, masterTarget, hasActiveChallenge))
+							if (const auto masterTarget = master->getAttackedCreature(); masterTarget and masterTarget.get() != monster.get() and ValidCombatTarget(*monster, masterTarget, hasActiveChallenge, now))
 								targets.push_back(BuildFocus(activePriority, *monster, *masterTarget, brain.damage_ledger));
 						}
 					}
@@ -2841,10 +3072,10 @@ namespace BlackTek::MonsterAi
 					const uint32_t retaliateId = std::exchange(pendingRetaliationId, 0);
 					const uint32_t directAttackerId = eventAttackerId != 0 ? eventAttackerId : retaliateId;
 
-					if (canFight and directAttackerId != 0 and temperament != Temperament::Passive)
+					if (canFight and not isPlayerSummon and directAttackerId != 0 and temperament != Temperament::Passive)
 					{
 						if (const auto attacker = g_game.getCreatureByID(directAttackerId);
-							attacker and ValidCombatTarget(*monster, attacker, hasActiveChallenge) and CanEngageByTemperament(*monster, attacker, true, hasActiveChallenge))
+							attacker and ValidCombatTarget(*monster, attacker, hasActiveChallenge, now) and CanEngageByTemperament(*monster, attacker, true, hasActiveChallenge))
 						{
 							targets.push_back(BuildFocus(activePriority, *monster, *attacker, brain.damage_ledger));
 						}
@@ -2873,7 +3104,7 @@ namespace BlackTek::MonsterAi
 								nearestThreatId = candidate->getID();
 							}
 
-							if (canFight and scanTargets and ValidCombatTarget(*monster, candidate, hasActiveChallenge) and CanEngageByTemperament(*monster, candidate, false, hasActiveChallenge))
+							if (canFight and not isPlayerSummon and scanTargets and ValidCombatTarget(*monster, candidate, hasActiveChallenge, now) and CanEngageByTemperament(*monster, candidate, false, hasActiveChallenge))
 								targets.push_back(BuildFocus(activePriority, *monster, *candidate, brain.damage_ledger));
 						}
 						else if (scanFriends and monster->isFriend(candidate))
@@ -2886,12 +3117,14 @@ namespace BlackTek::MonsterAi
 					}
 
 					// Also include damage-ledger and provoked attackers (AllyDistress / 0-dmg blocked hits) in sight.
-					if (canFight and scanAttackers and temperament != Temperament::Passive and temperament != Temperament::Skittish)
+					if (canFight and not isPlayerSummon and scanAttackers and temperament != Temperament::Passive and temperament != Temperament::Skittish)
 					{
-						for (const auto& [attackerId, block] : brain.damage_ledger.Entries())
+						auto nonSelfLedgerEntries = brain.damage_ledger.Entries() | std::views::filter([&](const auto& entry) { return entry.first != monster->getID(); });
+
+						for (const auto& [attackerId, block] : nonSelfLedgerEntries)
 						{
 							if (const auto attacker = g_game.getCreatureByID(attackerId);
-								attacker and ValidCombatTarget(*monster, attacker, hasActiveChallenge) and CanEngageByTemperament(*monster, attacker, true, hasActiveChallenge))
+								attacker and ValidCombatTarget(*monster, attacker, hasActiveChallenge, now) and CanEngageByTemperament(*monster, attacker, true, hasActiveChallenge))
 							{
 								targets.push_back(BuildFocus(activePriority, *monster, *attacker, brain.damage_ledger));
 							}
@@ -2907,7 +3140,7 @@ namespace BlackTek::MonsterAi
 							}
 							else
 							{
-								if (ValidCombatTarget(*monster, attacker, hasActiveChallenge) and CanEngageByTemperament(*monster, attacker, true, hasActiveChallenge))
+								if (ValidCombatTarget(*monster, attacker, hasActiveChallenge, now) and CanEngageByTemperament(*monster, attacker, true, hasActiveChallenge))
 									targets.push_back(BuildFocus(activePriority, *monster, *attacker, brain.damage_ledger));
 
 								++it;
@@ -2920,7 +3153,12 @@ namespace BlackTek::MonsterAi
 
 					friends.sort();
 
-					if (not targets.empty())
+					if (const auto explicitTarget = ResolveExplicitTarget(*monster, hasActiveChallenge, now))
+					{
+						myTarget = BuildFocus(activePriority, *monster, *explicitTarget, brain.damage_ledger);
+						targets.erase(Focus{ .creature_id = explicitTarget->getID() });
+					}
+					else if (not targets.empty())
 					{
 						myTarget = targets[0];
 						targets.erase(targets.cbegin());
@@ -2930,19 +3168,25 @@ namespace BlackTek::MonsterAi
 						myTarget = Focus{};
 					}
 
-					if (not friends.empty())
-					{
-						myFriend = friends[0];
-						friends.erase(friends.cbegin());
-					}
-					else
-					{
-						myFriend = Focus{};
-					}
+					myFriend = friends.empty() ? Focus{} : friends[0];
 
 					const bool skittishFlee = temperament == Temperament::Skittish and (sawOpponent or directAttackerId != 0) and not hasActiveChallenge and not corneredRetaliation;
 					const bool passiveFlee = temperament == Temperament::Passive and passiveProvoked and not hasActiveChallenge;
-					const bool lowHpFlee = not monster->isSummon() and monster->hasFlag(Monster::Flag::FleeOnLowHealth) and monster->getHealth() <= data->run_away_health and not hasActiveChallenge and (myTarget or sawOpponent or directAttackerId != 0 or not brain.damage_ledger.Empty());
+					uint32_t ledgerThreatId = 0;
+
+					for (const auto& [attackerId, block] : brain.damage_ledger.Entries())
+					{
+						if (const auto attacker = g_game.getCreatureByID(attackerId);
+							attacker and attacker.get() != monster.get() and not attacker->isRemoved() and attacker->getHealth() > 0 and attacker->getPosition().z == myPos.z and monster->canSee(attacker))
+						{
+							ledgerThreatId = attackerId;
+
+							if (attackerId == brain.damage_ledger.LastHitId())
+								break;
+						}
+					}
+
+					const bool lowHpFlee = FleesAtCurrentHealth(*monster) and not hasActiveChallenge and (myTarget or sawOpponent or directAttackerId != 0 or ledgerThreatId != 0);
 					const bool homeBoundOutOfRange = monster->hasFlag(Monster::Flag::IsHomeBound) and not monster->isSummon() and DistanceToTerritory(*monster, myPos) > territoryRange;
 
 					bool shouldFollowAlpha = false;
@@ -2964,11 +3208,8 @@ namespace BlackTek::MonsterAi
 						if (not myTarget and nearestThreatId != 0)
 							myTarget = Focus{ .priority = nearestThreatDist, .creature_id = nearestThreatId };
 
-						if (not myTarget)
-						{
-							if (const uint32_t lastId = brain.damage_ledger.LastHitId(); lastId != 0)
-								myTarget = Focus{ .creature_id = lastId };
-						}
+						if (not myTarget and ledgerThreatId != 0)
+							myTarget = Focus{ .creature_id = ledgerThreatId };
 
 						EnterFleeState(*monster);
 					}
@@ -2976,7 +3217,7 @@ namespace BlackTek::MonsterAi
 					{
 						state = ThinkState::Pursuing;
 					}
-					else if (homeBoundOutOfRange)
+					else if (homeBoundOutOfRange and now >= walkToSpawnRetryAfterMs)
 					{
 						brain.walk_to_spawn_intent = true;
 						state = ThinkState::Navigating;
@@ -3006,6 +3247,11 @@ namespace BlackTek::MonsterAi
 					{
 						state = ThinkState::Pursuing;
 					}
+					else if (fledFromLowHealth and not FleesAtCurrentHealth(*monster))
+					{
+						corneredRetaliation = false;
+						state = ThinkState::Searching;
+					}
 					else
 					{
 						CreaturePtr threat = myTarget ? g_game.getCreatureByID(myTarget.creature_id) : nullptr;
@@ -3015,7 +3261,7 @@ namespace BlackTek::MonsterAi
 							threat = nullptr;
 							myTarget = Focus{};
 
-							if (const auto lastId = brain.damage_ledger.LastHitId(); lastId != 0)
+							if (const auto lastId = brain.damage_ledger.LastHitId(); lastId != 0 and lastId != monster->getID())
 							{
 								if (const auto lastAttacker = g_game.getCreatureByID(lastId); lastAttacker and monster->canSee(lastAttacker))
 								{
@@ -3035,8 +3281,12 @@ namespace BlackTek::MonsterAi
 						{
 							const bool allowOffenseWhileFleeing = canFight and temperament != Temperament::Passive and temperament != Temperament::Skittish and monster->canTarget(threat);
 							const bool underAttack = passiveProvoked or gotHit or not brain.damage_ledger.Empty() or not provokedIds.empty();
+							const CreaturePtr nextAttacked = allowOffenseWhileFleeing ? threat : nullptr;
 							SyncView(threat->getID(), true, false);
-							monster->setAttackedCreature(allowOffenseWhileFleeing ? threat : nullptr);
+
+							if (monster->getAttackedCreature() != nextAttacked)
+								monster->applyResolvedTarget(nextAttacked);
+
 							brain.UpdateRoles(g_registry, allowOffenseWhileFleeing ? threat->getID() : 0, true, true, underAttack);
 
 							if (monster->getStepSpeed() > 0)
@@ -3082,6 +3332,12 @@ namespace BlackTek::MonsterAi
 					{
 						state = ThinkState::Pursuing;
 					}
+					else if (fledFromLowHealth and not FleesAtCurrentHealth(*monster))
+					{
+						corneredRetaliation = false;
+						lastEvadePosition = Position{};
+						state = ThinkState::Searching;
+					}
 					else
 					{
 						std::vector<ThreatWeight> evadeThreats;
@@ -3100,8 +3356,11 @@ namespace BlackTek::MonsterAi
 							myTarget = Focus{ .creature_id = primaryThreat->getID() };
 							const bool allowOffenseWhileFleeing = canFight and temperament != Temperament::Passive and temperament != Temperament::Skittish and monster->canTarget(primaryThreat);
 							const bool underAttack = passiveProvoked or gotHit or not brain.damage_ledger.Empty() or not provokedIds.empty();
+							const CreaturePtr nextAttacked = allowOffenseWhileFleeing ? primaryThreat : nullptr;
 							SyncView(primaryThreat->getID(), true, false);
-							monster->setAttackedCreature(allowOffenseWhileFleeing ? primaryThreat : nullptr);
+
+							if (monster->getAttackedCreature() != nextAttacked)
+								monster->applyResolvedTarget(nextAttacked);
 							brain.UpdateRoles(g_registry, allowOffenseWhileFleeing ? primaryThreat->getID() : 0, true, true, underAttack);
 
 							if (monster->getStepSpeed() > 0)
@@ -3157,11 +3416,11 @@ namespace BlackTek::MonsterAi
 						myTarget = Focus{};
 						targets.clear();
 						monster->ignoreFieldDamage = false;
-						monster->setAttackedCreature(nullptr);
+						monster->applyResolvedTarget(nullptr);
 						SyncView(0, false, false);
 						state = ThinkState::Searching;
 					}
-					else if (not challenged and not corneredRetaliation and not monster->isSummon() and monster->hasFlag(Monster::Flag::FleeOnLowHealth) and monster->getHealth() <= data->run_away_health)
+					else if (not challenged and not corneredRetaliation and FleesAtCurrentHealth(*monster))
 					{
 						monster->ignoreFieldDamage = false;
 						EnterFleeState(*monster);
@@ -3170,19 +3429,22 @@ namespace BlackTek::MonsterAi
 					else
 					{
 						// Incorporate newly appeared or attacking creatures.
-						if (canFight and gotAppear and eventSourceId != 0)
+						if (canFight and not isPlayerSummon)
 						{
-							if (const auto newcomer = g_game.getCreatureByID(eventSourceId);
-								newcomer and monster->isOpponent(newcomer) and ValidCombatTarget(*monster, newcomer, challenged) and CanEngageByTemperament(*monster, newcomer, false, challenged))
+							for (const uint32_t newcomerId : newcomerIds)
 							{
-								targets.push_back(BuildFocus(activePriority, *monster, *newcomer, brain.damage_ledger));
+								if (const auto newcomer = g_game.getCreatureByID(newcomerId);
+									newcomer and monster->isOpponent(newcomer) and ValidCombatTarget(*monster, newcomer, challenged, now) and CanEngageByTemperament(*monster, newcomer, false, challenged))
+								{
+									targets.push_back(BuildFocus(activePriority, *monster, *newcomer, brain.damage_ledger));
+								}
 							}
 						}
 
-						if (canFight and (gotAttacked or gotAllyDistress) and eventAttackerId != 0)
+						if (canFight and not isPlayerSummon and (gotAttacked or gotAllyDistress) and eventAttackerId != 0)
 						{
 							if (const auto attacker = g_game.getCreatureByID(eventAttackerId);
-								attacker and ValidCombatTarget(*monster, attacker, challenged) and CanEngageByTemperament(*monster, attacker, true, challenged))
+								attacker and ValidCombatTarget(*monster, attacker, challenged, now) and CanEngageByTemperament(*monster, attacker, true, challenged))
 							{
 								const Focus f = BuildFocus(activePriority, *monster, *attacker, brain.damage_ledger);
 								targets.push_back(f);
@@ -3193,18 +3455,21 @@ namespace BlackTek::MonsterAi
 						}
 
 						// Periodic changeTarget re-evaluation: pick strictly by target priority.
-						if (canFight and not challenged and data->change_target_speed > 0 and data->change_target_chance > 0 and (now - lastTargetChangeMs) >= static_cast<int64_t>(data->change_target_speed))
+						const bool forceRetarget = std::exchange(brain.force_retarget, false);
+						const bool retargetDue = data->change_target_speed > 0 and data->change_target_chance > 0 and (now - lastTargetChangeMs) >= static_cast<int64_t>(data->change_target_speed);
+
+						if (canFight and not isPlayerSummon and not challenged and (forceRetarget or retargetDue))
 						{
 							lastTargetChangeMs = now;
 
-							if (monster->getRng().RollPercent(static_cast<uint32_t>(data->change_target_chance)))
+							if (forceRetarget or monster->getRng().RollPercent(static_cast<uint32_t>(data->change_target_chance)))
 							{
 								auto spectators = g_game.map.fetchSpectators(myPos);
 								Targets refreshed;
 
 								for (const auto& candidate : spectators)
 								{
-									if (candidate.get() != monster.get() and monster->isOpponent(candidate) and ValidCombatTarget(*monster, candidate, false) and CanEngageByTemperament(*monster, candidate, false, false))
+									if (candidate.get() != monster.get() and monster->isOpponent(candidate) and ValidCombatTarget(*monster, candidate, false, now) and CanEngageByTemperament(*monster, candidate, false, false))
 									{
 										refreshed.push_back(BuildFocus(activePriority, *monster, *candidate, brain.damage_ledger));
 									}
@@ -3227,7 +3492,7 @@ namespace BlackTek::MonsterAi
 
 						if (challenged)
 						{
-							if (const auto ch = g_game.getCreatureByID(challengerId); ch and ValidCombatTarget(*monster, ch, true))
+							if (const auto ch = g_game.getCreatureByID(challengerId); ch and ValidCombatTarget(*monster, ch, true, now))
 								combatTarget = ch;
 
 							else
@@ -3250,20 +3515,23 @@ namespace BlackTek::MonsterAi
 							}
 						}
 
+						if (not combatTarget)
+							combatTarget = ResolveExplicitTarget(*monster, challenged, now);
+
 						if (not combatTarget and canFight and temperament == Temperament::Hive and not brain.view.is_alpha and brain.view.alpha_id != 0)
 						{
 							if (const BehaviourView* alphaView = g_registry.View(brain.view.alpha_id); alphaView and alphaView->target_id != 0)
 							{
-								if (const auto alphaTarget = g_game.getCreatureByID(alphaView->target_id); alphaTarget and ValidCombatTarget(*monster, alphaTarget, false))
+								if (const auto alphaTarget = g_game.getCreatureByID(alphaView->target_id); alphaTarget and ValidCombatTarget(*monster, alphaTarget, false, now))
 									combatTarget = alphaTarget;
 							}
 						}
 
-						if ((canFight or (corneredRetaliation and monster->hasFlag(Monster::Flag::KillsToSurvive))) and not combatTarget)
+						if ((canFight or (corneredRetaliation and monster->hasFlag(Monster::Flag::KillsToSurvive))) and not isPlayerSummon and not combatTarget)
 						{
 							if (myTarget)
 							{
-								if (const auto cand = g_game.getCreatureByID(myTarget.creature_id); cand and ValidCombatTarget(*monster, cand, false) and CanEngageByTemperament(*monster, cand, false, false))
+								if (const auto cand = g_game.getCreatureByID(myTarget.creature_id); cand and ValidCombatTarget(*monster, cand, false, now) and CanEngageByTemperament(*monster, cand, false, false))
 									combatTarget = cand;
 
 								else
@@ -3277,7 +3545,7 @@ namespace BlackTek::MonsterAi
 								if (not next)
 									break;
 
-								if (const auto cand = g_game.getCreatureByID(next->creature_id); cand and ValidCombatTarget(*monster, cand, false) and CanEngageByTemperament(*monster, cand, false, false))
+								if (const auto cand = g_game.getCreatureByID(next->creature_id); cand and ValidCombatTarget(*monster, cand, false, now) and CanEngageByTemperament(*monster, cand, false, false))
 								{
 									myTarget = *next;
 									combatTarget = cand;
@@ -3336,7 +3604,7 @@ namespace BlackTek::MonsterAi
 								monster->targetProximityDistance = static_cast<int32_t>(dist);
 
 								if (monster->getAttackedCreature() != combatTarget)
-									monster->setAttackedCreature(combatTarget);
+									monster->applyResolvedTarget(combatTarget);
 
 								SyncView(combatTarget->getID(), false, challenged);
 								brain.UpdateRoles(g_registry, combatTarget->getID(), true, true, true);
@@ -3356,7 +3624,7 @@ namespace BlackTek::MonsterAi
 								lastBroadcastAlphaTargetId = 0;
 
 								if (monster->getAttackedCreature())
-									monster->setAttackedCreature(nullptr);
+									monster->applyResolvedTarget(nullptr);
 
 								// Check external follow intent, summon master, or Hive Alpha following.
 								if (brain.follow_intent_id != 0)
@@ -3382,7 +3650,7 @@ namespace BlackTek::MonsterAi
 									}
 									else
 									{
-										RefreshHiveAlpha(*monster);
+										RefreshHiveAlpha(*monster, false);
 									}
 								}
 
@@ -3463,9 +3731,11 @@ namespace BlackTek::MonsterAi
 
 											if (not monster->canUseAttack(myPos, combatTarget))
 											{
+												borderDroppedTargetId = combatTarget->getID();
+												borderDropExpiresMs = now + 5000;
 												myTarget = Focus{};
 												targets.clear();
-												monster->setAttackedCreature(nullptr);
+												monster->applyResolvedTarget(nullptr);
 												brain.walk_to_spawn_intent = true;
 												state = ThinkState::Navigating;
 												droppedAtTerritoryBorder = true;
@@ -3614,7 +3884,7 @@ namespace BlackTek::MonsterAi
 				{
 					monster->ignoreFieldDamage = false;
 					SyncView(0, false, false);
-					monster->setAttackedCreature(nullptr);
+					monster->applyResolvedTarget(nullptr);
 					brain.UpdateRoles(g_registry, 0, true, true, false);
 
 					if (hasActiveChallenge or gotAttacked or gotAllyDistress or gotAppear or gotAllegiance)
@@ -3634,10 +3904,15 @@ namespace BlackTek::MonsterAi
 
 						for (const auto& c : spectators)
 						{
-							if (c.get() != monster.get() and (c->getPlayer() or monster->isOpponent(c)))
+							if (c.get() != monster.get() and monster->canSee(c))
 							{
-								anyPlayerOrOpponent = true;
-								break;
+								const auto player = c->getPlayer();
+
+								if ((player and not player->hasFlag(PlayerFlag_IgnoredByMonsters)) or monster->isOpponent(c))
+								{
+									anyPlayerOrOpponent = true;
+									break;
+								}
 							}
 						}
 
@@ -3672,7 +3947,7 @@ namespace BlackTek::MonsterAi
 				{
 					monster->ignoreFieldDamage = false;
 					SyncView(0, false, false);
-					monster->setAttackedCreature(nullptr);
+					monster->applyResolvedTarget(nullptr);
 					brain.UpdateRoles(g_registry, 0, true, true, false);
 
 					const bool homeBoundReturn = monster->hasFlag(Monster::Flag::IsHomeBound) and not monster->isSummon();
@@ -3760,9 +4035,28 @@ namespace BlackTek::MonsterAi
 					if (previousState != ThinkState::Idle)
 						EnterIdle(*monster);
 
+					const bool hasDamagingOwnedCondition = std::ranges::any_of(monster->getConditions(), [](const ConditionHandle& condition)
+					{
+						if (not condition)
+							return false;
+
+						const int32_t owner = condition->getParam(CONDITION_PARAM_OWNER);
+						return owner != 0 and owner != std::numeric_limits<int32_t>::max();
+					});
+
+					if (not hasDamagingOwnedCondition)
+						brain.damage_ledger.Clear();
+
 					waitTimeoutMs = monster->getConditions().empty() ? 0 : 1000;
+
+					if (walkToSpawnRetryAfterMs > now)
+					{
+						const auto retryTimeoutMs = static_cast<uint32_t>(walkToSpawnRetryAfterMs - now);
+						waitTimeoutMs = waitTimeoutMs == 0 ? retryTimeoutMs : std::min(waitTimeoutMs, retryTimeoutMs);
+					}
 				}
 
+				vitalsDormant = (state == ThinkState::Idle or forceIndefinitePark) and monster->getConditions().empty();
 				previousState = state;
 			}
 
@@ -3774,7 +4068,7 @@ namespace BlackTek::MonsterAi
 				transitionsThisResume = 0;
 				co_await WaitPathAwaiter{ g_registry, brain, pathWaitAttacking, 250 };
 			}
-			else if (state == ThinkState::Idle or waitTimeoutMs > 0)
+			else if (forceIndefinitePark or state == ThinkState::Idle or waitTimeoutMs > 0)
 			{
 				transitionsThisResume = 0;
 				co_await WaitTreeAwaiter{ g_registry, brain, waitTimeoutMs };
@@ -3897,6 +4191,137 @@ bool Monster::isPlayingDead() const noexcept
 	return false;
 }
 
+bool Monster::setAttackedCreature(const CreaturePtr& creature)
+{
+	const bool result = Creature::setAttackedCreature(creature);
+
+	if (auto* brain = BlackTek::MonsterAi::g_registry.Find(getID()))
+	{
+		brain->explicit_target_id = result and creature ? creature->getID() : 0;
+		BlackTek::MonsterAi::g_registry.Notify(getID(), Trigger::MasterTarget, brain->explicit_target_id);
+	}
+
+	return result;
+}
+
+void Monster::applyResolvedTarget(const CreaturePtr& creature)
+{
+	Creature::setAttackedCreature(creature);
+}
+
+bool Monster::isIdle() const noexcept
+{
+	if (const auto* view = BlackTek::MonsterAi::g_registry.View(getID()))
+		return view->state == ThinkState::Idle;
+
+	return true;
+}
+
+void Monster::setIdle(const bool idle) noexcept
+{
+	auto* brain = BlackTek::MonsterAi::g_registry.Find(getID());
+
+	if (not brain)
+		return;
+
+	brain->force_idle = idle;
+
+	if (idle)
+		brain->explicit_target_id = 0;
+
+	BlackTek::MonsterAi::g_registry.Notify(getID(), idle ? Trigger::Idle : Trigger::Activate);
+}
+
+bool Monster::selectTarget(const CreaturePtr& creature)
+{
+	if (not creature or creature.get() == this or not canTarget(creature))
+		return false;
+
+	return setAttackedCreature(creature);
+}
+
+bool Monster::removeTarget(const CreaturePtr& creature) noexcept
+{
+	if (not creature)
+		return false;
+
+	auto* brain = BlackTek::MonsterAi::g_registry.Find(getID());
+
+	if (not brain or brain->explicit_target_id != creature->getID())
+		return false;
+
+	brain->explicit_target_id = 0;
+
+	if (getAttackedCreature() == creature)
+		applyResolvedTarget(nullptr);
+
+	return true;
+}
+
+void Monster::searchTarget() noexcept
+{
+	auto* brain = BlackTek::MonsterAi::g_registry.Find(getID());
+
+	if (not brain)
+		return;
+
+	brain->explicit_target_id = 0;
+	brain->force_retarget = true;
+	BlackTek::MonsterAi::g_registry.Notify(getID(), Trigger::Activate);
+}
+
+std::vector<CreaturePtr> Monster::getTargetList() const
+{
+	std::vector<CreaturePtr> result;
+	const auto* view = BlackTek::MonsterAi::g_registry.View(getID());
+
+	if (not view or not view->targets)
+		return result;
+
+	result.reserve(view->targets->size() + 1);
+
+	if (const auto current = g_game.getCreatureByID(view->target_id))
+		result.push_back(current);
+
+	for (const auto& focus : *view->targets)
+	{
+		if (const auto creature = g_game.getCreatureByID(focus.creature_id); creature and focus.creature_id != view->target_id)
+			result.push_back(creature);
+	}
+
+	return result;
+}
+
+std::size_t Monster::getTargetCount() const noexcept
+{
+	return getTargetList().size();
+}
+
+std::vector<CreaturePtr> Monster::getFriendList() const
+{
+	std::vector<CreaturePtr> result;
+	const auto* view = BlackTek::MonsterAi::g_registry.View(getID());
+
+	if (not view or not view->friends)
+		return result;
+
+	result.reserve(view->friends->size());
+
+	for (const auto& focus : *view->friends)
+	{
+		if (const auto creature = g_game.getCreatureByID(focus.creature_id))
+			result.push_back(creature);
+	}
+
+	return result;
+}
+
+std::size_t Monster::getFriendCount() const noexcept
+{
+	const auto* view = BlackTek::MonsterAi::g_registry.View(getID());
+	return view and view->friends ? view->friends->size() : 0;
+}
+
 Monster::~Monster() = default;
 
 void Monster::addList()
@@ -3978,7 +4403,8 @@ bool Monster::canSee(const CreaturePtr& creature) const
 
 bool Monster::canSee(const Position& pos) const
 {
-	return canSee(pos, mType->info.vision.vision_range);
+	const uint8_t effectivePursuitRange = std::max(mType->info.vision.vision_range, mType->info.vision.pursuit_range);
+	return canSee(pos, effectivePursuitRange);
 }
 
 bool Monster::canSee(const Position& pos, const uint8_t range) const noexcept
@@ -4047,6 +4473,18 @@ void Monster::onAttacked()
 {
 	Creature::onAttacked();
 	BlackTek::MonsterAi::g_registry.Notify(getID(), Trigger::Attacked);
+}
+
+void Monster::onAddCondition(const ConditionType_t type)
+{
+	Creature::onAddCondition(type);
+	BlackTek::MonsterAi::g_registry.Notify(getID(), Trigger::ConditionAdded);
+}
+
+void Monster::onPlacedCreature()
+{
+	if (spawnZoneId == 0)
+		masterPos = getPosition();
 }
 
 void Monster::onCreatureAppear(const CreaturePtr& creature, const bool isLogin, const std::optional<std::span<const CreaturePtr>>)
@@ -4148,9 +4586,13 @@ void Monster::onCreatureMove(const CreaturePtr& creature, const TilePtr& newTile
 			else
 				BlackTek::MonsterAi::g_registry.Notify(getID(), Trigger::Disappear, creature->getID());
 		}
-		else if (canSee(newPos, mType->info.vision.vision_range) and canSeeCreature(creature) and isOpponent(creature))
+		else if (const uint8_t visionRange = mType->info.vision.vision_range;
+			canSee(newPos, visionRange) and canSeeCreature(creature) and isOpponent(creature))
 		{
-			BlackTek::MonsterAi::g_registry.Notify(getID(), Trigger::Appear, creature->getID(), newPos);
+			const bool dormant = not view or view->state == ThinkState::Idle or view->state == ThinkState::Wandering;
+
+			if (dormant or (not canSee(oldPos, visionRange) and not view->HasTarget(creature->getID())))
+				BlackTek::MonsterAi::g_registry.Notify(getID(), Trigger::Appear, creature->getID(), newPos);
 		}
 	}
 
@@ -4345,7 +4787,10 @@ bool Monster::hasSightTo(const Position& fromPos, const Position& toPos)
 
 bool Monster::canUseAttack(const Position& pos, const CreatureConstPtr& target) const
 {
-	if (not isHostile())
+	if (not target)
+		return false;
+
+	if (not isHostile() and not isSummon())
 	{
 		const auto* view = BlackTek::MonsterAi::g_registry.View(getID());
 
@@ -4527,24 +4972,8 @@ bool Monster::chooseEvadeStep(const Position& lastEvadePos, const std::vector<Bl
 	const bool mustAvoidHazards = hasFlag(Flag::AvoidsFieldHazards) and not hasFlag(Flag::WalksThroughFields) and not ignoreFieldDamage;
 	const std::array<uint8_t, 8> order = makeNeighborOrder();
 
-	int64_t bestScore = std::numeric_limits<int64_t>::min();
-	int bestIndex = -1;
-
-	for (const uint8_t index : order)
+	const auto ScoreAgainstThreats = [&](const Position& candPos) -> int64_t
 	{
-		if (is_corner_step[index] and not canTurnCorners)
-			continue;
-
-		const Direction candDir = neighbor_direction[index];
-
-		if (not canWalkTo(myPos, candDir))
-			continue;
-
-		const Position candPos = myPos + nearest_neighbor[index];
-
-		if (mustAvoidHazards and isHazardousTile(candPos))
-			continue;
-
 		int64_t score = 0;
 
 		for (const auto& threat : threats)
@@ -4568,6 +4997,30 @@ bool Monster::chooseEvadeStep(const Position& lastEvadePos, const std::vector<Bl
 			if (threat.id == primaryThreatId and not g_game.isSightClear(candPos, threat.pos, true))
 				score += 45;
 		}
+
+		return score;
+	};
+
+	const int64_t stillScore = ScoreAgainstThreats(myPos);
+	int64_t bestScore = std::numeric_limits<int64_t>::min();
+	int bestIndex = -1;
+
+	for (const uint8_t index : order)
+	{
+		if (is_corner_step[index] and not canTurnCorners)
+			continue;
+
+		const Direction candDir = neighbor_direction[index];
+
+		if (not canWalkTo(myPos, candDir))
+			continue;
+
+		const Position candPos = myPos + nearest_neighbor[index];
+
+		if (mustAvoidHazards and isHazardousTile(candPos))
+			continue;
+
+		int64_t score = ScoreAgainstThreats(candPos);
 
 		// Anti-corner mobility bonus: prefer tiles with more open exits.
 		int32_t openExits = 0;
@@ -4598,7 +5051,7 @@ bool Monster::chooseEvadeStep(const Position& lastEvadePos, const std::vector<Bl
 		}
 	}
 
-	if (bestIndex < 0)
+	if (bestIndex < 0 or bestScore <= stillScore)
 		return false;
 
 	direction = neighbor_direction[bestIndex];
@@ -4786,10 +5239,6 @@ void Monster::fleeFromTarget(const Position& targetPosition, Direction& directio
 
 bool Monster::followTargetFromDistance(const Position& targetPosition, Direction& direction) noexcept
 {
-	using BlackTek::MonsterAi::BaseCast;
-	using BlackTek::MonsterAi::ChaseMap;
-	using BlackTek::MonsterAi::DirectionSlot;
-
 	direction = DIRECTION_NONE;
 	const Position& monsterPosition = getPosition();
 	const int32_t distance = std::max<int32_t>(Position::getDistanceX(monsterPosition, targetPosition), Position::getDistanceY(monsterPosition, targetPosition));
@@ -4800,75 +5249,8 @@ bool Monster::followTargetFromDistance(const Position& targetPosition, Direction
 	if (distance == mType->info.targetDistance)
 		return true;
 
-	if (distance < mType->info.targetDistance)
-	{
-		fleeFromTarget(targetPosition, direction);
-		return true;
-	}
-
-	const auto offsetX = Position::getOffsetX(monsterPosition, targetPosition);
-	const auto offsetY = Position::getOffsetY(monsterPosition, targetPosition);
-	const auto targetDirection = BlackTek::MonsterAi::GetTargetDirection(offsetX, offsetY);
-
-	if ((offsetX == 0 and offsetY == 0) or targetDirection == DIRECTION_NONE)
-		return getRandomStep(monsterPosition, direction);
-
-	const auto& chaseList = ChaseMap[targetDirection];
-	const bool diagonal = (offsetX != 0) and (offsetY != 0);
-	const bool chance = rng.RollBit();
-
-	constexpr auto First = BaseCast(DirectionSlot::First);
-	constexpr auto Second = BaseCast(DirectionSlot::Second);
-	constexpr auto Third = BaseCast(DirectionSlot::Third);
-
-	if (not diagonal)
-	{
-		if (canWalkTo(monsterPosition, chaseList[First]))
-		{
-			direction = chaseList[First];
-			return true;
-		}
-
-		const auto secondaryOne = chance ? chaseList[Second] : chaseList[Third];
-		const auto secondaryTwo = chance ? chaseList[Third] : chaseList[Second];
-
-		if (canWalkTo(monsterPosition, secondaryOne))
-		{
-			direction = secondaryOne;
-			return true;
-		}
-
-		if (canWalkTo(monsterPosition, secondaryTwo))
-		{
-			direction = secondaryTwo;
-			return true;
-		}
-
-		return false;
-	}
-
-	const auto primaryOne = chance ? chaseList[Second] : chaseList[First];
-	const auto primaryTwo = chance ? chaseList[First] : chaseList[Second];
-
-	if (canWalkTo(monsterPosition, primaryOne))
-	{
-		direction = primaryOne;
-		return true;
-	}
-
-	if (canWalkTo(monsterPosition, primaryTwo))
-	{
-		direction = primaryTwo;
-		return true;
-	}
-
-	if (canWalkTo(monsterPosition, chaseList[Third]))
-	{
-		direction = chaseList[Third];
-		return true;
-	}
-
-	return false;
+	fleeFromTarget(targetPosition, direction);
+	return true;
 }
 
 bool Monster::pushItem(const ItemPtr& item)
@@ -5111,7 +5493,7 @@ void Monster::populateLoot()
 	const uint16_t cap = static_cast<uint16_t>(std::clamp<std::size_t>(mType->info.lootItems.size() * 2, 16, 128));
 	auto holding = std::make_shared<ItemContainer>(cap);
 
-	for (const auto& lootBlock : mType->info.lootItems)
+	for (const auto& lootBlock : mType->info.lootItems | std::views::reverse)
 		populateLootItem(holding, lootBlock, lootRate);
 
 	if (not holding->empty())
@@ -5122,6 +5504,12 @@ void Monster::ensureLootPopulated()
 {
 	if (not loot_populated)
 		populateLoot();
+}
+
+void Monster::discardPopulatedLoot() noexcept
+{
+	loot_populated = true;
+	loot_container.reset();
 }
 
 void Monster::death(const CreaturePtr&)
@@ -5222,7 +5610,7 @@ void Monster::death(const CreaturePtr&)
 		}
 	}
 
-	setAttackedCreature(nullptr);
+	applyResolvedTarget(nullptr);
 
 	auto activeSummons = std::exchange(summons, {});
 
@@ -5312,7 +5700,7 @@ void Monster::updateLookDirection()
 
 void Monster::dropLoot(const ContainerPtr& corpse, const CreaturePtr&)
 {
-	if (Zones::ZoneManager::HasWorldFlag(getPosition(), Zones::ZoneFlag::NoDrop))
+	if (Zones::ZoneManager::HasWorldFlag(getTile(), Zones::ZoneFlag::NoDrop))
 	{
 		loot_container.reset();
 		return;
@@ -5340,8 +5728,6 @@ void Monster::dropLoot(const ContainerPtr& corpse, const CreaturePtr&)
 
 		if (loot_container)
 		{
-			// Transfer pre-rolled items forward: populateLootItem used addItemSilently (push_front),
-			// so calling addItemSilently forward restores exact original loot order and preserves nested bag weights.
 			for (const auto& item : loot_container->getItemList())
 			{
 				if (corpse->size() >= corpse->capacity())
@@ -5372,6 +5758,9 @@ void Monster::drainHealth(const CreaturePtr& attacker, const int32_t damage)
 
 	if (isInvisible())
 		removeCondition(CONDITION_INVISIBLE);
+
+	if (damage > 0)
+		ensureLootPopulated();
 
 	// Non-zero hits reach drainHealth (blocked 0-damage hits are notified in blockHit).
 	if (damage > 0 and attacker and attacker.get() != this)
@@ -5409,15 +5798,8 @@ void Monster::getPathSearchParams(const CreatureConstPtr& creature, FindPathPara
 		}
 		else
 		{
-			fpp.fullPathSearch = not canUseAttack(getPosition(), creature);
+			fpp.fullPathSearch = not creature or not canUseAttack(getPosition(), creature);
 		}
-	}
-	else if (isFleeing())
-	{
-		fpp.maxTargetDist = Map::maxViewportX;
-		fpp.clearSight = false;
-		fpp.keepDistance = true;
-		fpp.fullPathSearch = false;
 	}
 	else if (mType->info.targetDistance <= 1)
 	{
@@ -5426,7 +5808,7 @@ void Monster::getPathSearchParams(const CreatureConstPtr& creature, FindPathPara
 	}
 	else
 	{
-		fpp.fullPathSearch = not canUseAttack(getPosition(), creature);
+		fpp.fullPathSearch = not creature or not canUseAttack(getPosition(), creature);
 	}
 }
 
@@ -5482,7 +5864,7 @@ CreatureType_t Monster::getType(CreaturePtr caller) const
 			if (const auto* callerView = BlackTek::MonsterAi::g_registry.View(caller->getID()); callerView and callerView->HasFriend(owner->getID()))
 				return CREATURETYPE_SUMMON_MONSTER_FRIEND;
 
-			return CREATURETYPE_SUMMON_MONSTER_FRIEND;
+			return CREATURETYPE_SUMMON_OTHER;
 		}
 
 		return CREATURETYPE_SUMMON_OTHER;

@@ -45,6 +45,7 @@ monster.attacks = {
         target = true,
         duration = 4000,
         effect = CONST_ME_MAGIC_BLUE,
+        monster = "Sheep",
     },
 }
 monster.defenses = {
@@ -64,6 +65,7 @@ monster.defenses = {
         chance = 50,
         duration = 3000,
         effect = CONST_ME_MAGIC_BLUE,
+        monster = "Werewolf",
     },
 }
 monster.elements = {

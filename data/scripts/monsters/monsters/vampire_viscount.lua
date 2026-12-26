@@ -64,6 +64,7 @@ monster.defenses = {
         interval = 2000,
         chance = 10,
         duration = 4000,
+        monster = "Vicious Manbat",
     },
     {
         name = "speed",

@@ -54,6 +54,7 @@ monster.defenses = {
         chance = 40,
         duration = 3000,
         effect = CONST_ME_MAGIC_BLUE,
+        monster = "Energy Overlord",
     },
     {
         name = "outfit",
@@ -61,6 +62,7 @@ monster.defenses = {
         chance = 40,
         duration = 3000,
         effect = CONST_ME_MAGIC_BLUE,
+        monster = "Fire Overlord",
     },
     {
         name = "outfit",
@@ -68,6 +70,7 @@ monster.defenses = {
         chance = 40,
         duration = 3000,
         effect = CONST_ME_MAGIC_BLUE,
+        monster = "Earth Overlord",
     },
     {
         name = "outfit",
@@ -75,6 +78,7 @@ monster.defenses = {
         chance = 40,
         duration = 3000,
         effect = CONST_ME_MAGIC_BLUE,
+        monster = "Ice Overlord",
     },
 }
 monster.elements = {

@@ -87,24 +87,24 @@ namespace BlackTek::LuaMonster
 		return value;
 	}
 
-	[[nodiscard]] inline Outfit_t ReadOutfit(lua_State* L, const int32_t index)
+	struct OutfitSource
+	{
+		Outfit_t	outfit = {};
+		std::string	monster_name;
+	};
+
+	[[nodiscard]] inline OutfitSource ReadOutfit(lua_State* L, const int32_t index)
 	{
 		if (lua_istable(L, index))
-			return LuaScriptInterface::getOutfit(L, index);
-
-		Outfit_t outfit = {};
+			return { .outfit = LuaScriptInterface::getOutfit(L, index) };
 
 		if (lua_type(L, index) == LUA_TNUMBER)
-		{
-			outfit.lookTypeEx = LuaScriptInterface::getNumber<uint16_t>(L, index);
-		}
-		else if (lua_type(L, index) == LUA_TSTRING)
-		{
-			if (const MonsterType* monsterType = g_monsters.getMonsterType(LuaScriptInterface::getString(L, index)))
-				outfit = monsterType->info.outfit;
-		}
+			return { .outfit = Outfit_t{ .lookTypeEx = LuaScriptInterface::getNumber<uint16_t>(L, index) } };
 
-		return outfit;
+		if (lua_type(L, index) == LUA_TSTRING)
+			return { .monster_name = LuaScriptInterface::getString(L, index) };
+
+		return {};
 	}
 
 	[[nodiscard]] inline MonsterType::ConditionData ConditionFromTable(lua_State* L, const int32_t table, const std::string_view forcedKind = {})
@@ -156,13 +156,14 @@ namespace BlackTek::LuaMonster
 		if (kind == "outfit")
 		{
 			lua_getfield(L, table, "outfit");
-			const Outfit_t outfit = ReadOutfit(L, lua_gettop(L));
+			const OutfitSource source = ReadOutfit(L, lua_gettop(L));
 			lua_pop(L, 1);
 
 			return MonsterType::OutfitCondition
 			{
-				.outfit		= outfit,
-				.duration	= FieldOr<int32_t>(L, table, "duration", 0)
+				.outfit			= source.outfit,
+				.duration		= FieldOr<int32_t>(L, table, "duration", 0),
+				.monster_name	= source.monster_name
 			};
 		}
 
@@ -243,11 +244,9 @@ namespace BlackTek::LuaMonster
 				return PushCondition(L, ConditionFromTable(L, 1, "outfit"));
 		}
 
-		return PushCondition(L, MonsterType::OutfitCondition
-		{
-			.outfit		= ReadOutfit(L, 1),
-			.duration	= ArgOr<int32_t>(L, 2, 0)
-		});
+		const OutfitSource source = ReadOutfit(L, 1);
+
+		return PushCondition(L, MonsterType::OutfitCondition{ .outfit = source.outfit, .duration = ArgOr<int32_t>(L, 2, 0), .monster_name = source.monster_name });
 	}
 
 	inline int NewDrunkCondition(lua_State* L)
@@ -407,22 +406,20 @@ namespace BlackTek::LuaMonster
 		return Accessor<Holder, &PushConditionOf<Holder>, &AssignCondition<Holder>>(L);
 	}
 
-	inline constexpr std::array<Binding<AbilityRef>, 13> AbilityBindings
-	{{
-		{ "damageType",	&AssignDamageType<AbilityRef, &AbilityRef::damage_type>	},
-		{ "minimum",	&AssignMember<AbilityRef, &AbilityRef::minimum>			},
-		{ "maximum",	&AssignMember<AbilityRef, &AbilityRef::maximum>			},
-		{ "interval",	&AssignMember<AbilityRef, &AbilityRef::interval>		},
-		{ "chance",		&AssignMember<AbilityRef, &AbilityRef::chance>			},
-		{ "range",		&AssignMember<AbilityRef, &AbilityRef::range>			},
-		{ "radius",		&AssignMember<AbilityRef, &AbilityRef::radius>			},
-		{ "length",		&AssignMember<AbilityRef, &AbilityRef::length>			},
-		{ "spread",		&AssignMember<AbilityRef, &AbilityRef::spread>			},
-		{ "effect",		&AssignMember<AbilityRef, &AbilityRef::impact_effect>	},
-		{ "shootEffect",&AssignMember<AbilityRef, &AbilityRef::shoot_effect>	},
-		{ "needsTarget",&AssignMember<AbilityRef, &AbilityRef::needs_target>	},
-		{ "condition",	&AssignCondition<AbilityRef>							}
-	}};
+	inline constexpr std::array<Binding<AbilityRef>, 14> AbilityBindings{ { { "damageType", &AssignDamageType<AbilityRef, &AbilityRef::damage_type> },
+		{ "minimum", &AssignMember<AbilityRef, &AbilityRef::minimum> },
+		{ "maximum", &AssignMember<AbilityRef, &AbilityRef::maximum> },
+		{ "interval", &AssignMember<AbilityRef, &AbilityRef::interval> },
+		{ "chance", &AssignMember<AbilityRef, &AbilityRef::chance> },
+		{ "range", &AssignMember<AbilityRef, &AbilityRef::range> },
+		{ "radius", &AssignMember<AbilityRef, &AbilityRef::radius> },
+		{ "length", &AssignMember<AbilityRef, &AbilityRef::length> },
+		{ "spread", &AssignMember<AbilityRef, &AbilityRef::spread> },
+		{ "effect", &AssignMember<AbilityRef, &AbilityRef::impact_effect> },
+		{ "shootEffect", &AssignMember<AbilityRef, &AbilityRef::shoot_effect> },
+		{ "needsTarget", &AssignMember<AbilityRef, &AbilityRef::needs_target> },
+		{ "melee", &AssignMember<AbilityRef, &AbilityRef::is_melee> },
+		{ "condition", &AssignCondition<AbilityRef> } } };
 
 	inline constexpr std::array<Binding<FieldRef>, 10> FieldBindings
 	{{

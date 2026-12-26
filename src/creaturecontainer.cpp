@@ -133,24 +133,24 @@ std::optional<ReturnValue> CreatureContainer::checkEntryRestrictions(uint32_t fl
     if (hasBitSet(FLAG_NOLIMIT, flags))
         return RETURNVALUE_NOERROR;
 
-    if (Zones::ZoneManager::HasWorldFlag(tile->getPosition(), Zones::ZoneFlag::NoWalk))
-        return RETURNVALUE_NOTPOSSIBLE;
+	if (Zones::ZoneManager::HasWorldFlag(*tile, Zones::ZoneFlag::NoWalk))
+		return RETURNVALUE_NOTPOSSIBLE;
 
-    if (hasBitSet(FLAG_PATHFINDING, flags))
-    {
-        if (tile->hasFlag(TILESTATE_FLOORCHANGE | TILESTATE_TELEPORT))
-            return RETURNVALUE_NOTPOSSIBLE;
+	if (hasBitSet(FLAG_PATHFINDING, flags))
+	{
+		if (tile->hasFlag(TILESTATE_FLOORCHANGE | TILESTATE_TELEPORT))
+			return RETURNVALUE_NOTPOSSIBLE;
 
-        if (Zones::ZoneManager::HasWorldFlag(tile->getPosition(), Zones::ZoneFlag::NoPathfinding))
-            return RETURNVALUE_NOTPOSSIBLE;
-    }
+		if (Zones::ZoneManager::HasWorldFlag(*tile, Zones::ZoneFlag::NoPathfinding))
+			return RETURNVALUE_NOTPOSSIBLE;
+	}
 
-    if (tile->getGround() == nullptr)
-        return RETURNVALUE_NOTPOSSIBLE;
+	if (tile->getGround() == nullptr)
+		return RETURNVALUE_NOTPOSSIBLE;
 
-    // If the FLAG_IGNOREBLOCKITEM bit isn't set we dont have to iterate every single item
-    if (not hasBitSet(FLAG_IGNOREBLOCKITEM, flags))
-    {
+	// If the FLAG_IGNOREBLOCKITEM bit isn't set we dont have to iterate every single item
+	if (not hasBitSet(FLAG_IGNOREBLOCKITEM, flags))
+	{
 		// Monster callers defer this to their own canPushItems()-aware check below.
 		if (not deferBlockSolidCheck and tile->hasFlag(TILESTATE_BLOCKSOLID))
 			return RETURNVALUE_NOTENOUGHROOM;
@@ -205,38 +205,38 @@ ReturnValue CreatureContainer::canEnter(const PlayerPtr& player, uint32_t flags)
     }
 
     // Player is trying to login to a "no logout" tile.
-    if (player->getTile() == nullptr and Zones::ZoneManager::HasWorldFlag(tile->getPosition(), Zones::ZoneFlag::NoLogout))
-        return RETURNVALUE_NOTPOSSIBLE;
+	if (player->getTile() == nullptr and Zones::ZoneManager::HasWorldFlag(*tile, Zones::ZoneFlag::NoLogout))
+		return RETURNVALUE_NOTPOSSIBLE;
 
-    // Player is pz'd, let do some checks.
-    const auto playerTile = player->getTile();
+	// Player is pz'd, let do some checks.
+	const auto playerTile = player->getTile();
 
-    if (playerTile and player->isPzLocked())
-    {
-        const bool playerInPvpZone = Zones::ZoneManager::HasWorldFlag(playerTile->getPosition(), Zones::ZoneFlag::Pvp);
-        const bool destInPvpZone   = Zones::ZoneManager::HasWorldFlag(tile->getPosition(), Zones::ZoneFlag::Pvp);
+	if (playerTile and player->isPzLocked())
+	{
+		const bool playerInPvpZone = Zones::ZoneManager::HasWorldFlag(*playerTile, Zones::ZoneFlag::Pvp);
+		const bool destInPvpZone = Zones::ZoneManager::HasWorldFlag(*tile, Zones::ZoneFlag::Pvp);
 
-        if (not playerInPvpZone)
-        {
-            if (destInPvpZone)
-                return RETURNVALUE_PLAYERISPZLOCKEDENTERPVPZONE;
-        }
-        else if (not destInPvpZone)
-        {
-            return RETURNVALUE_PLAYERISPZLOCKEDLEAVEPVPZONE;
-        }
+		if (not playerInPvpZone)
+		{
+			if (destInPvpZone)
+				return RETURNVALUE_PLAYERISPZLOCKEDENTERPVPZONE;
+		}
+		else if (not destInPvpZone)
+		{
+			return RETURNVALUE_PLAYERISPZLOCKEDLEAVEPVPZONE;
+		}
 
-        // player is trying to enter a non-pvp/protection zone while being pz-locked
-        const bool playerInNoPvpZone   = Zones::ZoneManager::HasWorldFlag(playerTile->getPosition(), Zones::ZoneFlag::NoPvp);
-        const bool destInNoPvpZone     = Zones::ZoneManager::HasWorldFlag(tile->getPosition(), Zones::ZoneFlag::NoPvp);
-        const bool playerInProtection  = Zones::ZoneManager::HasWorldFlag(playerTile->getPosition(), Zones::ZoneFlag::Protection);
-        const bool destInProtection    = Zones::ZoneManager::HasWorldFlag(tile->getPosition(), Zones::ZoneFlag::Protection);
+		// player is trying to enter a non-pvp/protection zone while being pz-locked
+		const bool playerInNoPvpZone = Zones::ZoneManager::HasWorldFlag(*playerTile, Zones::ZoneFlag::NoPvp);
+		const bool destInNoPvpZone = Zones::ZoneManager::HasWorldFlag(*tile, Zones::ZoneFlag::NoPvp);
+		const bool playerInProtection = Zones::ZoneManager::HasWorldFlag(*playerTile, Zones::ZoneFlag::Protection);
+		const bool destInProtection = Zones::ZoneManager::HasWorldFlag(*tile, Zones::ZoneFlag::Protection);
 
-        if ((not playerInNoPvpZone and destInNoPvpZone) or (not playerInProtection and destInProtection))
-            return RETURNVALUE_PLAYERISPZLOCKED;
-    }
+		if ((not playerInNoPvpZone and destInNoPvpZone) or (not playerInProtection and destInProtection))
+			return RETURNVALUE_PLAYERISPZLOCKED;
+	}
 
-    return RETURNVALUE_NOERROR;
+	return RETURNVALUE_NOERROR;
 }
 
 ReturnValue CreatureContainer::canEnter(const MonsterPtr& monster, uint32_t flags) const
@@ -248,23 +248,21 @@ ReturnValue CreatureContainer::canEnter(const MonsterPtr& monster, uint32_t flag
 
 	// Monsters
 	// Monsters cannot enter pz, jump floors, or step into teleports
-	if (tile->hasFlag(TILESTATE_FLOORCHANGE | TILESTATE_TELEPORT)
-        or Zones::ZoneManager::HasWorldFlag(tile->getPosition(), Zones::ZoneFlag::Protection)
-        or Zones::ZoneManager::HasWorldFlag(tile->getPosition(), Zones::ZoneFlag::NoMonsters))
-        return RETURNVALUE_NOTPOSSIBLE;
+	if (tile->hasFlag(TILESTATE_FLOORCHANGE | TILESTATE_TELEPORT) or Zones::ZoneManager::HasWorldFlag(*tile, Zones::ZoneFlag::Protection) or Zones::ZoneManager::HasWorldFlag(*tile, Zones::ZoneFlag::NoMonsters))
+		return RETURNVALUE_NOTPOSSIBLE;
 
-    if (tile->isHouseTile()) // should we hardcode these things? I don't think so.
-        return RETURNVALUE_NOTPOSSIBLE;
+	if (tile->isHouseTile()) // should we hardcode these things? I don't think so.
+		return RETURNVALUE_NOTPOSSIBLE;
 
-    // Something immovable blocking the way.
-    if (tile->hasFlag(TILESTATE_IMMOVABLEBLOCKSOLID))
-        return RETURNVALUE_NOTPOSSIBLE;
+	// Something immovable blocking the way.
+	if (tile->hasFlag(TILESTATE_IMMOVABLEBLOCKSOLID))
+		return RETURNVALUE_NOTPOSSIBLE;
 
-    // Monster is searching for a path and tile has immovable field in the way.
-    if (hasBitSet(FLAG_PATHFINDING, flags) and tile->hasFlag(TILESTATE_IMMOVABLENOFIELDBLOCKPATH))
-        return RETURNVALUE_NOTPOSSIBLE;
+	// Monster is searching for a path and tile has immovable field in the way.
+	if (hasBitSet(FLAG_PATHFINDING, flags) and tile->hasFlag(TILESTATE_IMMOVABLENOFIELDBLOCKPATH))
+		return RETURNVALUE_NOTPOSSIBLE;
 
-    // Monster is looking for a clear path, some stuff is blocking it.
+	// Monster is looking for a clear path, some stuff is blocking it.
     if (tile->hasFlag(TILESTATE_BLOCKSOLID) or (hasBitSet(FLAG_PATHFINDING, flags) and tile->hasFlag(TILESTATE_NOFIELDBLOCKPATH)))
     {
         if (not (monster->canPushItems() or hasBitSet(FLAG_IGNOREBLOCKITEM, flags)))
@@ -328,10 +326,10 @@ ReturnValue CreatureContainer::canEnter(const NpcPtr& npc, uint32_t flags) const
     if (npc->isPhaseable())
         return RETURNVALUE_NOERROR;
 
-    if (Zones::ZoneManager::HasWorldFlag(tile->getPosition(), Zones::ZoneFlag::NoNpcs))
-        return RETURNVALUE_NOTPOSSIBLE;
+	if (Zones::ZoneManager::HasWorldFlag(*tile, Zones::ZoneFlag::NoNpcs))
+		return RETURNVALUE_NOTPOSSIBLE;
 
-	if (g_config.GetBoolean(ConfigManager::NPC_PZ_WALKTHROUGH) and Zones::ZoneManager::HasWorldFlag(tile->getPosition(), Zones::ZoneFlag::Protection))
+	if (g_config.GetBoolean(ConfigManager::NPC_PZ_WALKTHROUGH) and Zones::ZoneManager::HasWorldFlag(*tile, Zones::ZoneFlag::Protection))
 		return RETURNVALUE_NOERROR;
 
 	if (not creatureList.empty() and not hasBitSet(FLAG_IGNOREBLOCKCREATURE, flags))

@@ -268,6 +268,14 @@ class Tile : public SharedObject
 			this->flags &= ~flag;
 		}
 
+		[[nodiscard]] bool		hasZoneFlags(uint32_t mask) const noexcept	{ return (zone_flags & mask) != 0u; }
+		[[nodiscard]] uint32_t	getZoneFlags() const noexcept				{ return zone_flags; }
+		void					setZoneFlags(uint32_t mask) noexcept		{ zone_flags = mask; }
+		void					addZoneFlags(uint32_t mask) noexcept		{ zone_flags |= mask; }
+
+		[[nodiscard]] bool	hasSpawnOverlay() const noexcept		{ return has_spawn_overlay; }
+		void				setHasSpawnOverlay(bool value) noexcept	{ has_spawn_overlay = value; }
+
 		bool hasHeight(uint32_t n) const;
 
 		std::string getDescription(int32_t lookDistance);
@@ -379,13 +387,15 @@ class Tile : public SharedObject
 		void resetTileFlags(const ItemPtr& item);
 		void syncChunkFlags();
 
-		House* house = nullptr;
-		ItemPtr ground = nullptr;
-		Position tilePos;
-		BlackTek::World::ChunkHandle owning_chunk;
-		uint32_t flags = 0;
-		uint32_t itemProperties = 0;
-		TileItemsPtr items;
-		std::unique_ptr<CreatureContainer> creatures;
+		House*								house = nullptr;
+		ItemPtr								ground = nullptr;
+		Position							tilePos;
+		bool								has_spawn_overlay = false;
+		BlackTek::World::ChunkHandle		owning_chunk;
+		uint32_t							flags = 0;
+		uint32_t							itemProperties = 0;
+		uint32_t							zone_flags = 0;
+		TileItemsPtr						items;
+		std::unique_ptr<CreatureContainer>	creatures;
 };
 #endif

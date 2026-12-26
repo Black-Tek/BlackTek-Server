@@ -68,6 +68,7 @@ monster.attacks = {
         target = false,
         duration = 10000,
         effect = CONST_ME_LOSEENERGY,
+        monster = "primitive",
     },
 }
 monster.defenses = {

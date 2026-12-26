@@ -94,6 +94,7 @@ monster.attacks = {
         target = true,
         duration = 60000,
         effect = CONST_ME_MAGIC_GREEN,
+        monster = "Rat",
     },
 }
 monster.defenses = {

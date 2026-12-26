@@ -40,6 +40,8 @@
 #ifndef FS_MONSTERS_H
 #define FS_MONSTERS_H
 
+#include "otpch.h"
+
 #include "creature.h"
 
 #include <algorithm>
@@ -129,6 +131,7 @@ class MonsterType
 		{
 			Outfit_t	outfit = {};
 			int32_t		duration = 0;
+			std::string	monster_name;
 		};
 
 		struct DrunkCondition
@@ -374,9 +377,10 @@ class MonsterType
 			MagicEffectClasses	impact_effect = CONST_ME_NONE;
 			ShootType_t			shoot_effect = CONST_ANI_NONE;
 			bool				needs_target = false;
+			bool				is_melee = false;
 		};
 
-		struct FieldCast // can be defensive or offensive, which is what determines where the field is placed
+		struct FieldCast// can be defensive or offensive, which is what determines where the field is placed
 		{
 			uint16_t	item_id = 0;
 
@@ -606,6 +610,14 @@ class MonsterType
 		void InvalidateBrainSnapshot() noexcept	{ brain_snapshot.reset(); }
 		void ReleaseBrainSnapshot() noexcept	{ brain_snapshot.reset(); }
 
+		void DisableScriptCallbacks() noexcept
+		{
+			info.creatureAppearEvent = -1;
+			info.creatureDisappearEvent = -1;
+			info.creatureMoveEvent = -1;
+			info.creatureSayEvent = -1;
+		}
+
 	private:
 		BrainDataPtr brain_snapshot;
 };
@@ -639,6 +651,8 @@ class Monsters
 		void BeginReload() noexcept;
 		[[nodiscard]] uint32_t	GetReloadEpoch() const noexcept		{ return reload_epoch; }
 		void ReleaseSnapshots() noexcept;
+		void ReconcileLivingMonsters();
+		void ValidateSpellReferences();
 
 		MonsterType* getMonsterType(const std::string& name, bool loadFromFile = true);
 

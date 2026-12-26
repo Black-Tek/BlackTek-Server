@@ -123,6 +123,7 @@ monster.attacks = {
         range = 7,
         target = true,
         duration = 3000,
+        monster = "clay guardian",
     },
 }
 monster.defenses = {

@@ -37,41 +37,43 @@
  * in the project root for the full texts.
  */
 
+#include "luascript.h"
+
 #include "otpch.h"
 
+#include "augments.h"
+#include "chat.h"
+#include "configmanager.h"
+#include "creaturecontainer.h"
+#include "damagemodifier.h"
+#include "databasemanager.h"
+#include "databasetasks.h"
+#include "events.h"
+#include "game.h"
+#include "globalevent.h"
+#include "iologindata.h"
+#include "iomapserialize.h"
+#include "itemevents.h"
+#include "lua_monster_api.h"
+#include "luavariant.h"
+#include "matrixarea.h"
+#include "metrics.h"
+#include "metrics_format.h"
+#include "monster.h"
+#include "player.h"
+#include "protocolstatus.h"
+#include "scheduler.h"
+#include "script.h"
+#include "spells.h"
+#include "storewindow.h"
+#include "zones.h"
+
+#include <algorithm>
 #include <boost/range/adaptor/reversed.hpp>
 #include <fmt/format.h>
 #include <fstream>
+#include <limits>
 #include <unordered_map>
-#include <algorithm>
-
-#include "matrixarea.h"
-#include "luascript.h"
-#include "chat.h"
-#include "player.h"
-#include "game.h"
-#include "creaturecontainer.h"
-#include "protocolstatus.h"
-#include "spells.h"
-#include "iologindata.h"
-#include "iomapserialize.h"
-#include "configmanager.h"
-#include "databasemanager.h"
-#include "monster.h"
-#include "lua_monster_api.h"
-#include "scheduler.h"
-#include "databasetasks.h"
-#include "events.h"
-#include "globalevent.h"
-#include "script.h"
-#include "itemevents.h"
-#include "luavariant.h"
-#include "augments.h"
-#include "damagemodifier.h"
-#include "zones.h"
-#include "metrics.h"
-#include "metrics_format.h"
-#include "storewindow.h"
 
 using BlackTek::Augment;
 using BlackTek::DamageModifier;
@@ -2233,6 +2235,11 @@ void LuaScriptInterface::registerFunctions()
 	registerEnumIn("configKeys", ConfigManager::REMOVE_ON_DESPAWN);
 	registerEnumIn("configKeys", ConfigManager::LAZY_MONSTER_LOOT);
 	registerEnumIn("configKeys", ConfigManager::DEFAULT_ALPHA_SYSTEM);
+	registerEnumIn("configKeys", ConfigManager::PATHFINDING_MIN_GRANTS_PER_TICK);
+	registerEnumIn("configKeys", ConfigManager::PATHFINDING_MAX_GRANTS_PER_TICK);
+	registerEnumIn("configKeys", ConfigManager::PATHFINDING_TICK_BUDGET_US);
+	registerEnumIn("configKeys", ConfigManager::PATHFINDING_MAX_ATTACKING_BURST);
+	registerEnumIn("configKeys", ConfigManager::PATHFINDING_DISTANT_RECALC_TOLERANCE);
 	registerEnumIn("configKeys", ConfigManager::RATE_EXPERIENCE);
 	registerEnumIn("configKeys", ConfigManager::RATE_SKILL);
 	registerEnumIn("configKeys", ConfigManager::RATE_LOOT);
@@ -2985,9 +2992,16 @@ void LuaScriptInterface::registerFunctions()
 	registerMethod("Monster", "isOpponent", luaMonsterIsOpponent);
 	registerMethod("Monster", "isFriend", luaMonsterIsFriend);
 
-	// Todo : addFriend/removeFriend/getFriendList/getFriendCount/addTarget/removeTarget/getTargetList/
-	// getTargetCount/selectTarget/searchTarget were removed along with the old per-tick target/friend
-	// list AI; re-add once the new coroutine-scoped target list has a stable, queryable replacement.
+	registerMethod("Monster", "isIdle", luaMonsterIsIdle);
+	registerMethod("Monster", "setIdle", luaMonsterSetIdle);
+	registerMethod("Monster", "addTarget", luaMonsterAddTarget);
+	registerMethod("Monster", "removeTarget", luaMonsterRemoveTarget);
+	registerMethod("Monster", "getTargetList", luaMonsterGetTargetList);
+	registerMethod("Monster", "getTargetCount", luaMonsterGetTargetCount);
+	registerMethod("Monster", "selectTarget", luaMonsterSelectTarget);
+	registerMethod("Monster", "searchTarget", luaMonsterSearchTarget);
+	registerMethod("Monster", "getFriendList", luaMonsterGetFriendList);
+	registerMethod("Monster", "getFriendCount", luaMonsterGetFriendCount);
 
 	registerMethod("Monster", "isWalkingToSpawn", luaMonsterIsWalkingToSpawn);
 	registerMethod("Monster", "walkToSpawn", luaMonsterWalkToSpawn);
@@ -3737,6 +3751,7 @@ void LuaScriptInterface::registerFunctions()
 		registerMethod("MonsterAbility", "effect", MemberAccessor<AbilityRef, &AbilityRef::impact_effect>);
 		registerMethod("MonsterAbility", "shootEffect", MemberAccessor<AbilityRef, &AbilityRef::shoot_effect>);
 		registerMethod("MonsterAbility", "needsTarget", MemberAccessor<AbilityRef, &AbilityRef::needs_target>);
+		registerMethod("MonsterAbility", "melee", MemberAccessor<AbilityRef, &AbilityRef::is_melee>);
 		registerMethod("MonsterAbility", "condition", ConditionAccessor<AbilityRef>);
 
 		registerClass("MonsterField", "", Construct<FieldRef, FieldBindings, 3>);
@@ -14694,6 +14709,182 @@ int LuaScriptInterface::luaMonsterIsFriend(lua_State* L)
 	return 1;
 }
 
+int LuaScriptInterface::luaMonsterIsIdle(lua_State* L)
+{
+	if (const auto monster = getSharedPtr<Monster>(L, 1))
+	{
+		pushBoolean(L, monster->isIdle());
+	}
+	else
+	{
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaMonsterSetIdle(lua_State* L)
+{
+	const auto monster = getSharedPtr<Monster>(L, 1);
+	if (not monster)
+	{
+		lua_pushnil(L);
+		return 1;
+	}
+
+	monster->setIdle(getBoolean(L, 2));
+	pushBoolean(L, true);
+	return 1;
+}
+
+int LuaScriptInterface::luaMonsterAddTarget(lua_State* L)
+{
+	const auto monster = getSharedPtr<Monster>(L, 1);
+	if (not monster)
+	{
+		lua_pushnil(L);
+		return 1;
+	}
+
+	const auto creature = getCreature(L, 2);
+	if (not creature)
+	{
+		reportErrorFunc(L, getErrorDesc(LUA_ERROR_CREATURE_NOT_FOUND));
+		pushBoolean(L, false);
+		return 1;
+	}
+
+	monster->selectTarget(creature);
+	pushBoolean(L, true);
+	return 1;
+}
+
+int LuaScriptInterface::luaMonsterRemoveTarget(lua_State* L)
+{
+	const auto monster = getSharedPtr<Monster>(L, 1);
+	if (not monster)
+	{
+		lua_pushnil(L);
+		return 1;
+	}
+
+	const auto creature = getCreature(L, 2);
+	if (not creature)
+	{
+		reportErrorFunc(L, getErrorDesc(LUA_ERROR_CREATURE_NOT_FOUND));
+		pushBoolean(L, false);
+		return 1;
+	}
+
+	monster->removeTarget(creature);
+	pushBoolean(L, true);
+	return 1;
+}
+
+int LuaScriptInterface::luaMonsterGetTargetList(lua_State* L)
+{
+	const auto monster = getSharedPtr<Monster>(L, 1);
+	if (not monster)
+	{
+		lua_pushnil(L);
+		return 1;
+	}
+
+	const auto targetList = monster->getTargetList();
+	lua_createtable(L, static_cast<int>(targetList.size()), 0);
+
+	int index = 0;
+	for (const auto& creature : targetList)
+	{
+		pushSharedPtr(L, creature);
+		setCreatureMetatable(L, -1, creature);
+		lua_rawseti(L, -2, ++index);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaMonsterGetTargetCount(lua_State* L)
+{
+	if (const auto monster = getSharedPtr<Monster>(L, 1))
+	{
+		lua_pushinteger(L, monster->getTargetCount());
+	}
+	else
+	{
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaMonsterSelectTarget(lua_State* L)
+{
+	if (const auto monster = getSharedPtr<Monster>(L, 1))
+	{
+		const auto creature = getCreature(L, 2);
+		if (not creature)
+		{
+			reportErrorFunc(L, getErrorDesc(LUA_ERROR_CREATURE_NOT_FOUND));
+			pushBoolean(L, false);
+			return 1;
+		}
+
+		pushBoolean(L, monster->selectTarget(creature));
+	}
+	else
+	{
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaMonsterSearchTarget(lua_State* L)
+{
+	if (const auto monster = getSharedPtr<Monster>(L, 1))
+	{
+		monster->searchTarget();
+		pushBoolean(L, true);
+	}
+	else
+	{
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaMonsterGetFriendList(lua_State* L)
+{
+	const auto monster = getSharedPtr<Monster>(L, 1);
+	if (not monster)
+	{
+		lua_pushnil(L);
+		return 1;
+	}
+
+	const auto friendList = monster->getFriendList();
+	lua_createtable(L, static_cast<int>(friendList.size()), 0);
+
+	int index = 0;
+	for (const auto& creature : friendList)
+	{
+		pushSharedPtr(L, creature);
+		setCreatureMetatable(L, -1, creature);
+		lua_rawseti(L, -2, ++index);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaMonsterGetFriendCount(lua_State* L)
+{
+	if (const auto monster = getSharedPtr<Monster>(L, 1))
+	{
+		lua_pushinteger(L, monster->getFriendCount());
+	}
+	else
+	{
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
 int LuaScriptInterface::luaMonsterIsWalkingToSpawn(lua_State* L)
 {
 	// monster:isWalkingToSpawn()
@@ -20733,7 +20924,6 @@ int LuaScriptInterface::luaMonsterTypeRegisterEvent(lua_State* L)
 
 int LuaScriptInterface::luaMonsterTypeEventOnCallback(lua_State* L)
 {
-	// monsterType:onThink(callback)
 	// monsterType:onAppear(callback)
 	// monsterType:onDisappear(callback)
 	// monsterType:onMove(callback)
@@ -20791,7 +20981,7 @@ int LuaScriptInterface::luaMonsterTypeGetSummonList(lua_State* L)
 
 int LuaScriptInterface::luaMonsterTypeAddSummon(lua_State* L)
 {
-	// monsterType:addSummon(name, interval, chance[, max = 0[, effect = CONST_ME_TELEPORT[, masterEffect = CONST_ME_NONE[, summonable]]]])
+	// monsterType:addSummon(name, interval, chance[, max = -1[, effect = CONST_ME_TELEPORT[, masterEffect = CONST_ME_NONE[, summonable]]]])
 	MonsterType* monsterType = getUserdata<MonsterType>(L, 1);
 	if (monsterType) {
 		summonBlock_t summon;
@@ -20799,15 +20989,15 @@ int LuaScriptInterface::luaMonsterTypeAddSummon(lua_State* L)
 		const int32_t rawSpeed = getNumber<int32_t>(L, 3);
 		summon.speed = static_cast<uint32_t>(rawSpeed > 0 ? rawSpeed : 1000);
 		summon.chance = getNumber<uint32_t>(L, 4);
-		const int32_t rawMax = getNumber<int32_t>(L, 5, 0);
-		summon.max = rawMax > 0 ? static_cast<uint32_t>(rawMax) : 0;
+		const int32_t rawMax = getNumber<int32_t>(L, 5, -1);
+		summon.max = rawMax < 0 ? std::numeric_limits<uint32_t>::max() : static_cast<uint32_t>(rawMax);
 		summon.effect = getNumber<MagicEffectClasses>(L, 6, CONST_ME_TELEPORT);
 		summon.masterEffect = getNumber<MagicEffectClasses>(L, 7, CONST_ME_NONE);
 		if (lua_gettop(L) >= 8 and not lua_isnil(L, 8))
 			summon.summonable = getBoolean(L, 8);
 
 		else
-			summon.summonable = summon.max > 0;
+			summon.summonable = summon.max != 0;
 		monsterType->info.summons.push_back(std::move(summon));
 		monsterType->InvalidateBrainSnapshot();
 		pushBoolean(L, true);

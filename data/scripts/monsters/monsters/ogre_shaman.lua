@@ -62,6 +62,7 @@ monster.attacks = {
         duration = 2000,
         shootEffect = CONST_ANI_EARTH,
         effect = CONST_ME_MAGIC_GREEN,
+        monster = "chicken",
     },
     {
         name = "poisoncondition",

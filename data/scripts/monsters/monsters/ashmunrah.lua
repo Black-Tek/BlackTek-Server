@@ -108,6 +108,7 @@ monster.defenses = {
         chance = 3,
         duration = 6000,
         effect = CONST_ME_MAGIC_BLUE,
+        monster = "ancient scarab",
     },
 }
 monster.elements = {

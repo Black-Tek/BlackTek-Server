@@ -90,6 +90,7 @@ monster.attacks = {
         range = 7,
         duration = 4000,
         effect = CONST_ME_MAGIC_BLUE,
+        monster = "rat",
     },
     {
         name = "djinn electrify",

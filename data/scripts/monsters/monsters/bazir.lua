@@ -108,6 +108,7 @@ monster.attacks = {
         target = false,
         duration = 5000,
         effect = CONST_ME_LOSEENERGY,
+        monster = "demon",
     },
     {
         name = "outfit",
@@ -117,6 +118,7 @@ monster.attacks = {
         target = false,
         duration = 5000,
         effect = CONST_ME_LOSEENERGY,
+        item = 3058,
     },
     {
         name = "fire",
@@ -187,6 +189,7 @@ monster.defenses = {
         chance = 2,
         duration = 7000,
         effect = CONST_ME_MAGIC_BLUE,
+        item = 2916,
     },
 }
 monster.immunities = {

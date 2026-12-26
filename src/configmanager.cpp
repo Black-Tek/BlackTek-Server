@@ -343,6 +343,19 @@ bool ConfigManager::Load()
 	integers[DEFAULT_WALKTOSPAWNRADIUS] = static_cast<int32_t>(monstersTbl["despawn"]["walk_to_spawn_radius"].value_or(int64_t{ 15 }));
 	integers[SUMMON_PROXIMITY] = static_cast<int32_t>(monstersTbl["spawn"]["summon_proximity"].value_or(int64_t{ 2 }));
 
+	integers[PATHFINDING_MIN_GRANTS_PER_TICK] = static_cast<int32_t>(monstersTbl["pathfinding"]["min_grants_per_tick"].value_or(int64_t{ BlackTek::MonsterAi::PathBudget::DefaultMinGrantsPerTick }));
+	integers[PATHFINDING_MAX_GRANTS_PER_TICK] = static_cast<int32_t>(monstersTbl["pathfinding"]["max_grants_per_tick"].value_or(int64_t{ BlackTek::MonsterAi::PathBudget::DefaultMaxGrantsPerTick }));
+	integers[PATHFINDING_TICK_BUDGET_US] = static_cast<int32_t>(monstersTbl["pathfinding"]["tick_budget_us"].value_or(int64_t{ BlackTek::MonsterAi::PathBudget::DefaultTickBudgetUs }));
+	integers[PATHFINDING_MAX_ATTACKING_BURST] = static_cast<int32_t>(monstersTbl["pathfinding"]["max_attacking_burst"].value_or(int64_t{ BlackTek::MonsterAi::PathBudget::DefaultMaxAttackingBurst }));
+	integers[PATHFINDING_DISTANT_RECALC_TOLERANCE] = static_cast<int32_t>(monstersTbl["pathfinding"]["distant_recalc_tolerance"].value_or(int64_t{ BlackTek::MonsterAi::PathBudget::DefaultDistantRecalcTolerance }));
+
+	BlackTek::MonsterAi::g_path_budget.Configure(
+		static_cast<uint32_t>(std::max<int32_t>(1, integers[PATHFINDING_MIN_GRANTS_PER_TICK])),
+		static_cast<uint32_t>(std::max<int32_t>(1, integers[PATHFINDING_MAX_GRANTS_PER_TICK])),
+		static_cast<int64_t>(std::max<int32_t>(100, integers[PATHFINDING_TICK_BUDGET_US])),
+		static_cast<uint32_t>(std::max<int32_t>(1, integers[PATHFINDING_MAX_ATTACKING_BURST])),
+		static_cast<uint32_t>(std::max<int32_t>(1, integers[PATHFINDING_DISTANT_RECALC_TOLERANCE])));
+
 	// Scripts
 	booleans[WARN_UNSAFE_SCRIPTS] = scriptsTbl["safety"]["warn_unsafe"].value_or(true);
 	booleans[CONVERT_UNSAFE_SCRIPTS] = scriptsTbl["safety"]["convert_unsafe"].value_or(true);

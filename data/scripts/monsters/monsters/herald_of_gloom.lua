@@ -81,6 +81,7 @@ monster.defenses = {
         chance = 20,
         duration = 6000,
         effect = CONST_ME_MAGIC_BLUE,
+        monster = "nightstalker",
     },
     {
         name = "outfit",
@@ -88,6 +89,7 @@ monster.defenses = {
         chance = 10,
         duration = 6000,
         effect = CONST_ME_MAGIC_BLUE,
+        monster = "werewolf",
     },
     {
         name = "outfit",
@@ -95,6 +97,7 @@ monster.defenses = {
         chance = 10,
         duration = 6000,
         effect = CONST_ME_MAGIC_BLUE,
+        monster = "the count",
     },
     {
         name = "outfit",
@@ -102,6 +105,7 @@ monster.defenses = {
         chance = 10,
         duration = 6000,
         effect = CONST_ME_MAGIC_BLUE,
+        monster = "grim reaper",
     },
     {
         name = "outfit",
@@ -109,6 +113,7 @@ monster.defenses = {
         chance = 10,
         duration = 6000,
         effect = CONST_ME_MAGIC_BLUE,
+        monster = "tarantula",
     },
     {
         name = "outfit",
@@ -116,6 +121,7 @@ monster.defenses = {
         chance = 10,
         duration = 6000,
         effect = CONST_ME_MAGIC_BLUE,
+        monster = "ferumbras",
     },
 }
 monster.elements = {

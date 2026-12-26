@@ -1147,7 +1147,7 @@ uint16_t Player::getClientIcons() const
 		icons |= ICON_REDSWORDS;
 	}
 
-	if (tile.lock() and Zones::ZoneManager::HasWorldFlag(tile.lock()->getPosition(), Zones::ZoneFlag::Protection))
+	if (const auto playerTile = tile.lock(); playerTile and Zones::ZoneManager::HasWorldFlag(*playerTile, Zones::ZoneFlag::Protection))
 	{
 		icons |= ICON_PIGEON;
 
@@ -1563,7 +1563,7 @@ bool Player::canWalkthrough(const CreatureConstPtr& creature) const
 	}
 
 	const auto& playerTile = player->getTile();
-	if (not playerTile or (not Zones::ZoneManager::HasWorldFlag(playerTile->getPosition(), Zones::ZoneFlag::Protection) && player->getLevel() > static_cast<uint32_t>(g_config.GetNumber(ConfigManager::PROTECTION_LEVEL))))
+	if (not playerTile or (not Zones::ZoneManager::HasWorldFlag(*playerTile, Zones::ZoneFlag::Protection) and player->getLevel() > static_cast<uint32_t>(g_config.GetNumber(ConfigManager::PROTECTION_LEVEL))))
 		return false;
 
 	const auto& playerTileGround = playerTile->getGround();
@@ -1598,7 +1598,7 @@ bool Player::canWalkthroughEx(const CreatureConstPtr& creature) const
 	}
 
 	const auto& playerTile = player->getTile();
-	return playerTile and (Zones::ZoneManager::HasWorldFlag(playerTile->getPosition(), Zones::ZoneFlag::Protection) or player->getLevel() <= static_cast<uint32_t>(g_config.GetNumber(ConfigManager::PROTECTION_LEVEL)));
+	return playerTile and (Zones::ZoneManager::HasWorldFlag(*playerTile, Zones::ZoneFlag::Protection) or player->getLevel() <= static_cast<uint32_t>(g_config.GetNumber(ConfigManager::PROTECTION_LEVEL)));
 }
 
 void Player::onReceiveMail() const
@@ -1757,7 +1757,7 @@ void Player::sendPing()
 
 	if (noPongTime >= noPongKickTime) 
 	{
-		if (isConnecting or Zones::ZoneManager::HasWorldFlag(getPosition(), Zones::ZoneFlag::NoLogout))
+		if (isConnecting or Zones::ZoneManager::HasWorldFlag(getTile(), Zones::ZoneFlag::NoLogout))
 			return;
 
 		if (not g_creatureEvents->playerLogout(this->getPlayer()))
@@ -2423,7 +2423,7 @@ void Player::onThink(const uint32_t interval)
 		addMessageBuffer();
 	}
 
-	if (not Zones::ZoneManager::HasWorldFlag(getPosition(), Zones::ZoneFlag::NoLogout) and not isAccessPlayer())
+	if (not Zones::ZoneManager::HasWorldFlag(getTile(), Zones::ZoneFlag::NoLogout) and not isAccessPlayer())
 	{
 		idleTime += interval;
 		const int32_t kickAfterMinutes = g_config.GetNumber(ConfigManager::KICK_AFTER_MINUTES);
@@ -2970,7 +2970,7 @@ void Player::death(const CreaturePtr& lastHitCreature)
 			sumMana += vocation->getReqMana(i);
 		}
 
-		double deathLossPercent = Zones::ZoneManager::HasWorldFlag(getPosition(), Zones::ZoneFlag::NoDeathPenalty) ? 0.0 : getLostPercent() * (unfairFightReduction / 100.);
+		double deathLossPercent = Zones::ZoneManager::HasWorldFlag(getTile(), Zones::ZoneFlag::NoDeathPenalty) ? 0.0 : getLostPercent() * (unfairFightReduction / 100.);
 		removeManaSpent(static_cast<uint64_t>((sumMana + manaSpent) * deathLossPercent), false);
 
 		//Skill loss
@@ -3123,7 +3123,7 @@ void Player::addInFightTicks(const bool pzlock /*= false*/)
 	if (pzlock) {
 		pzLocked = true;
 
-		if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getPosition()))
+		if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getTile()))
 			spawnOverlay->Trigger(getPlayer(), Zones::SpawnTrigger::GainPzLock);
 	}
 
@@ -3932,7 +3932,7 @@ void Player::notifyItemAdded(const ItemPtr& item, const BlackTek::ItemLocation& 
 			if (item)
 				setSlotCombatHookMask(static_cast<slots_t>(index), g_itemEvents->getCombatHookMask(item));
 
-			if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getPosition()))
+			if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getTile()))
 				spawnOverlay->Trigger(getPlayer(), Zones::SpawnTrigger::Equip);
 
 			if (item and item->isAugmented())
@@ -4007,7 +4007,7 @@ void Player::notifyItemRemoved(const ItemPtr& item, const BlackTek::ItemLocation
 		{
 			clearSlotCombatHookMask(static_cast<slots_t>(index));
 
-			if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getPosition()))
+			if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getTile()))
 				spawnOverlay->Trigger(getPlayer(), Zones::SpawnTrigger::DeEquip);
 
 			if (item and item->isAugmented())
@@ -4629,7 +4629,7 @@ void Player::onEndCondition(const ConditionType_t type)
 		pzLocked = false;
 		clearAttacked();
 
-		if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getPosition()))
+		if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getTile()))
 			spawnOverlay->Trigger(getPlayer(), Zones::SpawnTrigger::LosePzLock);
 
 		if (getSkull() != SKULL_RED && getSkull() != SKULL_BLACK) {
@@ -4693,7 +4693,7 @@ void Player::onAttackedCreature(const CreaturePtr& target, bool addFightTicks /*
 			pzLocked = true;
 			sendIcons();
 
-			if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getPosition()))
+			if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getTile()))
 				spawnOverlay->Trigger(getPlayer(), Zones::SpawnTrigger::GainPzLock);
 		}
 
@@ -4707,7 +4707,7 @@ void Player::onAttackedCreature(const CreaturePtr& target, bool addFightTicks /*
 				pzLocked = true;
 				sendIcons();
 
-				if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getPosition()))
+				if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getTile()))
 					spawnOverlay->Trigger(getPlayer(), Zones::SpawnTrigger::GainPzLock);
 			}
 
@@ -4848,7 +4848,7 @@ void Player::gainExperience(uint64_t gainExp, const CreaturePtr& source)
 		return;
 	}
 
-	if (Zones::ZoneManager::HasWorldFlag(getPosition(), Zones::ZoneFlag::NoExperience))
+	if (Zones::ZoneManager::HasWorldFlag(getTile(), Zones::ZoneFlag::NoExperience))
 		return;
 
 	addExperience(source, gainExp, true);
@@ -4925,7 +4925,7 @@ void Player::changeMana(int32_t manaChange)
 			mana = std::max<int32_t>(0, mana + manaChange);
 		}
 
-		if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getPosition()))
+		if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getTile()))
 			spawnOverlay->Trigger(getPlayer(), Zones::SpawnTrigger::ManaChange);
 	}
 
@@ -4940,7 +4940,7 @@ void Player::changeSoul(int32_t soulChange)
 		soul = std::max<int32_t>(0, soul + soulChange);
 	}
 
-	if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getPosition()))
+	if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getTile()))
 		spawnOverlay->Trigger(getPlayer(), Zones::SpawnTrigger::SoulChange);
 
 	sendStats();
@@ -4953,7 +4953,7 @@ void Player::addSoul(uint8_t gain)
 	{
 		soul = static_cast<uint8_t>(std::min<uint32_t>(static_cast<uint32_t>(soul) + gain, maxSoul));
 
-		if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getPosition()))
+		if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getTile()))
 			spawnOverlay->Trigger(getPlayer(), Zones::SpawnTrigger::SoulChange);
 	}
 	sendStats();
@@ -4966,7 +4966,7 @@ void Player::addStamina(uint16_t gain)
 	{
 		staminaMinutes = static_cast<uint16_t>(std::min<uint32_t>(static_cast<uint32_t>(staminaMinutes) + gain, MAX_STAMINA));
 
-		if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getPosition()))
+		if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getTile()))
 			spawnOverlay->Trigger(getPlayer(), Zones::SpawnTrigger::StaminaChange);
 	}
 	sendStats();
@@ -4985,7 +4985,7 @@ void Player::changeStamina(int32_t amount)
 		staminaMinutes = static_cast<uint16_t>(std::max<int32_t>(0, static_cast<int32_t>(staminaMinutes) + amount));
 	}
 
-	if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getPosition()))
+	if (auto spawnOverlay = Zones::ZoneManager::GetSpawns(getTile()))
 		spawnOverlay->Trigger(getPlayer(), Zones::SpawnTrigger::StaminaChange);
 }
 
@@ -5528,7 +5528,7 @@ bool Player::toggleMount(const bool mount)
 			return false;
 		}
 
-		if (not group->access and Zones::ZoneManager::HasWorldFlag(getPosition(), Zones::ZoneFlag::Protection))
+		if (not group->access and Zones::ZoneManager::HasWorldFlag(getTile(), Zones::ZoneFlag::Protection))
 		{
 			sendCancelMessage(RETURNVALUE_ACTIONNOTPERMITTEDINPROTECTIONZONE);
 			return false;

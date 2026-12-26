@@ -336,7 +336,7 @@ class Creature : public SharedObject
 		bool isInvisible() const;
 	
 		ZoneType_t getZone() const {
-			return Zones::ZoneManager::GetZoneType(getPosition());
+			return Zones::ZoneManager::GetZoneType(getTile());
 		}
 
 		//walk functions

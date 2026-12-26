@@ -6590,6 +6590,9 @@ void Game::internalCreatureChangeVisible(const CreaturePtr& creature, bool visib
 
 	for (const auto& spectator : spectators.players())
 		std::static_pointer_cast<Player>(spectator)->sendCreatureChangeVisible(creature, visible);
+
+	if (visible)
+		BlackTek::MonsterAi::g_registry.NotifyRevealed(creature);
 }
 
 void Game::changeLight(const CreatureConstPtr& creature)
@@ -8198,9 +8201,6 @@ bool Game::reload(const ReloadTypes_t reloadType)
         case RELOAD_TYPE_ITEMS:
             return Item::items.reload();
 
-        case RELOAD_TYPE_MONSTERS:
-            return g_monsters.reload();
-
         case RELOAD_TYPE_MOUNTS:
             return mounts.reload();
 
@@ -8234,11 +8234,12 @@ bool Game::reload(const ReloadTypes_t reloadType)
         }
 
         case RELOAD_TYPE_ACTIONS:
-        case RELOAD_TYPE_MOVEMENTS:
-        case RELOAD_TYPE_SCRIPTS:
-        case RELOAD_TYPE_WEAPONS:
-        case RELOAD_TYPE_SPELLS:
-        case RELOAD_TYPE_TALKACTIONS:
+		case RELOAD_TYPE_MONSTERS:
+		case RELOAD_TYPE_MOVEMENTS:
+		case RELOAD_TYPE_SCRIPTS:
+		case RELOAD_TYPE_WEAPONS:
+		case RELOAD_TYPE_SPELLS:
+		case RELOAD_TYPE_TALKACTIONS:
         case RELOAD_TYPE_CREATURESCRIPTS:
         case RELOAD_TYPE_GLOBALEVENTS:
         {

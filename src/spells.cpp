@@ -308,8 +308,13 @@ bool CombatSpell::loadScript(const std::string& scriptFile)
 	if (scriptInterface->loadFile(path) == -1)
 		return false;
 
-	if (not loadCallback())
+	const int32_t id = scriptInterface->getEvent(getScriptEventName());
+
+	if (id == -1)
 		return false;
+
+	scriptId = id;
+	scripted = true;
 
 	if (g_luaEnvironment.lastCombatId != previousCombatId)
 	{

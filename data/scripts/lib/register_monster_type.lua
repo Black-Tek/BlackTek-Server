@@ -452,19 +452,19 @@ local function AbilityTableToCondition(ability)
 			maximum = speed.max or 0
 		end
 
-		return MonsterCondition.speed(minimum, maximum, ability.duration or 0)
+		return MonsterCondition.speed(minimum, maximum, ability.duration or 10000)
 	end
 
 	if name == "outfit" then
-		return MonsterCondition.outfit(ability.outfit or ability.monster or ability.item, ability.duration or 0)
+		return MonsterCondition.outfit(ability.outfit or ability.monster or ability.item, ability.duration or 10000)
 	end
 
 	if name == "drunk" then
-		return MonsterCondition.drunk(ability.duration or 0, ability.drunkenness or 25)
+		return MonsterCondition.drunk(ability.duration or 10000, ability.drunkenness or 25)
 	end
 
 	if name == "invisible" then
-		return MonsterCondition.invisible(ability.duration or 0)
+		return MonsterCondition.invisible(ability.duration or 10000)
 	end
 
 	return nil
@@ -496,6 +496,26 @@ local function AbilityTableToObject(ability, monsterName)
 			print(('[Warning - registerMonsterType] Deprecated melee attack/skill formula on monster "%s"; use minDamage/maxDamage instead.'):format(monsterName or "unknown"))
 		end
 
+		if ability.radius ~= nil or ability.length ~= nil then
+			return MonsterAbility
+			{
+				damageType = "physical",
+				melee = true,
+				minimum = ability.minDamage,
+				maximum = ability.maxDamage,
+				interval = ability.interval,
+				chance = ability.chance,
+				range = ability.range or 1,
+				radius = ability.radius,
+				length = ability.length,
+				spread = ability.spread,
+				effect = ability.effect,
+				shootEffect = ability.shootEffect,
+				needsTarget = ability.target,
+				condition = AbilityTableToCondition(ability)
+			}
+		end
+
 		return MonsterBasicAttack
 		{
 			minimum = ability.minDamage,
@@ -523,6 +543,12 @@ local function AbilityTableToObject(ability, monsterName)
 	end
 
 	if FIELD_ABILITY_NAMES[name] then
+		local hasArea = ability.radius ~= nil or ability.length ~= nil
+		local needsTarget = ability.target
+		if needsTarget == nil and not hasArea then
+			needsTarget = true
+		end
+
 		return MonsterField
 		{
 			item = FIELD_ABILITY_NAMES[name],
@@ -534,7 +560,7 @@ local function AbilityTableToObject(ability, monsterName)
 			spread = ability.spread,
 			effect = ability.effect,
 			shootEffect = ability.shootEffect,
-			needsTarget = ability.target
+			needsTarget = needsTarget
 		}
 	end
 
@@ -583,11 +609,7 @@ registerMonsterType.attacks = function(mtype, mask)
 		local object = AbilityTableToObject(attack, monsterName)
 
 		if object then
-			if attack.name == "melee" then
-				mtype:addMeleeAttack(object)
-			else
-				mtype:addAttack(object)
-			end
+			mtype:addAttack(object)
 		end
 	end
 end

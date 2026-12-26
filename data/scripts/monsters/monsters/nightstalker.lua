@@ -85,36 +85,42 @@ monster.defenses = {
         interval = 5000,
         chance = 10,
         duration = 4000,
+        monster = "nightstalker",
     },
     {
         name = "outfit",
         interval = 5000,
         chance = 10,
         duration = 4000,
+        monster = "werewolf",
     },
     {
         name = "outfit",
         interval = 5000,
         chance = 10,
         duration = 4000,
+        monster = "the count",
     },
     {
         name = "outfit",
         interval = 5000,
         chance = 10,
         duration = 4000,
+        monster = "grim reaper",
     },
     {
         name = "outfit",
         interval = 5000,
         chance = 10,
         duration = 4000,
+        monster = "tarantula",
     },
     {
         name = "outfit",
         interval = 5000,
         chance = 1,
         duration = 4000,
+        monster = "ferumbras",
     },
 }
 monster.elements = {

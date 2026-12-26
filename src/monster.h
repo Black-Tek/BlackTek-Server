@@ -217,7 +217,9 @@ namespace BlackTek::MonsterAi
 		TargetMoved,
 		WalkToSpawn,
 		FollowIntent,
-		PathGranted
+		PathGranted,
+		MasterTarget,
+		ConditionAdded
 	};
 
 	enum class SlotRole : uint8_t
@@ -244,9 +246,9 @@ namespace BlackTek::MonsterAi
 		}
 	};
 
-	using Targets = SortableVector<MonsterType::Focus, FocusHash, FocusEqual>;
-	using Attackers = SortableVector<MonsterType::Focus, FocusHash, FocusEqual>;
-	using Friends = SortableVector<MonsterType::Focus, FocusHash, FocusEqual>;
+	using Targets = BlackTek::Containers::SortableVector<MonsterType::Focus, FocusHash, FocusEqual>;
+	using Attackers = BlackTek::Containers::SortableVector<MonsterType::Focus, FocusHash, FocusEqual>;
+	using Friends = BlackTek::Containers::SortableVector<MonsterType::Focus, FocusHash, FocusEqual>;
 
 	class DamageLedger
 	{
@@ -318,15 +320,22 @@ namespace BlackTek::MonsterAi
 		public:
 			using Clock = std::chrono::steady_clock;
 
-			static constexpr uint32_t	MinGrantsPerTick	= 8;
-			static constexpr uint32_t	MaxGrantsPerTick	= 64;
-			static constexpr int64_t	TickBudgetUs		= 1500;
-			static constexpr uint32_t	MaxAttackingBurst	= 4;
+			static constexpr uint32_t	DefaultMinGrantsPerTick			= 8;
+			static constexpr uint32_t	DefaultMaxGrantsPerTick			= 64;
+			static constexpr int64_t	DefaultTickBudgetUs				= 1500;
+			static constexpr uint32_t	DefaultMaxAttackingBurst		= 4;
+			static constexpr uint32_t	DefaultDistantRecalcTolerance	= 2;
+			static constexpr uint32_t	DistantRecalcThreshold			= 4;
+
+			void Configure(uint32_t minGrants, uint32_t maxGrants, int64_t tickBudgetUs, uint32_t maxAttackingBurst, uint32_t distantRecalcTolerance) noexcept;
 
 			[[nodiscard]] bool	TryAcquire(bool attacking) noexcept;
 			void				Enqueue(uint32_t monsterId, uint64_t generation, bool attacking);
 			void				Drain(Registry& registry);
 			void				Reset() noexcept;
+			void				ChargeTime(int64_t microseconds) noexcept;
+
+			[[nodiscard]] uint32_t DistantRecalcTolerance() const noexcept { return distant_recalc_tolerance; }
 
 		private:
 			struct Waiter
@@ -337,12 +346,18 @@ namespace BlackTek::MonsterAi
 
 			[[nodiscard]] bool WithinBudget() const noexcept;
 
-			std::deque<Waiter>				attacking_queue;
-			std::deque<Waiter>				other_queue;
-			gtl::flat_hash_set<uint32_t>	queued_ids;
-			Clock::time_point				tick_start = Clock::now();
-			uint32_t						granted_this_tick = 0;
-			uint32_t						attacking_streak = 0;
+			std::deque<Waiter>	attacking_queue;
+			std::deque<Waiter>	other_queue;
+			gtl::flat_hash_map<uint32_t, uint64_t> queued_generations;
+			Clock::time_point	tick_start = Clock::now();
+			uint32_t			granted_this_tick = 0;
+			uint32_t			attacking_streak = 0;
+			int64_t				extra_spent_us = 0;
+			uint32_t			min_grants_per_tick = DefaultMinGrantsPerTick;
+			uint32_t			max_grants_per_tick = DefaultMaxGrantsPerTick;
+			int64_t				tick_budget_us = DefaultTickBudgetUs;
+			uint32_t			max_attacking_burst = DefaultMaxAttackingBurst;
+			uint32_t			distant_recalc_tolerance = DefaultDistantRecalcTolerance;
 	};
 
 	class Registry
@@ -385,6 +400,7 @@ namespace BlackTek::MonsterAi
 				BlackTek::Common::SlotTask	task;
 				Parkable					park;
 				Clock::time_point			wake_time{};
+				Clock::time_point			frozen_at{};
 				uint32_t					remaining_ms = 0;
 				SlotRole					role = SlotRole::Offense;
 				uint8_t						range = 0;
@@ -402,13 +418,17 @@ namespace BlackTek::MonsterAi
 				std::array<bool, 4>			role_open{};
 				uint32_t					active_target_id = 0;
 				uint32_t					follow_intent_id = 0;
+				uint32_t					explicit_target_id = 0;
 				uint64_t					path_wait_gen = 0;
 				uint64_t					alpha_roll = 0;
 				bool						alive = true;
 				bool						waiting_path = false;
 				bool						walk_to_spawn_intent = false;
+				bool						force_idle = false;
+				bool						force_retarget = false;
 				std::vector<EventCmd>		events;
 				std::vector<ChallengeCmd>	challenge_inbox;
+				std::vector<uint32_t>		pending_appear_ids;
 				DamageLedger				damage_ledger;
 				BehaviourView				view;
 
@@ -420,10 +440,12 @@ namespace BlackTek::MonsterAi
 			};
 
 			void Start(const MonsterPtr& monster);
+			void Restart(const MonsterPtr& monster);
 			void Retire(uint32_t monsterId);
 			void Notify(uint32_t monsterId, Trigger trigger, uint32_t sourceId = 0, const Position& pos = {});
 			void NotifyChallenge(uint32_t monsterId, uint32_t challengerId, uint32_t durationMs);
 			void NotifySpectators(const Position& pos, Trigger trigger, uint32_t sourceId);
+			void NotifyRevealed(const CreaturePtr& creature);
 			void NotifyFriends(const Monster& distressed, uint32_t attackerId);
 			void NotifyHivePack(const Monster& alpha, Trigger trigger, uint32_t sourceId = 0);
 			void NotifyTargetMoved(uint32_t monsterId, uint32_t targetId, const Position& newPos);
@@ -560,6 +582,11 @@ class Monster final : public Creature
 
 		const Position&	getMasterPos() const noexcept	{ return masterPos; }
 		MonsterType*	getMonsterType() const noexcept	{ return mType; }
+		void setMonsterType(MonsterType* newType) noexcept
+		{
+			if (newType)
+				mType = newType;
+		}
 
 		[[nodiscard]] const CountMap&	getDamageMap() const noexcept override;
 		[[nodiscard]] uint32_t			getLastHitCreatureId() const noexcept override;
@@ -596,11 +623,23 @@ class Monster final : public Creature
 		[[nodiscard]] bool		isPlayingDead() const noexcept;
 		void					setFlag(Flag flag, bool enabled) noexcept;
 		void					setAlpha(bool enabled);
-		[[nodiscard]] bool		hasSightTo(const Position& fromPos, const Position& toPos);
-		[[nodiscard]] bool		isInSpawnRange(const Position& pos) const;
-		[[nodiscard]] bool		isFriend(const CreatureConstPtr& creature) const;
-		[[nodiscard]] bool		isOpponent(const CreatureConstPtr& creature) const;
-		[[nodiscard]] bool		canUseAttack(const Position& pos, const CreatureConstPtr& target) const;
+
+		bool									setAttackedCreature(const CreaturePtr& creature) override;
+		void									applyResolvedTarget(const CreaturePtr& creature);
+		[[nodiscard]] bool						isIdle() const noexcept;
+		void									setIdle(bool idle) noexcept;
+		bool									selectTarget(const CreaturePtr& creature);
+		bool									removeTarget(const CreaturePtr& creature) noexcept;
+		void									searchTarget() noexcept;
+		[[nodiscard]] std::vector<CreaturePtr>	getTargetList() const;
+		[[nodiscard]] std::size_t				getTargetCount() const noexcept;
+		[[nodiscard]] std::vector<CreaturePtr>	getFriendList() const;
+		[[nodiscard]] std::size_t				getFriendCount() const noexcept;
+		[[nodiscard]] bool						hasSightTo(const Position& fromPos, const Position& toPos);
+		[[nodiscard]] bool						isInSpawnRange(const Position& pos) const;
+		[[nodiscard]] bool						isFriend(const CreatureConstPtr& creature) const;
+		[[nodiscard]] bool						isOpponent(const CreatureConstPtr& creature) const;
+		[[nodiscard]] bool						canUseAttack(const Position& pos, const CreatureConstPtr& target) const;
 
 		[[nodiscard]] BlackTek::MonsterAi::XorShift64& getRng() noexcept { return rng; }
 
@@ -610,6 +649,8 @@ class Monster final : public Creature
 
 		void onAttackedCreatureDisappear(bool isLogout) override;
 		void onAttacked() override;
+		void onAddCondition(ConditionType_t type) override;
+		void onPlacedCreature() override;
 		void onCreatureAppear(const CreaturePtr& creature, bool isLogin, std::optional<std::span<const CreaturePtr>> spectators = std::nullopt);
 		void onRemoveCreature(const CreaturePtr& creature, bool isLogout);
 		void onCreatureMove(const CreaturePtr& creature, const TilePtr& newTile, const Position& newPos, const TilePtr& oldTile, const Position& oldPos, bool teleport, std::optional<std::span<const CreaturePtr>> spectators = std::nullopt);
@@ -622,6 +663,7 @@ class Monster final : public Creature
 		void onWalkComplete() override;
 		void dropLoot(const ContainerPtr& corpse, const CreaturePtr& lastHitCreature);
 		void ensureLootPopulated();
+		void discardPopulatedLoot() noexcept;
 
 		void setNormalCreatureLight() override;
 		void fleeFromTarget(const Position& targetPos, Direction& direction) noexcept;

@@ -37,6 +37,7 @@ monster.attacks = {
         duration = 60000,
         shootEffect = CONST_ANI_SUDDENDEATH,
         effect = CONST_ME_TELEPORT,
+        monster = "green frog",
     },
     {
         name = "outfit",
@@ -47,6 +48,7 @@ monster.attacks = {
         duration = 60000,
         shootEffect = CONST_ANI_SUDDENDEATH,
         effect = CONST_ME_TELEPORT,
+        monster = "pig",
     },
     {
         name = "outfit",
@@ -57,6 +59,7 @@ monster.attacks = {
         duration = 60000,
         shootEffect = CONST_ANI_SUDDENDEATH,
         effect = CONST_ME_TELEPORT,
+        monster = "skunk",
     },
     {
         name = "outfit",
@@ -67,6 +70,7 @@ monster.attacks = {
         duration = 6000,
         shootEffect = CONST_ANI_SUDDENDEATH,
         effect = CONST_ME_TELEPORT,
+        item = 2109,
     },
 }
 monster.immunities = {

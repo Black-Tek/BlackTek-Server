@@ -1832,6 +1832,12 @@ bool ConditionOutfit::executeCondition(const CreaturePtr creature, const int32_t
 
 void ConditionOutfit::endCondition(const CreaturePtr creature)
 {
+	if (const auto monster = creature->getMonster())
+	{
+		if (const auto* view = BlackTek::MonsterAi::g_registry.View(monster->getID()); view and view->playing_dead)
+			return;
+	}
+
 	g_game.internalCreatureChangeOutfit(creature, creature->getDefaultOutfit());
 }
 

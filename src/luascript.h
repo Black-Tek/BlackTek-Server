@@ -39,6 +39,8 @@
 
 #pragma once
 
+#include "otpch.h"
+
 #if __has_include("luajit/lua.hpp")
 #include <luajit/lua.hpp>
 #else
@@ -1528,6 +1530,17 @@ class LuaScriptInterface
 		static int luaMonsterIsTarget(lua_State* L);
 		static int luaMonsterIsOpponent(lua_State* L);
 		static int luaMonsterIsFriend(lua_State* L);
+
+		static int luaMonsterIsIdle(lua_State* L);
+		static int luaMonsterSetIdle(lua_State* L);
+		static int luaMonsterAddTarget(lua_State* L);
+		static int luaMonsterRemoveTarget(lua_State* L);
+		static int luaMonsterGetTargetList(lua_State* L);
+		static int luaMonsterGetTargetCount(lua_State* L);
+		static int luaMonsterSelectTarget(lua_State* L);
+		static int luaMonsterSearchTarget(lua_State* L);
+		static int luaMonsterGetFriendList(lua_State* L);
+		static int luaMonsterGetFriendCount(lua_State* L);
 
 		static int luaMonsterIsWalkingToSpawn(lua_State* L);
 		static int luaMonsterWalkToSpawn(lua_State* L);
