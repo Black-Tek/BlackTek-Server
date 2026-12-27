@@ -765,7 +765,7 @@ namespace BlackTek
 
 		void CommitStrike(const CreaturePtr& attacker, const CreaturePtr& victim, uint32_t damageDealt, bool wasFatal) noexcept;
 
-		void ApplyConditions(const CreaturePtr& target) noexcept;
+		void ApplyConditions(const CreaturePtr& caster, const CreaturePtr& target) noexcept;
 		void TrackConditionApplications(const CreaturePtr& applier, const CreaturePtr& target) noexcept;
 
 		static constexpr Config k_formula_flags[4] = { Config::HasPvPFormula, Config::HasPvMFormula, Config::HasMvPFormula, Config::HasMvMFormula };

@@ -622,6 +622,7 @@ class Monster final : public Creature
 
 		bool									setAttackedCreature(const CreaturePtr& creature) override;
 		void									applyResolvedTarget(const CreaturePtr& creature);
+		void									onMasterTargetChanged(const CreaturePtr& creature);
 		[[nodiscard]] bool						isIdle() const noexcept;
 		void									setIdle(bool idle) noexcept;
 		bool									selectTarget(const CreaturePtr& creature);

@@ -935,6 +935,17 @@ BlockType_t Creature::blockHit(const CreaturePtr& attacker, CombatType_t combatT
 
 bool Creature::setAttackedCreature(const CreaturePtr& creature)
 {
+	const auto notifySummons = [&](const CreaturePtr& target)
+	{
+		for (auto& summon : summons)
+		{
+			if (const auto summonMonster = summon->getMonster())
+				summonMonster->onMasterTargetChanged(target);
+			else
+				summon->setAttackedCreature(target);
+		}
+	};
+
 	if (creature)
 	{
 		const Position& creaturePos = creature->getPosition();
@@ -942,6 +953,7 @@ bool Creature::setAttackedCreature(const CreaturePtr& creature)
 		if (creaturePos.z != getPosition().z or not canSee(creaturePos))
 		{
 			attackedCreature.reset();
+			notifySummons(nullptr);
 			return false;
 		}
 
@@ -967,8 +979,7 @@ bool Creature::setAttackedCreature(const CreaturePtr& creature)
 		}
 	}
 
-	for (auto& summon : summons)
-		summon->setAttackedCreature(creature);
+	notifySummons(creature);
 
 	return true;
 }

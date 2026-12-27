@@ -2127,16 +2127,31 @@ namespace BlackTek
 		return static_cast<uint16_t>(creature->getPlayer()->getLevel());
 	}
 
-	void Combat::ApplyConditions(const CreaturePtr& target) noexcept
+	void Combat::ApplyConditions(const CreaturePtr& caster, const CreaturePtr& target) noexcept
 	{
 		for (const auto& cond : *condition_list)
-			target->addCondition(cond->clone());
+		{
+			if (caster != target and target->isImmune(cond->getType()))
+				continue;
+
+			auto cloned = cond->clone();
+			if (not cloned)
+				continue;
+
+			if (caster)
+				cloned->setParam(CONDITION_PARAM_OWNER, caster->getID());
+
+			target->addCombatCondition(std::move(cloned));
+		}
 	}
 
 	void Combat::TrackConditionApplications(const CreaturePtr& applier, const CreaturePtr& target) noexcept
 	{
 		for (const auto& cond : *condition_list)
 		{
+			if (applier != target and target->isImmune(cond->getType()))
+				continue;
+
 			if (const auto* asDamage = dynamic_cast<const ConditionDamage*>(cond.Get()))
 			{
 				Metrics::ConditionRecord record{};
@@ -2750,7 +2765,7 @@ namespace BlackTek
 
 				if constexpr (Metrics::ENABLED and Metrics::CAPTURE_CONDITIONS)
 					TrackConditionApplications(caster, victim);
-				ApplyConditions(victim);
+				ApplyConditions(caster, victim);
 				if (impactEffect != CONST_ME_NONE)
 				{
 					if (spectators)
@@ -2881,7 +2896,7 @@ namespace BlackTek
 			if constexpr (Metrics::ENABLED and Metrics::CAPTURE_CONDITIONS)
 				TrackConditionApplications(caster, victim);
 
-			ApplyConditions(victim);
+			ApplyConditions(caster, victim);
 		}
 
 		if (config.test(Config::UseCharges))
@@ -2933,7 +2948,7 @@ namespace BlackTek
 
 				if constexpr (Metrics::ENABLED and Metrics::CAPTURE_CONDITIONS)
 					TrackConditionApplications(caster, victim);
-				ApplyConditions(victim);
+				ApplyConditions(caster, victim);
 				if (impactEffect != CONST_ME_NONE)
 				{
 					if (spectators)
@@ -3032,7 +3047,7 @@ namespace BlackTek
 			if constexpr (Metrics::ENABLED and Metrics::CAPTURE_CONDITIONS)
 				TrackConditionApplications(caster, victim);
 
-			ApplyConditions(victim);
+			ApplyConditions(caster, victim);
 		}
 
 		if (config.test(Config::UseCharges))
@@ -3077,7 +3092,7 @@ namespace BlackTek
 				if constexpr (Metrics::ENABLED and Metrics::CAPTURE_CONDITIONS)
 					TrackConditionApplications(attacker, victim);
 
-				ApplyConditions(victim);
+				ApplyConditions(attacker, victim);
 			}
 
 			if (not skip_validation)
@@ -3193,7 +3208,7 @@ namespace BlackTek
 			if constexpr (Metrics::ENABLED and Metrics::CAPTURE_CONDITIONS)
 				TrackConditionApplications(attacker, victim);
 
-			ApplyConditions(victim);
+			ApplyConditions(attacker, victim);
 		}
 	}
 
@@ -3215,7 +3230,7 @@ namespace BlackTek
 				if constexpr (Metrics::ENABLED and Metrics::CAPTURE_CONDITIONS)
 					TrackConditionApplications(attacker, victim);
 
-				ApplyConditions(victim);
+				ApplyConditions(attacker, victim);
 			}
 
 			if (not skip_validation)
@@ -3295,7 +3310,7 @@ namespace BlackTek
 			if constexpr (Metrics::ENABLED and Metrics::CAPTURE_CONDITIONS)
 				TrackConditionApplications(attacker, victim);
 
-			ApplyConditions(victim);
+			ApplyConditions(attacker, victim);
 		}
 
 	}
@@ -5542,7 +5557,7 @@ void Item::onStepInField(const CreaturePtr& creature)
 			}
 		}
 
-		if (not blockedForPlayer)
+		if (not blockedForPlayer and not creature->isImmune(conditionCopy->getType()))
 		{
 			creature->addCondition(std::move(conditionCopy));
 		}

@@ -2852,17 +2852,51 @@ namespace BlackTek::MonsterAi
 				if (std::exchange(brain.force_idle, false))
 					state = ThinkState::Idle;
 
-				if (gotAllegiance and monster->isSummon())
-				{
-					challengers.Clear();
-					wasChallenged = false;
-
-					if (const auto master = monster->getMaster(); master and brain.explicit_target_id == master->getID())
-						brain.explicit_target_id = 0;
-				}
-
 				const bool canFight = monster->isSummon() or monster->isHostile();
 				const bool isPlayerSummon = monster->isSummon() and monster->getMaster() and monster->getMaster()->getPlayer();
+
+				if (gotAllegiance and monster->isSummon())
+				{
+					ExitPlayDead(*monster);
+					challengers.Clear();
+					wasChallenged = false;
+					targets.clear();
+					myTarget = Focus{};
+					provokedIds.clear();
+					pendingRetaliationId = 0;
+					brain.damage_ledger.Clear();
+					corneredRetaliation = false;
+					passiveProvoked = false;
+					lastKnownPosition = Position{};
+					searchStepsRemaining = 0;
+					brain.walk_to_spawn_intent = false;
+					monster->walkingToSpawn = false;
+					pathDirections.clear();
+					monster->ignoreFieldDamage = false;
+
+					if (isPlayerSummon)
+					{
+						brain.explicit_target_id = 0;
+						brain.follow_intent_id = 0;
+						brain.view.alpha_id = 0;
+						brain.view.is_alpha = false;
+						monster->applyResolvedTarget(nullptr);
+					}
+					else if (const auto master = monster->getMaster(); master and brain.explicit_target_id == master->getID())
+					{
+						brain.explicit_target_id = 0;
+					}
+
+					if (state == ThinkState::Fleeing or state == ThinkState::Evading or state == ThinkState::Navigating or state == ThinkState::Wandering)
+						state = ThinkState::Searching;
+				}
+
+				if (isPlayerSummon)
+				{
+					provokedIds.clear();
+					pendingRetaliationId = 0;
+				}
+
 				const bool hasActiveChallenge = challengers.HasActive(now);
 				const MonsterType::PriorityProfile& activePriority = ActivePriority(*monster);
 
@@ -3010,7 +3044,7 @@ namespace BlackTek::MonsterAi
 				{
 					if (hasActiveChallenge or gotAttacked or gotAllyDistress or gotAppear or gotAllegiance or gotActivate or brain.explicit_target_id != 0 or brain.walk_to_spawn_intent or brain.follow_intent_id != 0 or monster->isSummon())
 					{
-						if (const uint32_t wakeAttacker = eventAttackerId != 0 ? eventAttackerId : pendingRetaliationId; canFight and (gotAttacked or gotAllyDistress) and wakeAttacker != 0)
+						if (const uint32_t wakeAttacker = eventAttackerId != 0 ? eventAttackerId : pendingRetaliationId; canFight and not isPlayerSummon and (gotAttacked or gotAllyDistress) and wakeAttacker != 0)
 						{
 							if (const auto attacker = g_game.getCreatureByID(wakeAttacker); attacker and ValidCombatTarget(*monster, attacker, hasActiveChallenge, now) and CanEngageByTemperament(*monster, attacker, true, hasActiveChallenge))
 							{
@@ -3047,7 +3081,7 @@ namespace BlackTek::MonsterAi
 					friends.clear();
 
 					// Check Hive alpha target if this monster follows an alpha.
-					if (canFight and temperament == Temperament::Hive and not brain.view.is_alpha)
+					if (canFight and not monster->isSummon() and temperament == Temperament::Hive and not brain.view.is_alpha)
 					{
 						if (const uint32_t alphaId = brain.view.AlphaOf(); alphaId != 0)
 						{
@@ -3171,8 +3205,8 @@ namespace BlackTek::MonsterAi
 
 					myFriend = friends.empty() ? Focus{} : friends[0];
 
-					const bool skittishFlee = temperament == Temperament::Skittish and (sawOpponent or directAttackerId != 0) and not hasActiveChallenge and not corneredRetaliation;
-					const bool passiveFlee = temperament == Temperament::Passive and passiveProvoked and not hasActiveChallenge;
+					const bool skittishFlee = not monster->isSummon() and temperament == Temperament::Skittish and (sawOpponent or directAttackerId != 0) and not hasActiveChallenge and not corneredRetaliation;
+					const bool passiveFlee = not monster->isSummon() and temperament == Temperament::Passive and passiveProvoked and not hasActiveChallenge;
 					uint32_t ledgerThreatId = 0;
 
 					for (const auto& [attackerId, block] : brain.damage_ledger.Entries())
@@ -3244,7 +3278,13 @@ namespace BlackTek::MonsterAi
 					monster->ignoreFieldDamage = false;
 					const uint32_t challengerId = challengers.Current(now);
 
-					if (challengerId != 0)
+					if (monster->isSummon())
+					{
+						corneredRetaliation = false;
+						passiveProvoked = false;
+						state = ThinkState::Searching;
+					}
+					else if (challengerId != 0)
 					{
 						state = ThinkState::Pursuing;
 					}
@@ -3298,7 +3338,7 @@ namespace BlackTek::MonsterAi
 								if (fleeDir != DIRECTION_NONE)
 								{
 									corneredRetaliation = false;
-									const int32_t walkDelay = monster->getWalkDelay(fleeDir);
+									const int32_t walkDelay = monster->getWalkDelay();
 
 									if (walkDelay > 0)
 									{
@@ -3307,7 +3347,7 @@ namespace BlackTek::MonsterAi
 									else
 									{
 										TakeStep(*monster, fleeDir);
-										const int32_t nextDelay = monster->getWalkDelay(fleeDir);
+										const int32_t nextDelay = monster->getWalkDelay();
 										waitTimeoutMs = nextDelay > 0 ? static_cast<uint32_t>(nextDelay) : 250;
 									}
 								}
@@ -3329,7 +3369,14 @@ namespace BlackTek::MonsterAi
 					monster->ignoreFieldDamage = false;
 					const uint32_t challengerId = challengers.Current(now);
 
-					if (challengerId != 0)
+					if (monster->isSummon())
+					{
+						corneredRetaliation = false;
+						passiveProvoked = false;
+						lastEvadePosition = Position{};
+						state = ThinkState::Searching;
+					}
+					else if (challengerId != 0)
 					{
 						state = ThinkState::Pursuing;
 					}
@@ -3371,7 +3418,7 @@ namespace BlackTek::MonsterAi
 								if (monster->chooseEvadeStep(lastEvadePosition, evadeThreats, primaryThreat->getID(), evadeDir))
 								{
 									corneredRetaliation = false;
-									const int32_t walkDelay = monster->getWalkDelay(evadeDir);
+									const int32_t walkDelay = monster->getWalkDelay();
 
 									if (walkDelay > 0)
 									{
@@ -3384,7 +3431,7 @@ namespace BlackTek::MonsterAi
 										if (TakeStep(*monster, evadeDir))
 											lastEvadePosition = prevPos;
 
-										const int32_t nextDelay = monster->getWalkDelay(evadeDir);
+										const int32_t nextDelay = monster->getWalkDelay();
 										waitTimeoutMs = nextDelay > 0 ? static_cast<uint32_t>(nextDelay) : 250;
 									}
 								}
@@ -3519,7 +3566,7 @@ namespace BlackTek::MonsterAi
 						if (not combatTarget)
 							combatTarget = ResolveExplicitTarget(*monster, challenged, now);
 
-						if (not combatTarget and canFight and temperament == Temperament::Hive and not brain.view.is_alpha and brain.view.alpha_id != 0)
+						if (not combatTarget and canFight and not monster->isSummon() and temperament == Temperament::Hive and not brain.view.is_alpha and brain.view.alpha_id != 0)
 						{
 							if (const BehaviourView* alphaView = g_registry.View(brain.view.alpha_id); alphaView and alphaView->target_id != 0)
 							{
@@ -3623,6 +3670,12 @@ namespace BlackTek::MonsterAi
 								monster->ignoreFieldDamage = false;
 								monster->targetProximityDistance = -1;
 								lastBroadcastAlphaTargetId = 0;
+
+								if (isPlayerSummon)
+								{
+									lastKnownPosition = Position{};
+									searchStepsRemaining = 0;
+								}
 
 								if (monster->getAttackedCreature())
 									monster->applyResolvedTarget(nullptr);
@@ -3754,7 +3807,7 @@ namespace BlackTek::MonsterAi
 									}
 									else if (nextStep)
 									{
-										const int32_t walkDelay = monster->getWalkDelay(*nextStep);
+										const int32_t walkDelay = monster->getWalkDelay();
 
 										if (walkDelay > 0)
 										{
@@ -3763,7 +3816,7 @@ namespace BlackTek::MonsterAi
 										else
 										{
 											TakeStep(*monster, *nextStep);
-											const int32_t afterDelay = monster->getWalkDelay(*nextStep);
+											const int32_t afterDelay = monster->getWalkDelay();
 											waitTimeoutMs = afterDelay > 0 ? static_cast<uint32_t>(afterDelay) : 200;
 										}
 									}
@@ -3789,7 +3842,7 @@ namespace BlackTek::MonsterAi
 									waitTimeoutMs = 1000;
 								}
 							}
-							else if (canFight and monster->hasFlag(Monster::Flag::RemembersLostTarget) and lastKnownPosition != Position{} and lastKnownPosition.z == myPos.z)
+							else if (canFight and not isPlayerSummon and monster->hasFlag(Monster::Flag::RemembersLostTarget) and lastKnownPosition != Position{} and lastKnownPosition.z == myPos.z)
 							{
 								// Post-loss search sweep: walk to last known position, then up to search_range steps in facing direction.
 								if (Position::areInRange<1, 1>(myPos, lastKnownPosition))
@@ -3807,7 +3860,7 @@ namespace BlackTek::MonsterAi
 
 										if (sweepStep != DIRECTION_NONE)
 										{
-											const int32_t walkDelay = monster->getWalkDelay(sweepStep);
+											const int32_t walkDelay = monster->getWalkDelay();
 
 											if (walkDelay > 0)
 											{
@@ -3818,7 +3871,7 @@ namespace BlackTek::MonsterAi
 												--searchStepsRemaining;
 												TakeStep(*monster, sweepStep);
 												lastKnownPosition = monster->getPosition();
-												waitTimeoutMs = std::max<uint32_t>(200, static_cast<uint32_t>(std::max<int32_t>(0, monster->getWalkDelay(sweepStep))));
+												waitTimeoutMs = std::max<uint32_t>(200, static_cast<uint32_t>(std::max<int32_t>(0, monster->getWalkDelay())));
 											}
 										}
 										else
@@ -3844,7 +3897,7 @@ namespace BlackTek::MonsterAi
 									}
 									else if (step)
 									{
-										const int32_t walkDelay = monster->getWalkDelay(*step);
+										const int32_t walkDelay = monster->getWalkDelay();
 
 										if (walkDelay > 0)
 										{
@@ -3853,7 +3906,7 @@ namespace BlackTek::MonsterAi
 										else
 										{
 											TakeStep(*monster, *step);
-											waitTimeoutMs = std::max<uint32_t>(200, static_cast<uint32_t>(std::max<int32_t>(0, monster->getWalkDelay(*step))));
+											waitTimeoutMs = std::max<uint32_t>(200, static_cast<uint32_t>(std::max<int32_t>(0, monster->getWalkDelay())));
 										}
 									}
 									else
@@ -3953,7 +4006,7 @@ namespace BlackTek::MonsterAi
 
 					const bool homeBoundReturn = monster->hasFlag(Monster::Flag::IsHomeBound) and not monster->isSummon();
 
-					if (hasActiveChallenge or gotAttacked or gotAllyDistress)
+					if (monster->isSummon() or hasActiveChallenge or gotAttacked or gotAllyDistress)
 					{
 						brain.walk_to_spawn_intent = false;
 						monster->walkingToSpawn = false;
@@ -3996,7 +4049,7 @@ namespace BlackTek::MonsterAi
 							}
 							else if (step)
 							{
-								const int32_t walkDelay = monster->getWalkDelay(*step);
+								const int32_t walkDelay = monster->getWalkDelay();
 
 								if (walkDelay > 0)
 								{
@@ -4005,7 +4058,7 @@ namespace BlackTek::MonsterAi
 								else
 								{
 									TakeStep(*monster, *step);
-									waitTimeoutMs = std::max<uint32_t>(200, static_cast<uint32_t>(std::max<int32_t>(0, monster->getWalkDelay(*step))));
+									waitTimeoutMs = std::max<uint32_t>(200, static_cast<uint32_t>(std::max<int32_t>(0, monster->getWalkDelay())));
 								}
 							}
 							else
@@ -4226,6 +4279,18 @@ bool Monster::setAttackedCreature(const CreaturePtr& creature)
 void Monster::applyResolvedTarget(const CreaturePtr& creature)
 {
 	Creature::setAttackedCreature(creature);
+}
+
+void Monster::onMasterTargetChanged(const CreaturePtr& creature)
+{
+	const CreaturePtr resolved = (creature and creature.get() != this) ? creature : nullptr;
+	applyResolvedTarget(resolved);
+
+	if (auto* brain = BlackTek::MonsterAi::g_registry.Find(getID()))
+	{
+		brain->explicit_target_id = 0;
+		BlackTek::MonsterAi::g_registry.Notify(getID(), Trigger::MasterTarget, resolved ? resolved->getID() : 0);
+	}
 }
 
 bool Monster::isIdle() const noexcept
@@ -5673,7 +5738,7 @@ ItemPtr Monster::getCorpse(const CreaturePtr& lastHitCreature, const CreaturePtr
 
 bool Monster::isInSpawnRange(const Position& pos) const
 {
-	if (spawnZoneId == 0)
+	if (spawnZoneId == 0 or isSummon())
 		return true;
 
 	if (Monster::despawnRadius != 0 and not Zones::ZoneManager::IsInZone(masterPos, Monster::despawnRadius, pos))
