@@ -1,0 +1,20 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Black-Tek-Server", "Black-Tek-Server.vcxproj", "{3731CD2A-232A-EC7C-4C5C-D10138B4CB88}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|64 = Debug|64
+		Release|64 = Release|64
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{3731CD2A-232A-EC7C-4C5C-D10138B4CB88}.Debug|64.ActiveCfg = Debug 64|x64
+		{3731CD2A-232A-EC7C-4C5C-D10138B4CB88}.Debug|64.Build.0 = Debug 64|x64
+		{3731CD2A-232A-EC7C-4C5C-D10138B4CB88}.Release|64.ActiveCfg = Release 64|x64
+		{3731CD2A-232A-EC7C-4C5C-D10138B4CB88}.Release|64.Build.0 = Release 64|x64
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+EndGlobal

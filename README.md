@@ -30,7 +30,13 @@ I haven't created official contribution guidelines just yet, but any bugs found 
 ____________
 If you wish to get started immediately you may download all the binaries along with the datapack and other required files from our [Release Section](https://github.com/Black-Tek/BlackTek-Server/releases).
 
-Getting setup for compiling can be done the easy way by running either the ```bootstrap.bat```(Windows) or ```bootstrap.sh```(Linux).
+### Build with Visual Studio 2022 (Windows x64)
+
+The repository includes [Black-Tek-Server.sln](Black-Tek-Server.sln) for an x64 build. Install an up-to-date Visual Studio 2022 with **Desktop development with C++**, the **MSVC v143** toolset, and a Windows SDK. Install [vcpkg](https://github.com/microsoft/vcpkg) and run `vcpkg integrate install` once for your user account.
+
+Clone the repository, open `Black-Tek-Server.sln`, select `Debug | 64` or `Release | 64`, and choose **Build Solution**. The project uses `vcpkg.json` to restore dependencies during the build. Debug uses `x64-windows`; Release uses `x64-windows-static`. The first build may take longer while vcpkg installs dependencies.
+
+The checked-in solution is generated from `premake5.lua`. If you add, remove, or rename a C++ source file, regenerate the solution with `premake5 vs2022` and commit the updated `.sln`, `.vcxproj`, and `.vcxproj.filters` files. The `bootstrap.bat` script can install vcpkg and Premake and regenerate the Windows solution; `bootstrap.sh` provides Linux setup.
 
 If you prefer compiling manually, or you are looking for a more thorough getting started guide, you can find the information needed, based on your specific needs in our wiki [here](https://github.com/Black-Tek/BlackTek-Server/wiki/Getting-Started#compiling).
 

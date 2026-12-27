@@ -1,0 +1,593 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug 64|x64">
+      <Configuration>Debug 64</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug 64|ARM64">
+      <Configuration>Debug 64</Configuration>
+      <Platform>ARM64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug 64|ARM">
+      <Configuration>Debug 64</Configuration>
+      <Platform>ARM</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|ARM64">
+      <Configuration>Debug</Configuration>
+      <Platform>ARM64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|ARM">
+      <Configuration>Debug</Configuration>
+      <Platform>ARM</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release 64|x64">
+      <Configuration>Release 64</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release 64|ARM64">
+      <Configuration>Release 64</Configuration>
+      <Platform>ARM64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release 64|ARM">
+      <Configuration>Release 64</Configuration>
+      <Platform>ARM</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|ARM64">
+      <Configuration>Release</Configuration>
+      <Platform>ARM64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|ARM">
+      <Configuration>Release</Configuration>
+      <Platform>ARM</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{3731CD2A-232A-EC7C-4C5C-D10138B4CB88}</ProjectGuid>
+    <IgnoreWarnCompileDuplicatedFilename>true</IgnoreWarnCompileDuplicatedFilename>
+    <Keyword>Win32Proj</Keyword>
+    <RootNamespace>Black-Tek-Server</RootNamespace>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug 64|x64'" Label="Globals">
+    <VcpkgEnableManifest>true</VcpkgEnableManifest>
+    <VcpkgTriplet>x64-windows</VcpkgTriplet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|ARM64'" Label="Globals">
+    <VcpkgEnableManifest>true</VcpkgEnableManifest>
+    <VcpkgTriplet>x64-windows</VcpkgTriplet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|ARM'" Label="Globals">
+    <VcpkgEnableManifest>true</VcpkgEnableManifest>
+    <VcpkgTriplet>x64-windows</VcpkgTriplet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release 64|x64'" Label="Globals">
+    <VcpkgEnableManifest>true</VcpkgEnableManifest>
+    <VcpkgTriplet>x64-windows-static</VcpkgTriplet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|ARM64'" Label="Globals">
+    <VcpkgEnableManifest>true</VcpkgEnableManifest>
+    <VcpkgTriplet>x64-windows-static</VcpkgTriplet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|ARM'" Label="Globals">
+    <VcpkgEnableManifest>true</VcpkgEnableManifest>
+    <VcpkgTriplet>x64-windows-static</VcpkgTriplet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug 64|x64'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <CharacterSet>MultiByte</CharacterSet>
+    <PlatformToolset>v143</PlatformToolset>
+    <EnableUnitySupport>true</EnableUnitySupport>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|ARM64'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <CharacterSet>MultiByte</CharacterSet>
+    <PlatformToolset>v143</PlatformToolset>
+    <EnableUnitySupport>true</EnableUnitySupport>
+    <WindowsSDKDesktopARM64Support>true</WindowsSDKDesktopARM64Support>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|ARM'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <CharacterSet>MultiByte</CharacterSet>
+    <PlatformToolset>v143</PlatformToolset>
+    <EnableUnitySupport>true</EnableUnitySupport>
+    <WindowsSDKDesktopARMSupport>true</WindowsSDKDesktopARMSupport>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release 64|x64'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <CharacterSet>MultiByte</CharacterSet>
+    <PlatformToolset>v143</PlatformToolset>
+    <EnableUnitySupport>true</EnableUnitySupport>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|ARM64'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <CharacterSet>MultiByte</CharacterSet>
+    <PlatformToolset>v143</PlatformToolset>
+    <EnableUnitySupport>true</EnableUnitySupport>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <WindowsSDKDesktopARM64Support>true</WindowsSDKDesktopARM64Support>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|ARM'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <CharacterSet>MultiByte</CharacterSet>
+    <PlatformToolset>v143</PlatformToolset>
+    <EnableUnitySupport>true</EnableUnitySupport>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <WindowsSDKDesktopARMSupport>true</WindowsSDKDesktopARMSupport>
+  </PropertyGroup>
+  <PropertyGroup Label="Configuration" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <PlatformToolset>v143</PlatformToolset>
+  </PropertyGroup>
+  <PropertyGroup Label="Configuration" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <PlatformToolset>v143</PlatformToolset>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings">
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug 64|x64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|ARM64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|ARM'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release 64|x64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|ARM64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|ARM'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug 64|x64'">
+    <LinkIncremental>false</LinkIncremental>
+    <OutDir>$(ProjectDir).\</OutDir>
+    <IntDir>$(ProjectDir)build\Debug\obj\64\</IntDir>
+    <TargetName>Black-Tek-Server</TargetName>
+    <TargetExt>.exe</TargetExt>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|ARM64'">
+    <LinkIncremental>false</LinkIncremental>
+    <OutDir>$(ProjectDir).\</OutDir>
+    <IntDir>$(ProjectDir)build\Debug\obj\ARM64\</IntDir>
+    <TargetName>Black-Tek-Server</TargetName>
+    <TargetExt>.exe</TargetExt>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|ARM'">
+    <LinkIncremental>false</LinkIncremental>
+    <OutDir>$(ProjectDir).\</OutDir>
+    <IntDir>$(ProjectDir)build\Debug\obj\ARM\</IntDir>
+    <TargetName>Black-Tek-Server</TargetName>
+    <TargetExt>.exe</TargetExt>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release 64|x64'">
+    <LinkIncremental>false</LinkIncremental>
+    <OutDir>$(ProjectDir).\</OutDir>
+    <IntDir>$(ProjectDir)build\Release\obj\64\</IntDir>
+    <TargetName>Black-Tek-Server</TargetName>
+    <TargetExt>.exe</TargetExt>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|ARM64'">
+    <LinkIncremental>false</LinkIncremental>
+    <OutDir>$(ProjectDir).\</OutDir>
+    <IntDir>$(ProjectDir)build\Release\obj\ARM64\</IntDir>
+    <TargetName>Black-Tek-Server</TargetName>
+    <TargetExt>.exe</TargetExt>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|ARM'">
+    <LinkIncremental>false</LinkIncremental>
+    <OutDir>$(ProjectDir).\</OutDir>
+    <IntDir>$(ProjectDir)build\Release\obj\ARM\</IntDir>
+    <TargetName>Black-Tek-Server</TargetName>
+    <TargetExt>.exe</TargetExt>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug 64|x64'">
+    <ClCompile>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>otpch.h</PrecompiledHeaderFile>
+      <WarningLevel>Level3</WarningLevel>
+      <PreprocessorDefinitions>DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <Optimization>Disabled</Optimization>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <OpenMPSupport>true</OpenMPSupport>
+      <MinimalRebuild>false</MinimalRebuild>
+      <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
+      <EnableEnhancedInstructionSet>AdvancedVectorExtensions</EnableEnhancedInstructionSet>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <AdditionalOptions>/bigobj /utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <LanguageStandard>stdcppLatest</LanguageStandard>
+      <ExternalWarningLevel>Level3</ExternalWarningLevel>
+    </ClCompile>
+    <ResourceCompile>
+      <PreprocessorDefinitions>DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ResourceCompile>
+    <Link>
+      <SubSystem>Console</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalOptions>/IGNORE:4099 %(AdditionalOptions)</AdditionalOptions>
+      <ProgramDatabaseFile>$(OutDir)$(TargetName).pdb</ProgramDatabaseFile>
+    </Link>
+    <ProjectReference>
+    </ProjectReference>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|ARM64'">
+    <ClCompile>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>otpch.h</PrecompiledHeaderFile>
+      <WarningLevel>Level3</WarningLevel>
+      <PreprocessorDefinitions>DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <Optimization>Disabled</Optimization>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <OpenMPSupport>true</OpenMPSupport>
+      <MinimalRebuild>false</MinimalRebuild>
+      <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <AdditionalOptions>/bigobj /utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <LanguageStandard>stdcppLatest</LanguageStandard>
+      <ExternalWarningLevel>Level3</ExternalWarningLevel>
+    </ClCompile>
+    <ResourceCompile>
+      <PreprocessorDefinitions>DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ResourceCompile>
+    <Link>
+      <SubSystem>Console</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalOptions>/IGNORE:4099 %(AdditionalOptions)</AdditionalOptions>
+      <ProgramDatabaseFile>$(OutDir)$(TargetName).pdb</ProgramDatabaseFile>
+    </Link>
+    <ProjectReference>
+    </ProjectReference>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|ARM'">
+    <ClCompile>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>otpch.h</PrecompiledHeaderFile>
+      <WarningLevel>Level3</WarningLevel>
+      <PreprocessorDefinitions>DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <Optimization>Disabled</Optimization>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <OpenMPSupport>true</OpenMPSupport>
+      <MinimalRebuild>false</MinimalRebuild>
+      <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <AdditionalOptions>/bigobj /utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <LanguageStandard>stdcppLatest</LanguageStandard>
+      <ExternalWarningLevel>Level3</ExternalWarningLevel>
+    </ClCompile>
+    <ResourceCompile>
+      <PreprocessorDefinitions>DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ResourceCompile>
+    <Link>
+      <SubSystem>Console</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalOptions>/IGNORE:4099 %(AdditionalOptions)</AdditionalOptions>
+      <ProgramDatabaseFile>$(OutDir)$(TargetName).pdb</ProgramDatabaseFile>
+    </Link>
+    <ProjectReference>
+    </ProjectReference>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release 64|x64'">
+    <ClCompile>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>otpch.h</PrecompiledHeaderFile>
+      <WarningLevel>Level3</WarningLevel>
+      <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <DebugInformationFormat>None</DebugInformationFormat>
+      <Optimization>Full</Optimization>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <OpenMPSupport>true</OpenMPSupport>
+      <MinimalRebuild>false</MinimalRebuild>
+      <StringPooling>true</StringPooling>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <EnableEnhancedInstructionSet>AdvancedVectorExtensions2</EnableEnhancedInstructionSet>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <AdditionalOptions>/bigobj /utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <LanguageStandard>stdcppLatest</LanguageStandard>
+      <ExternalWarningLevel>Level3</ExternalWarningLevel>
+    </ClCompile>
+    <ResourceCompile>
+      <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ResourceCompile>
+    <Link>
+      <SubSystem>Console</SubSystem>
+      <GenerateDebugInformation>false</GenerateDebugInformation>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+      <LinkTimeCodeGeneration>UseLinkTimeCodeGeneration</LinkTimeCodeGeneration>
+      <AdditionalDependencies>Crypt32.lib;Secur32.lib;Iphlpapi.lib;Shlwapi.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalOptions>/IGNORE:4099 %(AdditionalOptions)</AdditionalOptions>
+    </Link>
+    <ProjectReference>
+    </ProjectReference>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|ARM64'">
+    <ClCompile>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>otpch.h</PrecompiledHeaderFile>
+      <WarningLevel>Level3</WarningLevel>
+      <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <DebugInformationFormat>None</DebugInformationFormat>
+      <Optimization>Full</Optimization>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <OpenMPSupport>true</OpenMPSupport>
+      <MinimalRebuild>false</MinimalRebuild>
+      <StringPooling>true</StringPooling>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <AdditionalOptions>/bigobj /utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <LanguageStandard>stdcppLatest</LanguageStandard>
+      <ExternalWarningLevel>Level3</ExternalWarningLevel>
+    </ClCompile>
+    <ResourceCompile>
+      <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ResourceCompile>
+    <Link>
+      <SubSystem>Console</SubSystem>
+      <GenerateDebugInformation>false</GenerateDebugInformation>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+      <LinkTimeCodeGeneration>UseLinkTimeCodeGeneration</LinkTimeCodeGeneration>
+      <AdditionalDependencies>Crypt32.lib;Secur32.lib;Iphlpapi.lib;Shlwapi.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalOptions>/IGNORE:4099 %(AdditionalOptions)</AdditionalOptions>
+    </Link>
+    <ProjectReference>
+    </ProjectReference>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|ARM'">
+    <ClCompile>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>otpch.h</PrecompiledHeaderFile>
+      <WarningLevel>Level3</WarningLevel>
+      <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <DebugInformationFormat>None</DebugInformationFormat>
+      <Optimization>Full</Optimization>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <OpenMPSupport>true</OpenMPSupport>
+      <MinimalRebuild>false</MinimalRebuild>
+      <StringPooling>true</StringPooling>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <AdditionalOptions>/bigobj /utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <LanguageStandard>stdcppLatest</LanguageStandard>
+      <ExternalWarningLevel>Level3</ExternalWarningLevel>
+    </ClCompile>
+    <ResourceCompile>
+      <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ResourceCompile>
+    <Link>
+      <SubSystem>Console</SubSystem>
+      <GenerateDebugInformation>false</GenerateDebugInformation>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+      <LinkTimeCodeGeneration>UseLinkTimeCodeGeneration</LinkTimeCodeGeneration>
+      <AdditionalDependencies>Crypt32.lib;Secur32.lib;Iphlpapi.lib;Shlwapi.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalOptions>/IGNORE:4099 %(AdditionalOptions)</AdditionalOptions>
+    </Link>
+    <ProjectReference>
+    </ProjectReference>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClInclude Include="src\account.h" />
+    <ClInclude Include="src\accountmanager.h" />
+    <ClInclude Include="src\augment.h" />
+    <ClInclude Include="src\augments.h" />
+    <ClInclude Include="src\ban.h" />
+    <ClInclude Include="src\baseevents.h" />
+    <ClInclude Include="src\build_config.h" />
+    <ClInclude Include="src\chat.h" />
+    <ClInclude Include="src\chunk.h" />
+    <ClInclude Include="src\chunkgrid.h" />
+    <ClInclude Include="src\combat.h" />
+    <ClInclude Include="src\condition.h" />
+    <ClInclude Include="src\configmanager.h" />
+    <ClInclude Include="src\connection.h" />
+    <ClInclude Include="src\console.h" />
+    <ClInclude Include="src\const.h" />
+    <ClInclude Include="src\coroutines.h" />
+    <ClInclude Include="src\creature.h" />
+    <ClInclude Include="src\creaturecontainer.h" />
+    <ClInclude Include="src\creatureevent.h" />
+    <ClInclude Include="src\damagemodifier.h" />
+    <ClInclude Include="src\database.h" />
+    <ClInclude Include="src\databasemanager.h" />
+    <ClInclude Include="src\databasetasks.h" />
+    <ClInclude Include="src\declarations.h" />
+    <ClInclude Include="src\definitions.h" />
+    <ClInclude Include="src\enums.h" />
+    <ClInclude Include="src\events.h" />
+    <ClInclude Include="src\fileloader.h" />
+    <ClInclude Include="src\floorpool.h" />
+    <ClInclude Include="src\game.h" />
+    <ClInclude Include="src\gamemodel.h" />
+    <ClInclude Include="src\globalevent.h" />
+    <ClInclude Include="src\groups.h" />
+    <ClInclude Include="src\guild.h" />
+    <ClInclude Include="src\handle.h" />
+    <ClInclude Include="src\house.h" />
+    <ClInclude Include="src\intrusive.h" />
+    <ClInclude Include="src\iologindata.h" />
+    <ClInclude Include="src\iomap.h" />
+    <ClInclude Include="src\iomapserialize.h" />
+    <ClInclude Include="src\iomarket.h" />
+    <ClInclude Include="src\item.h" />
+    <ClInclude Include="src\itemcontainer.h" />
+    <ClInclude Include="src\itemevents.h" />
+    <ClInclude Include="src\itemloader.h" />
+    <ClInclude Include="src\itemlocation.h" />
+    <ClInclude Include="src\items.h" />
+    <ClInclude Include="src\knowncreaturecache.h" />
+    <ClInclude Include="src\lockfree.h" />
+    <ClInclude Include="src\lua_monster_api.h" />
+    <ClInclude Include="src\luascript.h" />
+    <ClInclude Include="src\luavariant.h" />
+    <ClInclude Include="src\map.h" />
+    <ClInclude Include="src\matrixarea.h" />
+    <ClInclude Include="src\metrics.h" />
+    <ClInclude Include="src\metrics_config.h" />
+    <ClInclude Include="src\metrics_format.h" />
+    <ClInclude Include="src\metrics_store.h" />
+    <ClInclude Include="src\metrics_types.h" />
+    <ClInclude Include="src\monster.h" />
+    <ClInclude Include="src\monsters.h" />
+    <ClInclude Include="src\mounts.h" />
+    <ClInclude Include="src\networkmessage.h" />
+    <ClInclude Include="src\networkopcodes.h" />
+    <ClInclude Include="src\npc.h" />
+    <ClInclude Include="src\objectpoolconfig.h" />
+    <ClInclude Include="src\otpch.h" />
+    <ClInclude Include="src\outfit.h" />
+    <ClInclude Include="src\outputmessage.h" />
+    <ClInclude Include="src\party.h" />
+    <ClInclude Include="src\player.h" />
+    <ClInclude Include="src\pointbasedstat.h" />
+    <ClInclude Include="src\position.h" />
+    <ClInclude Include="src\protocol.h" />
+    <ClInclude Include="src\protocolgame.h" />
+    <ClInclude Include="src\protocollogin.h" />
+    <ClInclude Include="src\protocolold.h" />
+    <ClInclude Include="src\protocolstatus.h" />
+    <ClInclude Include="src\pugicast.h" />
+    <ClInclude Include="src\quests.h" />
+    <ClInclude Include="src\raids.h" />
+    <ClInclude Include="src\rsa.h" />
+    <ClInclude Include="src\scheduler.h" />
+    <ClInclude Include="src\script.h" />
+    <ClInclude Include="src\scriptmanager.h" />
+    <ClInclude Include="src\server.h" />
+    <ClInclude Include="src\sharedobject.h" />
+    <ClInclude Include="src\signals.h" />
+    <ClInclude Include="src\simd_dispatch.h" />
+    <ClInclude Include="src\simd_kernels.h" />
+    <ClInclude Include="src\skills.h" />
+    <ClInclude Include="src\sortable_vector.h" />
+    <ClInclude Include="src\spectators.h" />
+    <ClInclude Include="src\spells.h" />
+    <ClInclude Include="src\storewindow.h" />
+    <ClInclude Include="src\talkaction.h" />
+    <ClInclude Include="src\tasks.h" />
+    <ClInclude Include="src\thread_holder_base.h" />
+    <ClInclude Include="src\tile.h" />
+    <ClInclude Include="src\tools.h" />
+    <ClInclude Include="src\town.h" />
+    <ClInclude Include="src\vocation.h" />
+    <ClInclude Include="src\wildcardtree.h" />
+    <ClInclude Include="src\xtea.h" />
+    <ClInclude Include="src\zones.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="src\accountmanager.cpp" />
+    <ClCompile Include="src\augment.cpp" />
+    <ClCompile Include="src\augments.cpp" />
+    <ClCompile Include="src\ban.cpp" />
+    <ClCompile Include="src\baseevents.cpp" />
+    <ClCompile Include="src\chat.cpp" />
+    <ClCompile Include="src\chunk.cpp" />
+    <ClCompile Include="src\chunkgrid.cpp" />
+    <ClCompile Include="src\combat.cpp" />
+    <ClCompile Include="src\condition.cpp" />
+    <ClCompile Include="src\configmanager.cpp" />
+    <ClCompile Include="src\connection.cpp" />
+    <ClCompile Include="src\creature.cpp" />
+    <ClCompile Include="src\creaturecontainer.cpp" />
+    <ClCompile Include="src\creatureevent.cpp" />
+    <ClCompile Include="src\damagemodifier.cpp" />
+    <ClCompile Include="src\database.cpp" />
+    <ClCompile Include="src\databasemanager.cpp" />
+    <ClCompile Include="src\databasetasks.cpp" />
+    <ClCompile Include="src\events.cpp" />
+    <ClCompile Include="src\fileloader.cpp" />
+    <ClCompile Include="src\floorpool.cpp" />
+    <ClCompile Include="src\game.cpp" />
+    <ClCompile Include="src\globalevent.cpp" />
+    <ClCompile Include="src\groups.cpp" />
+    <ClCompile Include="src\guild.cpp" />
+    <ClCompile Include="src\house.cpp" />
+    <ClCompile Include="src\iologindata.cpp" />
+    <ClCompile Include="src\iomap.cpp" />
+    <ClCompile Include="src\iomapserialize.cpp" />
+    <ClCompile Include="src\iomarket.cpp" />
+    <ClCompile Include="src\item.cpp" />
+    <ClCompile Include="src\itemcontainer.cpp" />
+    <ClCompile Include="src\itemevents.cpp" />
+    <ClCompile Include="src\items.cpp" />
+    <ClCompile Include="src\luascript.cpp" />
+    <ClCompile Include="src\map.cpp" />
+    <ClCompile Include="src\matrixarea.cpp" />
+    <ClCompile Include="src\metrics.cpp" />
+    <ClCompile Include="src\metrics_store.cpp" />
+    <ClCompile Include="src\monster.cpp" />
+    <ClCompile Include="src\monsters.cpp" />
+    <ClCompile Include="src\mounts.cpp" />
+    <ClCompile Include="src\networkmessage.cpp" />
+    <ClCompile Include="src\npc.cpp" />
+    <ClCompile Include="src\objectpoolconfig.cpp" />
+    <ClCompile Include="src\otpch.cpp">
+      <PrecompiledHeader>Create</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\otserv.cpp" />
+    <ClCompile Include="src\outfit.cpp" />
+    <ClCompile Include="src\outputmessage.cpp" />
+    <ClCompile Include="src\party.cpp" />
+    <ClCompile Include="src\player.cpp" />
+    <ClCompile Include="src\position.cpp" />
+    <ClCompile Include="src\protocol.cpp" />
+    <ClCompile Include="src\protocolgame.cpp" />
+    <ClCompile Include="src\protocollogin.cpp" />
+    <ClCompile Include="src\protocolold.cpp" />
+    <ClCompile Include="src\protocolstatus.cpp" />
+    <ClCompile Include="src\quests.cpp" />
+    <ClCompile Include="src\raids.cpp" />
+    <ClCompile Include="src\rsa.cpp" />
+    <ClCompile Include="src\scheduler.cpp" />
+    <ClCompile Include="src\script.cpp" />
+    <ClCompile Include="src\scriptmanager.cpp" />
+    <ClCompile Include="src\server.cpp" />
+    <ClCompile Include="src\signals.cpp" />
+    <ClCompile Include="src\skills.cpp" />
+    <ClCompile Include="src\spectators.cpp" />
+    <ClCompile Include="src\spells.cpp" />
+    <ClCompile Include="src\storewindow.cpp" />
+    <ClCompile Include="src\talkaction.cpp" />
+    <ClCompile Include="src\tasks.cpp" />
+    <ClCompile Include="src\tile.cpp" />
+    <ClCompile Include="src\tools.cpp" />
+    <ClCompile Include="src\vocation.cpp" />
+    <ClCompile Include="src\wildcardtree.cpp" />
+    <ClCompile Include="src\xtea.cpp" />
+    <ClCompile Include="src\zones.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="blackteklogo.ico" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="resources.rc" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets">
+  </ImportGroup>
+</Project>

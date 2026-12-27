@@ -3,7 +3,7 @@ workspace "Black-Tek-Server"
     configurations { "Debug", "Release", "Test" }
     platforms { "64", "ARM64", "ARM" }
     location ""
-    editorintegration "On"
+    editorintegration "Off"
 
 -- Project configuration
 project "Black-Tek-Server"
@@ -112,6 +112,8 @@ project "Black-Tek-Server"
 
     -- Windows-specific settings
     filter "system:windows"
+        toolset "msc-v143"
+        cppdialect "C++latest"
         openmp "On"
         characterset "MBCS"
         linkoptions { "/IGNORE:4099" }

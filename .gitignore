@@ -5,6 +5,11 @@
 **.vcxproj.user
 **.vcxproj.filters
 
+# Publish the supported Visual Studio solution and project.
+!/Black-Tek-Server.sln
+!/Black-Tek-Server.vcxproj
+!/Black-Tek-Server.vcxproj.filters
+
 # Build Output
 /build
 

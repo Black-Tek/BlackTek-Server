@@ -64,15 +64,6 @@ jobs:
             Write-Warning "VS installer exited with code $exitCode (may already be up to date)"
           }
 
-      - name: Setup Premake & Generate Solution
-        run: |
-          git clone https://github.com/premake/premake-core
-          cd premake-core
-          cmd /c Bootstrap.bat
-          move .\bin\release\premake5.exe D:\a\BlackTek-Server\BlackTek-Server\premake5.exe
-          cd D:\a\BlackTek-Server\BlackTek-Server
-          D:\a\BlackTek-Server\BlackTek-Server\premake5.exe vs2022
-      
       - name: Configure Package Manager
         uses: egor-tensin/vs-shell@v2
         with:
@@ -133,13 +124,13 @@ jobs:
       - name: Compile Release
         run: |
           cd D:\a\BlackTek-Server\BlackTek-Server
-          msbuild Black-Tek-Server.sln /p:Configuration=Release /p:LanguageStandard=stdcppLatest
+          msbuild Black-Tek-Server.sln /p:Configuration=Release /p:Platform=64
           cmd /c copy Black-Tek-Server.exe BlackTek-Server-Release.exe
 
       - name: Compile Debug
         run: |
           cd D:\a\BlackTek-Server\BlackTek-Server
-          msbuild Black-Tek-Server.sln /p:Configuration=Debug /p:LanguageStandard=stdcppLatest
+          msbuild Black-Tek-Server.sln /p:Configuration=Debug /p:Platform=64
           cmd /c copy Black-Tek-Server.exe BlackTek-Server-Debug.exe
           del Black-Tek-Server.exe
           cd D:\a\BlackTek-Server
@@ -150,10 +141,6 @@ jobs:
       
       - name: Cleanup Intermediaries 
         run: Remove-Item -Path "D:/a/BlackTek-Server/BlackTek-Server/build" -Recurse -Force
-        shell: pwsh
-      
-      - name: Cleanup Premake-Core 
-        run: Remove-Item -Path "D:/a/BlackTek-Server/BlackTek-Server/premake-core" -Recurse -Force
         shell: pwsh
       
       # Determine if this is a release build

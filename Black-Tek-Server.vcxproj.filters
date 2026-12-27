@@ -1,0 +1,570 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="src">
+      <UniqueIdentifier>{2DAB880B-99B4-887C-2230-9F7C8E38947C}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="src\account.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\accountmanager.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\augment.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\augments.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\ban.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\baseevents.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\build_config.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\chat.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\chunk.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\chunkgrid.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\combat.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\condition.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\configmanager.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\connection.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\console.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\const.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\coroutines.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\creature.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\creaturecontainer.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\creatureevent.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\damagemodifier.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\database.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\databasemanager.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\databasetasks.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\declarations.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\definitions.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\enums.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\events.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\fileloader.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\floorpool.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\game.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\gamemodel.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\globalevent.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\groups.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\guild.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\handle.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\house.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\intrusive.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\iologindata.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\iomap.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\iomapserialize.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\iomarket.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\item.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\itemcontainer.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\itemevents.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\itemloader.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\itemlocation.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\items.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\knowncreaturecache.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\lockfree.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\lua_monster_api.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\luascript.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\luavariant.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\map.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\matrixarea.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\metrics.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\metrics_config.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\metrics_format.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\metrics_store.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\metrics_types.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\monster.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\monsters.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\mounts.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\networkmessage.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\networkopcodes.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\npc.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\objectpoolconfig.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\otpch.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\outfit.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\outputmessage.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\party.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\player.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\pointbasedstat.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\position.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\protocol.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\protocolgame.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\protocollogin.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\protocolold.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\protocolstatus.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\pugicast.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\quests.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\raids.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\rsa.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\scheduler.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\script.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\scriptmanager.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\server.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\sharedobject.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\signals.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\simd_dispatch.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\simd_kernels.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\skills.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\sortable_vector.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\spectators.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\spells.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\storewindow.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\talkaction.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\tasks.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\thread_holder_base.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\tile.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\tools.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\town.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\vocation.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\wildcardtree.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\xtea.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\zones.h">
+      <Filter>src</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="src\accountmanager.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\augment.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\augments.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\ban.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\baseevents.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\chat.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\chunk.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\chunkgrid.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\combat.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\condition.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\configmanager.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\connection.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\creature.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\creaturecontainer.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\creatureevent.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\damagemodifier.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\database.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\databasemanager.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\databasetasks.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\events.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\fileloader.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\floorpool.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\game.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\globalevent.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\groups.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\guild.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\house.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\iologindata.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\iomap.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\iomapserialize.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\iomarket.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\item.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\itemcontainer.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\itemevents.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\items.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\luascript.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\map.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\matrixarea.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\metrics.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\metrics_store.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\monster.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\monsters.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\mounts.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\networkmessage.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\npc.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\objectpoolconfig.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\otpch.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\otserv.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\outfit.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\outputmessage.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\party.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\player.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\position.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\protocol.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\protocolgame.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\protocollogin.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\protocolold.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\protocolstatus.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\quests.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\raids.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\rsa.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\scheduler.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\script.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\scriptmanager.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\server.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\signals.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\skills.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\spectators.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\spells.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\storewindow.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\talkaction.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\tasks.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\tile.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\tools.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\vocation.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\wildcardtree.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\xtea.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\zones.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="blackteklogo.ico" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="resources.rc" />
+  </ItemGroup>
+</Project>
